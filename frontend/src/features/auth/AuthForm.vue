@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse } from '@/api/types'
 import EmailVerificationPrompt from './EmailVerificationPrompt.vue'
 import { preferredEmailVerificationChannel } from './emailVerification'
@@ -16,6 +18,7 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuthStore()
+const passwordVisibility = usePasswordVisibility()
 const mode = ref<'login' | 'register'>(
   props.initialMode ?? (window.Telegram?.WebApp?.initData ? 'login' : 'register'),
 )
@@ -55,6 +58,7 @@ function chooseMode(nextMode: 'login' | 'register'): void {
   fieldErrors.value = {}
   showPasswordResetForm.value = false
   resetRequestSent.value = false
+  passwordVisibility.reset()
 }
 
 async function requestPasswordReset(): Promise<void> {
@@ -619,25 +623,39 @@ onMounted(() => {
 
       <label class="field">
         <span>Пароль</span>
-        <input
-          v-model="password"
-          type="password"
-          :autocomplete="mode === 'register' ? 'new-password' : 'current-password'"
-          :minlength="mode === 'register' ? 12 : undefined"
-          required
-        />
+        <div class="password-input-wrap">
+          <input
+            v-model="password"
+            :type="passwordVisibility.inputType('auth-password')"
+            :autocomplete="mode === 'register' ? 'new-password' : 'current-password'"
+            :minlength="mode === 'register' ? 12 : undefined"
+            style="padding-right: 3rem"
+            required
+          />
+          <PasswordVisibilityButton
+            :visible="passwordVisibility.isVisible('auth-password')"
+            @toggle="passwordVisibility.toggle('auth-password')"
+          />
+        </div>
         <small v-if="fieldErrors.password">{{ fieldErrors.password[0] }}</small>
       </label>
 
       <label v-if="mode === 'register'" class="field">
         <span>Повторите пароль</span>
-        <input
-          v-model="passwordConfirmation"
-          type="password"
-          autocomplete="new-password"
-          minlength="12"
-          required
-        />
+        <div class="password-input-wrap">
+          <input
+            v-model="passwordConfirmation"
+            :type="passwordVisibility.inputType('auth-confirmation')"
+            autocomplete="new-password"
+            minlength="12"
+            style="padding-right: 3rem"
+            required
+          />
+          <PasswordVisibilityButton
+            :visible="passwordVisibility.isVisible('auth-confirmation')"
+            @toggle="passwordVisibility.toggle('auth-confirmation')"
+          />
+        </div>
       </label>
 
       <label v-if="mode === 'login'" class="auth-form__remember">

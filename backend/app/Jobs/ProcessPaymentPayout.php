@@ -45,6 +45,11 @@ class ProcessPaymentPayout implements ShouldQueue
 
             DB::select("select set_config('app.tenant_id', ?, true)", [(string) $tenantId]);
             app()->instance('currentTenant', Tenant::query()->withoutGlobalScopes()->findOrFail($tenantId));
+            $tenant = app('currentTenant');
+
+            if ($tenant->is_frozen || $tenant->archived_at !== null) {
+                return;
+            }
 
             $payout = Payout::query()
                 ->lockForUpdate()

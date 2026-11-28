@@ -109,6 +109,7 @@ function statusLabel(status: BookingRecord['status']): string {
     completed: 'Завершена',
     cancelled: 'Отменена',
     no_show: 'Неявка',
+    frozen: 'Заморожена',
   }
 
   return labels[status]
@@ -319,6 +320,11 @@ onUnmounted(() => {
 
 .calendar-booking--pending {
   border-left-color: #bc934d;
+}
+
+.calendar-booking--frozen {
+  border-left-color: #c47b36;
+  opacity: 0.8;
 }
 
 .calendar-booking--cancelled,

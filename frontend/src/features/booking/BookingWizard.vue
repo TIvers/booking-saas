@@ -311,6 +311,12 @@ onMounted(loadCatalog)
       <button type="button" class="link-button" @click="loadCatalog">Повторить загрузку</button>
     </div>
 
+    <div v-else-if="tenantStore.tenant?.is_frozen || tenantStore.tenant?.archived" class="booking-card booking-card--message">
+      <p class="eyebrow">ЗАПИСЬ НЕДОСТУПНА</p>
+      <h2>Организация временно не принимает новые записи</h2>
+      <p>Если у вас уже есть запись, её актуальный статус будет доступен в разделе «Мои записи» и в уведомлениях.</p>
+    </div>
+
     <section v-else-if="bookingResult && selectedService && selectedService.deposit_cents > 0" class="booking-card booking-success">
       <template v-if="!demoPayment">
         <div class="booking-success__icon" aria-hidden="true">…</div>

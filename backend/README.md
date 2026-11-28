@@ -99,6 +99,39 @@ required. The proxy receives bot tokens as part of Bot API request URLs.
 Marketing broadcasts use a separate tenant-scoped subscription, distinct from
 booking notification consent, and are queued through Horizon.
 
+## Platform operations
+
+The platform console is a separate session-authenticated area at
+`/platform/sign-in`; it is intentionally not linked from the public navigation.
+After deploying the platform-operations migration, create the first superuser
+from the backend environment. The command prompts for a password without
+echoing it and refuses to create another initial superuser:
+
+```sh
+php artisan migrate --force
+php artisan platform:create-superuser admin@example.com "Platform Admin"
+```
+
+Superusers can create and disable platform operators in the console. Both
+roles can view organizations, enter an organization's owner session, freeze
+organizations, review payment-account submissions, and handle support
+requests. Only a superuser can archive an organization. Impersonation is
+recorded and can be ended from the visible banner in the organization
+workspace.
+
+Freezing an organization blocks new bookings, changes future pending and
+confirmed bookings to `frozen`, and creates customer notifications. Unpaid
+YooKassa prepayments are queued for refund; payments already paid out are left
+unchanged. Refund processing requires the configured queue worker/Horizon to
+be running. Customer notifications are available under the organization's
+`Уведомления` page. Customers and organization owners/managers can open support
+requests; platform operators can claim them, reply, resolve them, and start a
+separate private owner chat for a customer request linked to a booking.
+
+The platform area has no additional environment variables. Protect access to
+the initial superuser credentials and the server-side Artisan command; do not
+create platform accounts by inserting plaintext passwords into the database.
+
 ## Catalog and schedules
 
 Tenant-scoped read endpoints expose locations, active services, and active

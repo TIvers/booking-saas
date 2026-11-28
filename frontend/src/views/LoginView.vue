@@ -2,7 +2,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse } from '@/api/types'
 import AuthForm from '@/features/auth/AuthForm.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
@@ -11,6 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const passwordVisibility = usePasswordVisibility()
 const isTelegramLinkFlow = computed(() => route.query.link === 'telegram')
 const tenantSlug = computed(() =>
   typeof route.query.tenant === 'string' ? route.query.tenant : '',
@@ -162,6 +165,20 @@ async function submitPasswordReset(): Promise<void> {
   }
 }
 
+function returnToLogin(): void {
+  resetSuccess.value = ''
+  resetPassword.value = ''
+  resetPasswordConfirmation.value = ''
+
+  void router.replace({
+    name: 'login',
+    query: {
+      tenant: tenantSlug.value,
+      account: resetAccountType.value,
+    },
+  })
+}
+
 function tenantRedirect(path: string, slug: string): string | null {
   if (!slug || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return null
 
@@ -294,12 +311,12 @@ onMounted(() => {
       </p>
       <p v-else>Аккаунт нужен, чтобы сохранить запись и управлять ею.</p>
     </div>
-    <p v-if="resetSuccess" class="telegram-link__success" role="status">
-      {{ resetSuccess }}
-      <RouterLink :to="{ name: 'login', query: { tenant: tenantSlug, account: resetAccountType } }">
+    <div v-if="resetSuccess" class="password-reset-success">
+      <p class="telegram-link__success" role="status">{{ resetSuccess }}</p>
+      <BaseButton variant="secondary" @click="returnToLogin">
         Перейти ко входу
-      </RouterLink>
-    </p>
+      </BaseButton>
+    </div>
     <form
       v-else-if="isPasswordReset"
       class="organization-login"
@@ -307,17 +324,37 @@ onMounted(() => {
     >
       <label class="field">
         <span>Новый пароль</span>
-        <input v-model="resetPassword" type="password" minlength="12" required autocomplete="new-password" />
+        <div class="password-input-wrap">
+          <input
+            v-model="resetPassword"
+            :type="passwordVisibility.inputType('reset-password')"
+            minlength="12"
+            required
+            autocomplete="new-password"
+            style="padding-right: 3rem"
+          />
+          <PasswordVisibilityButton
+            :visible="passwordVisibility.isVisible('reset-password')"
+            @toggle="passwordVisibility.toggle('reset-password')"
+          />
+        </div>
       </label>
       <label class="field">
         <span>Повторите пароль</span>
-        <input
-          v-model="resetPasswordConfirmation"
-          type="password"
-          minlength="12"
-          required
-          autocomplete="new-password"
-        />
+        <div class="password-input-wrap">
+          <input
+            v-model="resetPasswordConfirmation"
+            :type="passwordVisibility.inputType('reset-confirmation')"
+            minlength="12"
+            required
+            autocomplete="new-password"
+            style="padding-right: 3rem"
+          />
+          <PasswordVisibilityButton
+            :visible="passwordVisibility.isVisible('reset-confirmation')"
+            @toggle="passwordVisibility.toggle('reset-confirmation')"
+          />
+        </div>
       </label>
       <p v-if="resetError" class="telegram-link__error" role="alert">{{ resetError }}</p>
       <BaseButton type="submit" :loading="resetBusy" class="organization-login__submit">
@@ -419,12 +456,19 @@ onMounted(() => {
       </label>
       <label class="field">
         <span>Пароль</span>
-        <input
-          v-model="organizationPassword"
-          type="password"
-          required
-          autocomplete="current-password"
-        />
+        <div class="password-input-wrap">
+          <input
+            v-model="organizationPassword"
+            :type="passwordVisibility.inputType('organization-password')"
+            required
+            autocomplete="current-password"
+            style="padding-right: 3rem"
+          />
+          <PasswordVisibilityButton
+            :visible="passwordVisibility.isVisible('organization-password')"
+            @toggle="passwordVisibility.toggle('organization-password')"
+          />
+        </div>
       </label>
       <p v-if="organizationError" class="telegram-link__error" role="alert">
         {{ organizationError }}
@@ -522,6 +566,12 @@ onMounted(() => {
 .organization-login {
   display: grid;
   gap: 1rem;
+}
+
+.password-reset-success {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
 }
 
 .field {

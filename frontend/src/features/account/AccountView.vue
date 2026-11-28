@@ -2,7 +2,9 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse } from '@/api/types'
 import EmailVerificationPrompt from '@/features/auth/EmailVerificationPrompt.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
@@ -10,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { EmailVerificationChallenge } from '@/stores/auth'
 
 const auth = useAuthStore()
+const passwordVisibility = usePasswordVisibility()
 const route = useRoute()
 const router = useRouter()
 const name = ref(auth.user?.name ?? '')
@@ -388,23 +391,37 @@ onMounted(() => {
       <form class="account-form" @submit.prevent="savePassword">
         <label class="field">
           <span>{{ auth.user?.has_password ? 'Новый пароль' : 'Пароль' }}</span>
-          <input
-            v-model="password"
-            type="password"
-            required
-            minlength="12"
-            autocomplete="new-password"
-          />
+          <div class="password-input-wrap">
+            <input
+              v-model="password"
+              :type="passwordVisibility.inputType('account-password')"
+              required
+              minlength="12"
+              autocomplete="new-password"
+              style="padding-right: 3rem"
+            />
+            <PasswordVisibilityButton
+              :visible="passwordVisibility.isVisible('account-password')"
+              @toggle="passwordVisibility.toggle('account-password')"
+            />
+          </div>
         </label>
         <label class="field">
           <span>Повторите пароль</span>
-          <input
-            v-model="passwordConfirmation"
-            type="password"
-            required
-            minlength="12"
-            autocomplete="new-password"
-          />
+          <div class="password-input-wrap">
+            <input
+              v-model="passwordConfirmation"
+              :type="passwordVisibility.inputType('account-confirmation')"
+              required
+              minlength="12"
+              autocomplete="new-password"
+              style="padding-right: 3rem"
+            />
+            <PasswordVisibilityButton
+              :visible="passwordVisibility.isVisible('account-confirmation')"
+              @toggle="passwordVisibility.toggle('account-confirmation')"
+            />
+          </div>
         </label>
         <BaseButton
           type="submit"

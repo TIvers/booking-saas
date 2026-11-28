@@ -41,6 +41,9 @@ class ReleaseEligiblePayments implements ShouldQueue
 
             foreach (Payment::query()
                 ->where('status', PaymentStatus::Held->value)
+                ->whereHas('paymentAccount.tenant', fn ($query) => $query
+                    ->where('is_frozen', false)
+                    ->whereNull('archived_at'))
                 ->whereHas('booking', fn ($query) => $query
                     ->where('ends_at', '<=', $now->subHours((int) config('payments.hold_hours'))))
                 ->whereDoesntHave('disputes', fn ($query) => $query->where('status', 'open'))

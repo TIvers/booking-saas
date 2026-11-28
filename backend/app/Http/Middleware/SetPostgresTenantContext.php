@@ -14,7 +14,11 @@ class SetPostgresTenantContext
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->is('api/v1/onboarding') || $request->is('api/v1/webhooks/yookassa')) {
+        if (
+            $request->is('api/v1/onboarding')
+            || $request->is('api/v1/webhooks/yookassa')
+            || $this->isGlobalPlatformEndpoint($request)
+        ) {
             return $next($request);
         }
 
@@ -55,6 +59,16 @@ class SetPostgresTenantContext
         } finally {
             app()->forgetInstance('currentTenant');
         }
+    }
+
+    private function isGlobalPlatformEndpoint(Request $request): bool
+    {
+        return $request->is('api/v1/platform/auth/*')
+            || $request->is('api/v1/platform/operators*')
+            || $request->is('api/v1/platform/organizations*')
+            || $request->is('api/v1/platform/impersonate*')
+            || $request->is('api/v1/platform/support/*')
+            || $request->is('api/v1/platform/payment-accounts*');
     }
 
     private function resolveTenantId(Request $request): ?int

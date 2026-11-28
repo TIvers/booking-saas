@@ -1,0 +1,254 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import { api, getApiProblem } from '@/api/client'
+import type { ApiResponse, PlatformSupportTicket } from '@/api/types'
+import { usePlatformAuthStore } from '@/stores/platformAuth'
+
+const auth = usePlatformAuthStore()
+const tickets = ref<PlatformSupportTicket[]>([])
+const selected = ref<PlatformSupportTicket | null>(null)
+const statusFilter = ref('')
+const loading = ref(false)
+const busy = ref(false)
+const error = ref('')
+const replyText = ref('')
+const ownerText = ref('')
+const resolution = ref('')
+const decision = ref<'refund' | 'payout' | ''>('')
+
+const canReply = computed(() => Boolean(selected.value)
+  && (selected.value?.assigned_platform_user_id === auth.user?.id || auth.user?.role === 'superuser'))
+const isDispute = computed(() => selected.value?.linked_dispute_id !== null
+  && selected.value?.linked_dispute_id !== undefined)
+
+async function load(): Promise<void> {
+  loading.value = true
+  error.value = ''
+  try {
+    const response = await api.get<ApiResponse<PlatformSupportTicket[]>>('/platform/support/tickets', {
+      params: statusFilter.value ? { status: statusFilter.value } : {},
+    })
+    tickets.value = response.data.data
+    if (selected.value) {
+      const current = tickets.value.find((ticket) => ticket.id === selected.value?.id)
+      if (current) await openTicket(current.id)
+    }
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось загрузить обращения.').message
+  } finally {
+    loading.value = false
+  }
+}
+
+async function openTicket(id: number): Promise<void> {
+  try {
+    const response = await api.get<ApiResponse<PlatformSupportTicket>>(`/platform/support/tickets/${id}`)
+    selected.value = response.data.data
+    decision.value = ''
+    resolution.value = ''
+    error.value = ''
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось открыть обращение.').message
+  }
+}
+
+async function claim(): Promise<void> {
+  if (!selected.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api.post(`/platform/support/tickets/${selected.value.id}/claim`)
+    await openTicket(selected.value.id)
+    await loadQueueOnly()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось назначить обращение.').message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function loadQueueOnly(): Promise<void> {
+  const response = await api.get<ApiResponse<PlatformSupportTicket[]>>('/platform/support/tickets', {
+    params: statusFilter.value ? { status: statusFilter.value } : {},
+  })
+  tickets.value = response.data.data
+}
+
+async function sendMessage(): Promise<void> {
+  if (!selected.value || !replyText.value.trim()) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api.post(`/platform/support/tickets/${selected.value.id}/messages`, { message: replyText.value })
+    replyText.value = ''
+    await openTicket(selected.value.id)
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось отправить сообщение.').message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function createOwnerChat(): Promise<void> {
+  if (!selected.value || !ownerText.value.trim()) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api.post(`/platform/support/tickets/${selected.value.id}/owner-chat`, { message: ownerText.value })
+    ownerText.value = ''
+    await openTicket(selected.value.id)
+    await loadQueueOnly()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось создать чат с владельцем.').message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function resolve(): Promise<void> {
+  if (!selected.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api.post(`/platform/support/tickets/${selected.value.id}/resolve`, {
+      ...(isDispute.value ? { decision: decision.value } : { resolution: resolution.value }),
+    })
+    await openTicket(selected.value.id)
+    await loadQueueOnly()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось закрыть обращение.').message
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <section class="platform-support">
+    <header class="support-heading">
+      <div>
+        <h2>Очередь обращений</h2>
+        <p>Клиентские обращения, споры по предоплате и приватные чаты с владельцами.</p>
+      </div>
+      <div class="support-tools">
+        <select v-model="statusFilter" aria-label="Фильтр обращений">
+          <option value="">Открытые и назначенные</option>
+          <option value="resolved">Решённые</option>
+          <option value="closed">Закрытые</option>
+        </select>
+        <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
+      </div>
+    </header>
+    <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
+    <div class="support-grid">
+      <aside class="ticket-list">
+        <button
+          v-for="ticket in tickets"
+          :key="ticket.id"
+          type="button"
+          :class="['ticket-row', { 'ticket-row--selected': selected?.id === ticket.id }]"
+          @click="openTicket(ticket.id)"
+        >
+          <strong>{{ ticket.subject }}</strong>
+          <span>{{ ticket.tenant.name }} · {{ ticket.requester_name ?? 'Пользователь' }}</span>
+          <small>{{ ticket.latest_message }}</small>
+          <em>{{ ticket.status === 'assigned' ? `Назначено: ${ticket.assigned_to ?? 'оператор'}` : 'Открыто' }}</em>
+        </button>
+        <p v-if="!loading && !tickets.length" class="empty-note">В этой очереди пока нет обращений.</p>
+      </aside>
+
+      <section v-if="selected" class="ticket-detail">
+        <header class="ticket-detail__heading">
+          <div>
+            <p class="eyebrow">{{ selected.tenant.name }} · {{ selected.tenant.slug }}</p>
+            <h3>{{ selected.subject }}</h3>
+            <p v-if="selected.booking">Запись №{{ selected.booking.id }} · {{ selected.booking.service_name }}</p>
+          </div>
+          <BaseButton
+            v-if="!['resolved', 'closed'].includes(selected.status) && selected.assigned_platform_user_id !== auth.user?.id"
+            variant="secondary"
+            :disabled="busy || (selected.assigned_platform_user_id !== null && auth.user?.role !== 'superuser')"
+            @click="claim"
+          >
+            {{ selected.assigned_to ? `Назначено: ${selected.assigned_to}` : 'Взять обращение' }}
+          </BaseButton>
+        </header>
+
+        <div class="message-thread">
+          <article v-for="message in selected.messages ?? []" :key="message.id" class="thread-message">
+            <strong>{{ message.sender_name }}</strong>
+            <p>{{ message.body }}</p>
+            <time>{{ new Date(message.created_at).toLocaleString() }}</time>
+          </article>
+          <p v-if="!selected.messages?.length" class="empty-note">Сообщений пока нет.</p>
+        </div>
+
+        <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage">
+          <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required /></label>
+          <BaseButton type="submit" :loading="busy">Отправить</BaseButton>
+        </form>
+
+        <form
+          v-if="selected.requester_type === 'customer' && selected.booking && canReply && !selected.owner_chat_id"
+          class="reply-form owner-chat-form"
+          @submit.prevent="createOwnerChat"
+        >
+          <h4>Внутренний чат с владельцем</h4>
+          <label><span>Опишите вопрос владельцу</span><textarea v-model="ownerText" rows="3" maxlength="5000" required /></label>
+          <BaseButton type="submit" variant="secondary" :loading="busy">Создать чат</BaseButton>
+        </form>
+        <p v-else-if="selected.owner_chat_id" class="empty-note">Для этого обращения уже создан отдельный чат с владельцем.</p>
+
+        <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="resolve-form" @submit.prevent="resolve">
+          <h4>Завершить обращение</h4>
+          <template v-if="isDispute">
+            <label><span>Решение по спору</span>
+              <select v-model="decision" required>
+                <option disabled value="">Выберите решение</option>
+                <option value="refund">Вернуть предоплату клиенту</option>
+                <option value="payout" :disabled="selected.tenant.is_frozen">Выплатить компании</option>
+              </select>
+            </label>
+            <p v-if="selected.tenant.is_frozen" class="empty-note">
+              Организация заморожена или архивирована, поэтому выплатить ей средства нельзя.
+            </p>
+          </template>
+          <label v-else><span>Решение</span><textarea v-model="resolution" rows="2" required maxlength="5000" /></label>
+          <BaseButton type="submit" variant="secondary" :loading="busy">Закрыть обращение</BaseButton>
+        </form>
+      </section>
+      <section v-else class="ticket-detail empty-note">Выберите обращение из списка.</section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.platform-support { display: grid; gap: 1rem; }
+.support-heading,.support-tools,.ticket-detail__heading { align-items: center; display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; }
+.support-heading h2,.ticket-detail h3 { margin: 0; }
+.support-heading p,.ticket-detail__heading p { color: #66776c; margin: .35rem 0 0; }
+.support-tools select,.reply-form textarea,.resolve-form textarea,.reply-form input,.resolve-form select { border: 1px solid #d5dfd7; border-radius: .65rem; min-height: 2.7rem; padding: .6rem; }
+.support-grid { display: grid; gap: 1rem; grid-template-columns: minmax(17rem, .75fr) minmax(0, 1.5fr); }
+.ticket-list,.ticket-detail { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; min-width: 0; padding: .85rem; }
+.ticket-list { align-content: start; display: grid; gap: .45rem; max-height: 72vh; overflow-y: auto; }
+.ticket-row { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; color: inherit; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; text-align: left; }
+.ticket-row--selected { border-color: #5b8773; background: #f3f7f3; }
+.ticket-row span,.ticket-row small,.ticket-row em { color: #66776c; font-size: .82rem; font-style: normal; overflow-wrap: anywhere; }
+.ticket-detail { display: grid; gap: 1rem; align-content: start; }
+.message-thread { display: grid; gap: .6rem; max-height: 40vh; overflow-y: auto; }
+.thread-message { background: #f5f7f3; border-radius: .75rem; padding: .75rem; }
+.thread-message p { margin: .4rem 0; white-space: pre-wrap; }
+.thread-message time { color: #829087; font-size: .75rem; }
+.reply-form,.resolve-form { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .8rem; }
+.reply-form label,.resolve-form label { display: grid; gap: .35rem; }
+.reply-form textarea,.resolve-form textarea { resize: vertical; }
+.owner-chat-form { background: #f8faf8; border: 1px solid #e4ebe5; border-radius: .8rem; padding: .8rem; }
+.owner-chat-form h4,.resolve-form h4 { margin: 0; }
+.eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
+.empty-note { color: #66776c; margin: 0; padding: .8rem; }
+.message--error { color: #9c3d32; }
+@media (max-width: 760px) { .support-grid { grid-template-columns: 1fr; } .ticket-list { max-height: 35vh; } }
+</style>

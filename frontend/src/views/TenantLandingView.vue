@@ -2,7 +2,9 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
 
 interface OnboardingResponse {
@@ -21,6 +23,7 @@ interface OnboardingResponse {
 
 const router = useRouter()
 const route = useRoute()
+const passwordVisibility = usePasswordVisibility()
 const audience = ref(route.query.audience === 'customer' ? 'customer' : 'organization')
 const lookupSlug = ref('')
 const organizationName = ref('')
@@ -264,25 +267,39 @@ async function createOrganization(): Promise<void> {
 
           <label class="field">
             <span>Пароль (не менее 12 символов)</span>
-            <input
-              v-model="password"
-              type="password"
-              required
-              minlength="12"
-              autocomplete="new-password"
-            />
+            <div class="password-input-wrap">
+              <input
+                v-model="password"
+                :type="passwordVisibility.inputType('owner-password')"
+                required
+                minlength="12"
+                autocomplete="new-password"
+                style="padding-right: 3rem"
+              />
+              <PasswordVisibilityButton
+                :visible="passwordVisibility.isVisible('owner-password')"
+                @toggle="passwordVisibility.toggle('owner-password')"
+              />
+            </div>
             <small v-if="fieldErrors.password">{{ fieldErrors.password[0] }}</small>
           </label>
 
           <label class="field">
             <span>Повторите пароль</span>
-            <input
-              v-model="passwordConfirmation"
-              type="password"
-              required
-              minlength="12"
-              autocomplete="new-password"
-            />
+            <div class="password-input-wrap">
+              <input
+                v-model="passwordConfirmation"
+                :type="passwordVisibility.inputType('owner-confirmation')"
+                required
+                minlength="12"
+                autocomplete="new-password"
+                style="padding-right: 3rem"
+              />
+              <PasswordVisibilityButton
+                :visible="passwordVisibility.isVisible('owner-confirmation')"
+                @toggle="passwordVisibility.toggle('owner-confirmation')"
+              />
+            </div>
           </label>
 
           <p v-if="message" class="form-message" role="alert">{{ message }}</p>

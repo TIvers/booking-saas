@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, getApiProblem } from '@/api/client'
+import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse, Service, StaffMember } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
@@ -20,6 +22,7 @@ interface StaffDraft {
 }
 
 const auth = useAuthStore()
+const passwordVisibility = usePasswordVisibility()
 const tenant = useTenantStore()
 const staff = ref<StaffMember[]>([])
 const locations = ref<Location[]>([])
@@ -338,23 +341,37 @@ onMounted(load)
           </label>
           <label class="field">
             <span>Пароль (не менее 12 символов)</span>
-            <input
-              v-model="accountDraft.password"
-              type="password"
-              required
-              minlength="12"
-              autocomplete="new-password"
-            />
+            <div class="password-input-wrap">
+              <input
+                v-model="accountDraft.password"
+                :type="passwordVisibility.inputType('staff-password')"
+                required
+                minlength="12"
+                autocomplete="new-password"
+                style="padding-right: 3rem"
+              />
+              <PasswordVisibilityButton
+                :visible="passwordVisibility.isVisible('staff-password')"
+                @toggle="passwordVisibility.toggle('staff-password')"
+              />
+            </div>
           </label>
           <label class="field">
             <span>Повторите пароль</span>
-            <input
-              v-model="accountDraft.password_confirmation"
-              type="password"
-              required
-              minlength="12"
-              autocomplete="new-password"
-            />
+            <div class="password-input-wrap">
+              <input
+                v-model="accountDraft.password_confirmation"
+                :type="passwordVisibility.inputType('staff-confirmation')"
+                required
+                minlength="12"
+                autocomplete="new-password"
+                style="padding-right: 3rem"
+              />
+              <PasswordVisibilityButton
+                :visible="passwordVisibility.isVisible('staff-confirmation')"
+                @toggle="passwordVisibility.toggle('staff-confirmation')"
+              />
+            </div>
           </label>
           <div class="account-form__actions">
             <BaseButton type="button" variant="ghost" :disabled="saving" @click="accountTarget = null">

@@ -37,7 +37,7 @@ export interface Slot {
 
 export interface Booking {
   id: number
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show' | 'frozen'
   starts_at: string
   ends_at: string
   expires_at: string | null
@@ -122,7 +122,7 @@ export interface BookingRecord extends Booking {
 
 export interface BookingChange {
   id: number
-  action: 'cancelled' | 'rescheduled'
+  action: 'cancelled' | 'rescheduled' | 'frozen'
   from_starts_at: string
   to_starts_at: string | null
   reason: string | null
@@ -131,6 +131,73 @@ export interface BookingChange {
     id: number
     name: string
   } | null
+}
+
+export interface UserNotification {
+  id: number
+  booking_id: number | null
+  message: string
+  created_at: string
+}
+
+export interface SupportTicket {
+  id: number
+  kind: 'request' | 'owner_chat' | 'payment_dispute'
+  requester_type: 'customer' | 'organization'
+  topic: string
+  subject: string
+  status: 'open' | 'assigned' | 'resolved' | 'closed'
+  resolution?: string | null
+  booking: { id: number; service_name: string | null } | null
+  created_at: string
+  updated_at: string
+  messages?: Array<{
+    id: number
+    sender_type: 'user' | 'platform_user'
+    sender_name: string
+    body: string
+    created_at: string
+  }>
+}
+
+export interface PlatformUser {
+  id: number
+  name: string
+  email: string
+  role: 'superuser' | 'operator'
+}
+
+export interface PlatformOrganization {
+  id: number
+  name: string
+  slug: string
+  is_frozen: boolean
+  frozen_at: string | null
+  freeze_reason: string | null
+  archived_at: string | null
+  active_bookings: number
+}
+
+export interface PlatformPaymentAccount {
+  id: number
+  tenant: { id: number; name: string; slug: string }
+  legal_entity_type: 'individual' | 'self_employed' | 'legal_entity'
+  recipient_id_masked: string | null
+  has_payout_token: boolean
+  status: 'pending' | 'active' | 'rejected'
+  rejection_reason: string | null
+  updated_at: string | null
+}
+
+export interface PlatformSupportTicket extends SupportTicket {
+  tenant: { id: number; name: string; slug: string; is_frozen?: boolean }
+  requester_name: string | null
+  linked_dispute_id: number | null
+  assigned_platform_user_id: number | null
+  latest_message?: string | null
+  assigned_to?: string | null
+  resolution: string | null
+  owner_chat_id?: number | null
 }
 
 export interface PaginatedMeta {

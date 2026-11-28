@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
+import { usePlatformAuthStore } from '@/stores/platformAuth'
 import BookingWizard from '@/features/booking/BookingWizard.vue'
 import BookingSettingsView from '@/features/settings/BookingSettingsView.vue'
 import AccountView from '@/features/account/AccountView.vue'
@@ -21,10 +22,51 @@ import EmailVerificationView from '@/views/EmailVerificationView.vue'
 import UsernameSetupView from '@/views/UsernameSetupView.vue'
 import TenantLandingView from '@/views/TenantLandingView.vue'
 import PaymentManagementView from '@/features/payments/PaymentManagementView.vue'
+import PlatformLayout from '@/layouts/PlatformLayout.vue'
+import PlatformLoginView from '@/features/platform/PlatformLoginView.vue'
+import PlatformOrganizationsView from '@/features/platform/PlatformOrganizationsView.vue'
+import PlatformSupportView from '@/features/platform/PlatformSupportView.vue'
+import PlatformOperatorsView from '@/features/platform/PlatformOperatorsView.vue'
+import PlatformPaymentAccountsView from '@/features/platform/PlatformPaymentAccountsView.vue'
+import UserNotificationsView from '@/features/notifications/UserNotificationsView.vue'
+import SupportView from '@/features/support/SupportView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      path: '/platform/sign-in',
+      name: 'platform-login',
+      component: PlatformLoginView,
+    },
+    {
+      path: '/platform',
+      component: PlatformLayout,
+      meta: { requiresPlatform: true },
+      children: [
+        { path: '', redirect: { name: 'platform-organizations' } },
+        {
+          path: 'organizations',
+          name: 'platform-organizations',
+          component: PlatformOrganizationsView,
+        },
+        {
+          path: 'support',
+          name: 'platform-support',
+          component: PlatformSupportView,
+        },
+        {
+          path: 'payments',
+          name: 'platform-payments',
+          component: PlatformPaymentAccountsView,
+        },
+        {
+          path: 'operators',
+          name: 'platform-operators',
+          component: PlatformOperatorsView,
+        },
+      ],
+    },
     {
       path: '/',
       name: 'home',
@@ -71,6 +113,18 @@ export const router = createRouter({
       name: 'my-bookings',
       component: MyBookingsView,
       meta: { requiresCustomer: true },
+    },
+    {
+      path: '/t/:tenantSlug/notifications',
+      name: 'notifications',
+      component: UserNotificationsView,
+      meta: { requiresAuthenticated: true },
+    },
+    {
+      path: '/t/:tenantSlug/support',
+      name: 'support',
+      component: SupportView,
+      meta: { requiresAuthenticated: true },
     },
     {
       path: '/t/:tenantSlug/manage',
@@ -167,6 +221,22 @@ export const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  const platformRequired = to.matched.some((record) => record.meta.requiresPlatform)
+  const platform = usePlatformAuthStore()
+  const tenant = useTenantStore()
+  const auth = useAuthStore()
+
+  if (to.name === 'platform-login' || platformRequired) {
+    tenant.setSlug(null)
+    await platform.loadCurrentUser()
+    if (to.name === 'platform-login') {
+      return platform.user ? { name: 'platform-organizations' } : true
+    }
+
+    return platform.user ? true : { name: 'platform-login' }
+  }
+
+  await platform.loadCurrentUser()
   const requiresManager = to.matched.some((record) => record.meta.requiresManager)
   const requiresOwner = to.matched.some((record) => record.meta.requiresOwner)
   const requiresSpecialist = to.matched.some((record) => record.meta.requiresSpecialist)
@@ -179,9 +249,6 @@ router.beforeEach(async (to) => {
     ? to.query.tenant
     : null
   const tenantSlug = routeTenantSlug ?? loginTenantSlug
-  const tenant = useTenantStore()
-  const auth = useAuthStore()
-
   if (to.name === 'login' && !tenantSlug) {
     return { name: 'home' }
   }

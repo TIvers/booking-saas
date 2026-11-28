@@ -7,12 +7,13 @@ namespace App\Actions\Booking;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\SlotAlreadyTakenException;
-use App\Jobs\SendTelegramNotification;
 use App\Jobs\ReleaseExpiredReservations;
+use App\Jobs\SendTelegramNotification;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Staff;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Slots\Slot;
 use App\Services\Slots\SlotGenerator;
@@ -32,6 +33,12 @@ class CreateBookingAction
         try {
             return DB::transaction(function () use ($customer, $service, $staff, $startsAt): Booking {
                 $now = CarbonImmutable::now('UTC');
+                $tenant = Tenant::query()->lockForUpdate()->findOrFail(app('currentTenant')->getKey());
+
+                if ($tenant->is_frozen || $tenant->archived_at !== null) {
+                    abort(409, 'This organization is not accepting new bookings.');
+                }
+
                 $service = Service::query()->findOrFail($service->getKey());
                 $staff = Staff::query()->with('location')->findOrFail($staff->getKey());
 

@@ -19,6 +19,7 @@ class PaymentEvent extends Model
         'idempotency_key',
         'event_type',
         'actor_user_id',
+        'actor_platform_user_id',
         'metadata',
         'processed_at',
     ];
@@ -39,5 +40,10 @@ class PaymentEvent extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    public function platformActor(): BelongsTo
+    {
+        return $this->belongsTo(PlatformUser::class, 'actor_platform_user_id');
     }
 }

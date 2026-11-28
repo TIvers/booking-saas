@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\BookingStatus;
+use App\Enums\PlatformRole;
+use App\Enums\Role;
+use App\Models\Booking;
+use App\Models\PlatformUser;
+use App\Models\UserNotification;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\BookingFixtures;
+use Tests\Support\TenantFixtures;
+
+uses(DatabaseMigrations::class);
+
+it('freezes future bookings, blocks new bookings, and notifies the customer', function () {
+    Queue::fake();
+    $fixtures = BookingFixtures::bookable();
+    $headers = ['X-Tenant' => (string) $fixtures['tenant']->getKey()];
+    $bookingResponse = $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/bookings', [
+            'staff_id' => $fixtures['staff']->getKey(),
+            'service_id' => $fixtures['service']->getKey(),
+            'starts_at' => $fixtures['starts_at']->toIso8601String(),
+        ])
+        ->assertCreated();
+
+    $bookingId = (int) $bookingResponse->json('data.id');
+    $platformUser = PlatformUser::query()->create([
+        'name' => 'Platform admin',
+        'email' => 'platform@example.test',
+        'password' => 'a-strong-password',
+        'role' => PlatformRole::Superuser,
+    ]);
+
+    $this->actingAs($platformUser, 'platform')
+        ->postJson('/api/v1/platform/organizations/'.$fixtures['tenant']->getKey().'/freeze', [
+            'reason' => 'Temporary administrative review.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.bookings_frozen', 1);
+
+    TenantFixtures::activate($fixtures['tenant']);
+    expect(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Frozen);
+    expect(UserNotification::query()->where('booking_id', $bookingId)->exists())->toBeTrue();
+
+    $this->getJson('/api/v1/slots', $headers)
+        ->assertOk()
+        ->assertExactJson(['data' => []]);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/bookings', [
+            'staff_id' => $fixtures['staff']->getKey(),
+            'service_id' => $fixtures['service']->getKey(),
+            'starts_at' => $fixtures['starts_at']->addMinutes(30)->toIso8601String(),
+        ])
+        ->assertStatus(409);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/notifications')
+        ->assertOk()
+        ->assertJsonFragment(['message' => 'Запись №'.$bookingId.' заморожена.']);
+});
+
+it('records and ends owner impersonation without dropping the platform session', function () {
+    $fixtures = BookingFixtures::bookable();
+    $platformUser = PlatformUser::query()->create([
+        'name' => 'Platform operator',
+        'email' => 'operator@example.test',
+        'password' => 'a-strong-password',
+        'role' => PlatformRole::Operator,
+    ]);
+
+    $this->actingAs($platformUser, 'platform')
+        ->postJson('/api/v1/platform/organizations/'.$fixtures['tenant']->getKey().'/impersonate')
+        ->assertOk()
+        ->assertJsonPath('data.tenant_slug', $fixtures['tenant']->slug);
+
+    $this->withHeader('X-Tenant', (string) $fixtures['tenant']->getKey())
+        ->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.role', Role::Owner->value);
+
+    $this->postJson('/api/v1/platform/impersonate/stop')
+        ->assertOk()
+        ->assertJsonPath('data.impersonating', false);
+
+    $this->withHeader('X-Tenant', (string) $fixtures['tenant']->getKey())
+        ->getJson('/api/v1/auth/me')
+        ->assertUnauthorized();
+});
+
+it('keeps tenant support conversations private to their requester and tenant', function () {
+    $fixtures = BookingFixtures::bookable();
+    $headers = ['X-Tenant' => (string) $fixtures['tenant']->getKey()];
+    $created = $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/support/tickets', [
+            'topic' => 'booking',
+            'subject' => 'Вопрос по моей записи',
+            'message' => 'Пожалуйста, уточните детали записи.',
+        ])
+        ->assertCreated();
+    $ticketId = (int) $created->json('data.id');
+
+    $otherCustomer = TenantFixtures::createMember($fixtures['tenant'], role: Role::Customer);
+    $this->actingAs($otherCustomer)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/tickets/'.$ticketId)
+        ->assertNotFound();
+
+    $otherTenant = TenantFixtures::createTenant('other-'.Str::lower(Str::random(8)));
+    $otherTenantCustomer = TenantFixtures::createMember($otherTenant, role: Role::Customer);
+    $this->actingAs($otherTenantCustomer)
+        ->withHeader('X-Tenant', (string) $otherTenant->getKey())
+        ->getJson('/api/v1/support/tickets/'.$ticketId)
+        ->assertNotFound();
+});

@@ -20,6 +20,7 @@ class Dispute extends Model
         'status',
         'decision',
         'decided_by',
+        'decided_by_platform_user_id',
         'decided_at',
     ];
 
@@ -44,5 +45,10 @@ class Dispute extends Model
     public function decider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    public function platformDecider(): BelongsTo
+    {
+        return $this->belongsTo(PlatformUser::class, 'decided_by_platform_user_id');
     }
 }

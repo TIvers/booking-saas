@@ -50,6 +50,7 @@ const statusOptions = [
   { value: 'completed', label: 'Завершена' },
   { value: 'cancelled', label: 'Отменена' },
   { value: 'no_show', label: 'Неявка' },
+  { value: 'frozen', label: 'Заморожена' },
 ]
 
 const lastPage = computed(() => meta.value?.last_page ?? 1)
@@ -604,6 +605,11 @@ onBeforeUnmount(() => {
 .status-chip--pending {
   background: #fff3dc;
   color: #8b6527;
+}
+
+.status-chip--frozen {
+  background: #fff0e4;
+  color: #8d4a19;
 }
 
 .status-chip--cancelled,

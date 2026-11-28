@@ -9,6 +9,8 @@ use App\Enums\PaymentStatus;
 use App\Models\Dispute;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
+use App\Models\SupportMessage;
+use App\Models\SupportTicket;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,22 @@ class OpenDisputeAction
                 'opened_by' => $customerId,
                 'reason' => $reason,
                 'status' => DisputeStatus::Open,
+            ]);
+            $ticket = SupportTicket::query()->create([
+                'kind' => 'payment_dispute',
+                'requester_type' => 'customer',
+                'requester_user_id' => $customerId,
+                'booking_id' => $payment->booking_id,
+                'linked_dispute_id' => $dispute->getKey(),
+                'topic' => 'payment',
+                'subject' => 'Оспаривание предоплаты по записи №'.$payment->booking_id,
+                'status' => 'open',
+            ]);
+            SupportMessage::query()->create([
+                'ticket_id' => $ticket->getKey(),
+                'sender_type' => 'user',
+                'sender_user_id' => $customerId,
+                'body' => $reason,
             ]);
 
             app(TransitionPaymentAction::class)->execute(

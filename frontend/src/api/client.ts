@@ -22,6 +22,10 @@ api.interceptors.request.use((config) => {
     return config
   }
 
+  if (config.url?.startsWith('/platform/')) {
+    return config
+  }
+
   if (!activeTenantSlug) {
     return Promise.reject(new Error(tenantConfigurationMessage))
   }

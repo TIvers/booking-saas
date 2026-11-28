@@ -18,6 +18,11 @@ class SlotController
     public function index(Request $request): JsonResponse
     {
         $tenantId = (int) $request->attributes->get('tenant')->getKey();
+        $tenant = $request->attributes->get('tenant');
+        if ($tenant->is_frozen || $tenant->archived_at !== null) {
+            return response()->json(['data' => []]);
+        }
+
         $data = $request->validate([
             'staff_id' => [
                 'required',
@@ -46,7 +51,6 @@ class SlotController
         }
 
         $date = CarbonImmutable::parse($data['date'], $staff->location->timezone);
-        $tenant = $request->attributes->get('tenant');
         $generator = new SlotGenerator(
             stepMinutes: (int) config('booking.slot_step_minutes'),
             minLeadMinutes: (int) (

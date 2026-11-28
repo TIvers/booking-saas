@@ -42,6 +42,8 @@ class AuthController
                 'timezone' => $tenant->timezone,
                 'currency' => $tenant->currency,
                 'demo_payments_enabled' => (bool) config('payments.demo_enabled'),
+                'is_frozen' => (bool) $tenant->is_frozen,
+                'archived' => $tenant->archived_at !== null,
                 'allow_customer_rescheduling' => $tenant->allow_customer_rescheduling,
                 'max_customer_reschedules' => $tenant->max_customer_reschedules,
             ],

@@ -12,6 +12,11 @@ use App\Http\Controllers\Api\V1\ManagePaymentController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentAccountController;
 use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\PlatformAuthController;
+use App\Http\Controllers\Api\V1\PlatformOperatorController;
+use App\Http\Controllers\Api\V1\PlatformPaymentController;
+use App\Http\Controllers\Api\V1\PlatformSupportController;
+use App\Http\Controllers\Api\V1\PlatformTenantController;
 use App\Http\Controllers\Api\V1\RefundPaymentController;
 use App\Http\Controllers\Api\V1\ResolveDisputeController;
 use App\Http\Controllers\Api\V1\ReviewPaymentAccountController;
@@ -19,13 +24,53 @@ use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SlotController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\SupportTicketController;
 use App\Http\Controllers\Api\V1\TelegramController;
 use App\Http\Controllers\Api\V1\TenantOnboardingController;
+use App\Http\Controllers\Api\V1\UserNotificationController;
 use App\Http\Controllers\Api\V1\YooKassaWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
     ->group(function (): void {
+        Route::prefix('platform')->group(function (): void {
+            Route::post('/auth/login', [PlatformAuthController::class, 'login'])
+                ->middleware('throttle:6,1');
+            Route::middleware('auth:platform')->group(function (): void {
+                Route::get('/auth/me', [PlatformAuthController::class, 'me']);
+
+                Route::middleware('platform.context')->group(function (): void {
+                    Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
+                    Route::get('/operators', [PlatformOperatorController::class, 'index']);
+                    Route::post('/operators', [PlatformOperatorController::class, 'store']);
+                    Route::delete('/operators/{operator}', [PlatformOperatorController::class, 'disable'])
+                        ->whereNumber('operator');
+                    Route::get('/organizations', [PlatformTenantController::class, 'index']);
+                    Route::post('/organizations/{tenantId}/freeze', [PlatformTenantController::class, 'freeze'])
+                        ->whereNumber('tenantId');
+                    Route::post('/organizations/{tenantId}/archive', [PlatformTenantController::class, 'archive'])
+                        ->whereNumber('tenantId');
+                    Route::post('/organizations/{tenantId}/impersonate', [PlatformTenantController::class, 'impersonate'])
+                        ->whereNumber('tenantId');
+                    Route::post('/impersonate/stop', [PlatformTenantController::class, 'stopImpersonation']);
+                    Route::get('/payment-accounts', [PlatformPaymentController::class, 'index']);
+                    Route::patch('/payment-accounts/{paymentAccountId}/status', [PlatformPaymentController::class, 'update'])
+                        ->whereNumber('paymentAccountId');
+                    Route::get('/support/tickets', [PlatformSupportController::class, 'index']);
+                    Route::get('/support/tickets/{ticketId}', [PlatformSupportController::class, 'show'])
+                        ->whereNumber('ticketId');
+                    Route::post('/support/tickets/{ticketId}/claim', [PlatformSupportController::class, 'claim'])
+                        ->whereNumber('ticketId');
+                    Route::post('/support/tickets/{ticketId}/messages', [PlatformSupportController::class, 'reply'])
+                        ->whereNumber('ticketId');
+                    Route::post('/support/tickets/{ticketId}/owner-chat', [PlatformSupportController::class, 'createOwnerChat'])
+                        ->whereNumber('ticketId');
+                    Route::post('/support/tickets/{ticketId}/resolve', [PlatformSupportController::class, 'resolve'])
+                        ->whereNumber('ticketId');
+                });
+            });
+        });
+
         Route::post('/webhooks/yookassa', YooKassaWebhookController::class)
             ->middleware('throttle:60,1');
         Route::post('/onboarding', [TenantOnboardingController::class, 'store'])
@@ -80,6 +125,16 @@ Route::prefix('v1')
         Route::get('/staff', [StaffController::class, 'index']);
         Route::get('/staff/{staff}', [StaffController::class, 'show']);
         Route::get('/slots', [SlotController::class, 'index']);
+
+        Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
+            Route::get('/notifications', [UserNotificationController::class, 'index']);
+            Route::get('/support/tickets', [SupportTicketController::class, 'index']);
+            Route::post('/support/tickets', [SupportTicketController::class, 'store']);
+            Route::get('/support/tickets/{ticketId}', [SupportTicketController::class, 'show'])
+                ->whereNumber('ticketId');
+            Route::post('/support/tickets/{ticketId}/messages', [SupportTicketController::class, 'reply'])
+                ->whereNumber('ticketId');
+        });
         Route::get('/telegram/worker/config/{tenant}', [TelegramController::class, 'workerConfig'])
             ->whereNumber('tenant');
         Route::post('/telegram/worker/marketing/{tenant}', [TelegramController::class, 'updateMarketingSubscription'])

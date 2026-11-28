@@ -15,6 +15,7 @@ use App\Models\Dispute;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\Payout;
+use App\Models\SupportTicket;
 use App\Payments\PaymentStateMachine;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +98,23 @@ class HandleYooKassaWebhookAction
             $payment->save();
 
             $booking = Booking::query()->lockForUpdate()->findOrFail($payment->booking_id);
+
+            $tenant = app('currentTenant');
+            if (
+                $booking->status === BookingStatus::Frozen
+                || $tenant->is_frozen
+                || $tenant->archived_at !== null
+            ) {
+                app(RefundPaymentAction::class)->execute(
+                    $payment,
+                    0,
+                    null,
+                    'tenant-freeze-refund-'.$payment->getKey(),
+                );
+
+                return;
+            }
+
             if ($booking->status === BookingStatus::Pending) {
                 $booking->status = BookingStatus::Confirmed;
                 $booking->expires_at = null;
@@ -146,15 +164,35 @@ class HandleYooKassaWebhookAction
         if ($payment->refunded_cents >= $payment->amount_cents) {
             app(PaymentStateMachine::class)->assertCanTransition($payment->status, PaymentStatus::Refunded);
             $payment->status = PaymentStatus::Refunded;
-            Dispute::query()
+            $openDisputeIds = Dispute::query()
                 ->where('payment_id', $payment->getKey())
                 ->where('status', DisputeStatus::Open->value)
+                ->pluck('id');
+            Dispute::query()
+                ->whereIn('id', $openDisputeIds)
                 ->update([
                     'status' => DisputeStatus::Resolved->value,
                     'decision' => 'refund',
+                    'decided_by_platform_user_id' => app()->bound('currentTenant')
+                        ? app('currentTenant')->frozen_by_platform_user_id
+                        : null,
                     'decided_at' => CarbonImmutable::now('UTC'),
                     'updated_at' => CarbonImmutable::now('UTC'),
                 ]);
+            if ($openDisputeIds->isNotEmpty()) {
+                SupportTicket::query()
+                    ->whereIn('linked_dispute_id', $openDisputeIds)
+                    ->whereIn('status', ['open', 'assigned'])
+                    ->update([
+                        'status' => 'resolved',
+                        'resolution' => 'Предоплата возвращена клиенту.',
+                        'resolved_by_platform_user_id' => app()->bound('currentTenant')
+                            ? app('currentTenant')->frozen_by_platform_user_id
+                            : null,
+                        'resolved_at' => CarbonImmutable::now('UTC'),
+                        'updated_at' => CarbonImmutable::now('UTC'),
+                    ]);
+            }
         }
 
         $payment->save();

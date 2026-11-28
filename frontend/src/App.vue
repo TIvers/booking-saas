@@ -5,9 +5,11 @@ import { getApiProblem } from '@/api/client'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
+import { usePlatformAuthStore } from '@/stores/platformAuth'
 
 const auth = useAuthStore()
 const tenant = useTenantStore()
+const platformAuth = usePlatformAuthStore()
 const router = useRouter()
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
 const ready = computed(() => !tenant.loading)
@@ -41,10 +43,28 @@ async function logout(): Promise<void> {
   authError.value = ''
 
   try {
+    if (platformAuth.impersonating) {
+      await platformAuth.stopImpersonation()
+      auth.reset()
+      await router.replace({ name: 'platform-organizations' })
+      return
+    }
+
     await auth.logout()
     await router.replace({ name: 'home' })
   } catch (error) {
     authError.value = getApiProblem(error, 'Не удалось завершить сеанс.').message
+  }
+}
+
+async function stopImpersonation(): Promise<void> {
+  authError.value = ''
+  try {
+    await platformAuth.stopImpersonation()
+    auth.reset()
+    await router.replace({ name: 'platform-organizations' })
+  } catch (error) {
+    authError.value = getApiProblem(error, 'Не удалось завершить режим входа.').message
   }
 }
 
@@ -71,6 +91,12 @@ async function retryTenant(): Promise<void> {
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
+          <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
+            Уведомления
+          </RouterLink>
+          <RouterLink v-if="auth.role === 'customer' || auth.canManageTenant" :to="{ name: 'support', params: { tenantSlug: tenant.slug ?? '' } }">
+            Поддержка
+          </RouterLink>
           <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
             Кабинет специалиста
           </RouterLink>
@@ -90,6 +116,12 @@ async function retryTenant(): Promise<void> {
     </header>
 
     <main class="site-main">
+      <div v-if="platformAuth.impersonating" class="impersonation-banner" role="status">
+        <span>Вы вошли в организацию в режиме платформенного доступа.</span>
+        <BaseButton variant="secondary" @click="stopImpersonation">
+          Завершить вход
+        </BaseButton>
+      </div>
       <div v-if="!ready" class="startup-card" role="status">Подключаемся к организации…</div>
 
       <section v-else-if="tenant.error" class="startup-card startup-card--error" role="alert">
@@ -140,6 +172,11 @@ textarea {
   font: inherit;
 }
 
+.password-input-wrap {
+  position: relative;
+  width: 100%;
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
@@ -153,6 +190,21 @@ input:focus-visible {
   min-height: 100vh;
   min-height: 100dvh;
   min-height: var(--tg-viewport-stable-height, 100dvh);
+}
+
+.impersonation-banner {
+  align-items: center;
+  background: #fff3df;
+  border: 1px solid #efd5a8;
+  border-radius: 0.8rem;
+  color: #694617;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  margin: 0 auto 1rem;
+  max-width: 72rem;
+  padding: 0.7rem 0.9rem;
 }
 
 .site-header {

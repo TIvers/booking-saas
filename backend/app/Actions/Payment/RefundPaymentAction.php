@@ -15,12 +15,14 @@ use Illuminate\Support\Str;
 
 class RefundPaymentAction
 {
-    public function execute(Payment $payment, int $amountCents, ?int $actorUserId = null): Payment
-    {
-        return DB::transaction(function () use ($payment, $amountCents, $actorUserId): Payment {
-            $payment = Payment::query()
-                ->lockForUpdate()
-                ->findOrFail($payment->getKey());
+    public function execute(
+        Payment $payment,
+        int $amountCents,
+        ?int $actorUserId = null,
+        ?string $idempotencyKey = null,
+    ): Payment {
+        return DB::transaction(function () use ($payment, $amountCents, $actorUserId, $idempotencyKey): Payment {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->getKey());
 
             $availableCents = $payment->amount_cents - $payment->refunded_cents - $payment->refund_pending_cents;
             $refundCents = $amountCents === 0 ? $availableCents : $amountCents;
@@ -40,8 +42,9 @@ class RefundPaymentAction
             $payment->refund_pending_cents += $refundCents;
             $payment->save();
 
-            $idempotencyKey = 'refund-'.$payment->getKey().'-'.$payment->refund_pending_cents.'-'.Str::orderedUuid();
-            $response = app(PaymentGateway::class)->refund($payment, $refundCents, $idempotencyKey);
+            $key = $idempotencyKey
+                ?? 'refund-'.$payment->getKey().'-'.$payment->refund_pending_cents.'-'.Str::orderedUuid();
+            $response = app(PaymentGateway::class)->refund($payment, $refundCents, $key);
 
             PaymentEvent::query()->create([
                 'payment_id' => $payment->getKey(),

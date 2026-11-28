@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Models\PlatformUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class PlatformAuthController
+{
+    public function login(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string'],
+        ]);
+        $user = PlatformUser::query()
+            ->where('email', mb_strtolower(trim($data['email'])))
+            ->whereNull('disabled_at')
+            ->first();
+
+        if ($user === null || ! Hash::check($data['password'], $user->password)) {
+            return response()->json(['message' => 'Неверный email или пароль.'], 422);
+        }
+
+        Auth::guard('platform')->login($user);
+        $request->session()->regenerate();
+
+        return response()->json(['data' => ['user' => $this->userPayload($user)]]);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        /** @var PlatformUser $user */
+        $user = $request->user('platform');
+        if ($user->disabled_at !== null) {
+            $impersonationId = $request->session()->pull('platform_impersonation_id');
+            if ($impersonationId !== null) {
+                DB::transaction(function () use ($impersonationId, $user): void {
+                    DB::select("select set_config('app.platform_access', 'true', true)");
+                    DB::table('platform_impersonations')
+                        ->where('id', $impersonationId)
+                        ->where('platform_user_id', $user->getKey())
+                        ->whereNull('ended_at')
+                        ->update(['ended_at' => now(), 'updated_at' => now()]);
+                });
+                Auth::guard('web')->logout();
+            }
+            Auth::guard('platform')->logout();
+            $request->session()->regenerate();
+
+            return response()->json(['message' => 'Platform access is disabled.'], 401);
+        }
+
+        return response()->json([
+            'data' => [
+                'user' => $this->userPayload($user),
+                'impersonating' => $request->session()->has('platform_impersonation_id'),
+            ],
+        ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $impersonationId = $request->session()->pull('platform_impersonation_id');
+        if ($impersonationId !== null) {
+            DB::table('platform_impersonations')
+                ->where('id', $impersonationId)
+                ->where('platform_user_id', $request->user('platform')->getKey())
+                ->whereNull('ended_at')
+                ->update(['ended_at' => now(), 'updated_at' => now()]);
+        }
+
+        Auth::guard('web')->logout();
+        Auth::guard('platform')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json(['data' => ['logged_out' => true]]);
+    }
+
+    /**
+     * @return array{id: int, name: string, email: string, role: string}
+     */
+    private function userPayload(PlatformUser $user): array
+    {
+        return [
+            'id' => (int) $user->getKey(),
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role->value,
+        ];
+    }
+}
