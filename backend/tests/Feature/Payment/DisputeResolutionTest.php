@@ -73,7 +73,7 @@ it('resolves a dispute before releasing its payment for payout', function () {
 
     expect($dispute->refresh()->status)->toBe(DisputeStatus::Resolved)
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Released)
-        ->and(Payout::query()->where('payment_id', $payment->getKey())->value('status'))
-        ->toBe(PayoutStatus::Pending->value);
+        ->and(Payout::query()->where('payment_id', $payment->getKey())->firstOrFail()->status)
+        ->toBe(PayoutStatus::Pending);
     Queue::assertPushed(ProcessPaymentPayout::class);
 });

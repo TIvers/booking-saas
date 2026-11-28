@@ -48,6 +48,12 @@ return new class extends Migration
         DB::statement('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_refunded_check');
         DB::statement('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_refund_pending_check');
         DB::statement('ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_status_check');
+        DB::statement('ALTER TABLE payments NO FORCE ROW LEVEL SECURITY');
+        // The legacy schema represents escrow states only as successful payments.
+        DB::table('payments')
+            ->whereIn('status', ['held', 'disputed', 'released', 'paid_out'])
+            ->update(['status' => 'succeeded']);
+        DB::statement('ALTER TABLE payments FORCE ROW LEVEL SECURITY');
         DB::statement(
             "ALTER TABLE payments ADD CONSTRAINT payments_status_check
              CHECK (status IN ('pending', 'succeeded', 'failed', 'refunded'))"

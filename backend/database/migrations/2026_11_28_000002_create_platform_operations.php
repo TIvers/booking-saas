@@ -210,6 +210,12 @@ return new class extends Migration
             ]);
         });
 
+        DB::statement('ALTER TABLE bookings NO FORCE ROW LEVEL SECURITY');
+        // Keep frozen reservations non-bookable when rolling back the frozen status.
+        DB::table('bookings')
+            ->where('status', 'frozen')
+            ->update(['status' => 'cancelled']);
+        DB::statement('ALTER TABLE bookings FORCE ROW LEVEL SECURITY');
         DB::statement('ALTER TABLE bookings DROP CONSTRAINT bookings_status_check');
         DB::statement(
             "ALTER TABLE bookings ADD CONSTRAINT bookings_status_check

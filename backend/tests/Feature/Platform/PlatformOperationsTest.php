@@ -69,6 +69,7 @@ it('freezes future bookings, blocks new bookings, and notifies the customer', fu
 });
 
 it('records and ends owner impersonation without dropping the platform session', function () {
+    $this->withHeader('Origin', 'http://localhost');
     $fixtures = BookingFixtures::bookable();
     $platformUser = PlatformUser::query()->create([
         'name' => 'Platform operator',
