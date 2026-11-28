@@ -163,7 +163,7 @@ export interface SupportTicket {
 export interface PlatformUser {
   id: number
   name: string
-  email: string
+  username: string
   role: 'superuser' | 'operator'
 }
 

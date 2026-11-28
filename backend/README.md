@@ -109,10 +109,13 @@ echoing it and refuses to create another initial superuser:
 
 ```sh
 php artisan migrate --force
-php artisan platform:create-superuser admin@example.com "Platform Admin"
+php artisan platform:create-superuser platform-admin "Platform Admin"
 ```
 
-Superusers can create and disable platform operators in the console. Both
+Platform accounts use internal usernames and do not require email addresses.
+Superusers can create and disable platform operators in the console. Each
+operator receives a generated login and random password, shown only once;
+superusers can generate a replacement password when needed. Both
 roles can view organizations, enter an organization's owner session, freeze
 organizations, review payment-account submissions, and handle support
 requests. Only a superuser can archive an organization. Impersonation is

@@ -59,6 +59,7 @@ it('resolves a dispute before releasing its payment for payout', function () {
     ]);
     $platformUser = PlatformUser::query()->create([
         'name' => 'Platform operator',
+        'username' => 'dispute-operator',
         'email' => 'dispute-operator@example.test',
         'password' => 'a-strong-password',
         'role' => PlatformRole::Operator,

@@ -9,12 +9,83 @@ use App\Models\Booking;
 use App\Models\PlatformUser;
 use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
+
+it('creates platform operators with one-time passwords and allows superusers to regenerate them', function () {
+    $superuser = PlatformUser::query()->create([
+        'name' => 'Platform superuser',
+        'username' => 'platform-superuser',
+        'email' => 'superuser@example.test',
+        'password' => 'a-strong-password',
+        'role' => PlatformRole::Superuser,
+    ]);
+
+    $created = $this->actingAs($superuser, 'platform')
+        ->postJson('/api/v1/platform/operators', [
+            'name' => 'Support operator',
+        ])
+        ->assertCreated()
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonMissingPath('data.user.email');
+    $operatorId = (int) $created->json('data.user.id');
+    $initialPassword = $created->json('data.password');
+
+    expect(strlen($initialPassword))->toBe(32)
+        ->and(Str::startsWith($created->json('data.user.username'), 'support-'))->toBeTrue();
+
+    $operator = PlatformUser::query()->findOrFail($operatorId);
+    expect($operator->email)->toBeNull()
+        ->and(Hash::check($initialPassword, $operator->password))->toBeTrue();
+
+    $rotated = $this->actingAs($superuser, 'platform')
+        ->postJson('/api/v1/platform/operators/'.$operatorId.'/password')
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $newPassword = $rotated->json('data.password');
+
+    $operator->refresh();
+    expect($newPassword)->not->toBe($initialPassword)
+        ->and(Hash::check($newPassword, $operator->password))->toBeTrue()
+        ->and(Hash::check($initialPassword, $operator->password))->toBeFalse();
+
+    $this->actingAs($superuser, 'platform')
+        ->getJson('/api/v1/platform/operators')
+        ->assertOk()
+        ->assertJsonMissingPath('data.0.password');
+
+    $this->actingAs($operator, 'platform')
+        ->getJson('/api/v1/platform/operators')
+        ->assertForbidden();
+
+    $this->actingAs($operator, 'platform')
+        ->postJson('/api/v1/platform/operators/'.$operatorId.'/password')
+        ->assertForbidden();
+});
+
+it('allows platform users to sign in with their internal username', function () {
+    $operator = PlatformUser::query()->create([
+        'name' => 'Support operator',
+        'username' => 'support-user',
+        'email' => null,
+        'password' => 'a-strong-password',
+        'role' => PlatformRole::Operator,
+    ]);
+
+    $this->withHeader('Origin', 'http://localhost')
+        ->postJson('/api/v1/platform/auth/login', [
+            'username' => $operator->username,
+            'password' => 'a-strong-password',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.user.username', 'support-user')
+        ->assertJsonMissingPath('data.user.email');
+});
 
 it('freezes future bookings, blocks new bookings, and notifies the customer', function () {
     Queue::fake();
@@ -32,6 +103,7 @@ it('freezes future bookings, blocks new bookings, and notifies the customer', fu
     $bookingId = (int) $bookingResponse->json('data.id');
     $platformUser = PlatformUser::query()->create([
         'name' => 'Platform admin',
+        'username' => 'platform-admin',
         'email' => 'platform@example.test',
         'password' => 'a-strong-password',
         'role' => PlatformRole::Superuser,
@@ -73,6 +145,7 @@ it('records and ends owner impersonation without dropping the platform session',
     $fixtures = BookingFixtures::bookable();
     $platformUser = PlatformUser::query()->create([
         'name' => 'Platform operator',
+        'username' => 'platform-operator',
         'email' => 'operator@example.test',
         'password' => 'a-strong-password',
         'role' => PlatformRole::Operator,

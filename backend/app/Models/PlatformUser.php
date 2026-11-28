@@ -15,6 +15,7 @@ class PlatformUser extends Authenticatable
 
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
         'role',

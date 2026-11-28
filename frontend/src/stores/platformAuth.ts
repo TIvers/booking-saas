@@ -33,10 +33,10 @@ export const usePlatformAuthStore = defineStore('platform-auth', () => {
     }
   }
 
-  async function login(email: string, password: string): Promise<void> {
+  async function login(username: string, password: string): Promise<void> {
     await ensureCsrfCookie()
     const response = await api.post<ApiResponse<{ user: PlatformUser }>>('/platform/auth/login', {
-      email,
+      username,
       password,
     })
     user.value = response.data.data.user

@@ -16,16 +16,25 @@ class PlatformAuthController
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
+            'username' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
             'password' => ['required', 'string'],
         ]);
+        $login = mb_strtolower(trim((string) ($data['username'] ?? $data['email'] ?? '')));
+        if ($login === '') {
+            return response()->json(['message' => 'Введите логин.'], 422);
+        }
+
         $user = PlatformUser::query()
-            ->where('email', mb_strtolower(trim($data['email'])))
+            ->where(function ($query) use ($login): void {
+                $query->where('username', $login)
+                    ->orWhere('email', $login);
+            })
             ->whereNull('disabled_at')
             ->first();
 
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
-            return response()->json(['message' => 'Неверный email или пароль.'], 422);
+            return response()->json(['message' => 'Неверный логин или пароль.'], 422);
         }
 
         Auth::guard('platform')->login($user);
@@ -85,14 +94,14 @@ class PlatformAuthController
     }
 
     /**
-     * @return array{id: int, name: string, email: string, role: string}
+     * @return array{id: int, name: string, username: string, role: string}
      */
     private function userPayload(PlatformUser $user): array
     {
         return [
             'id' => (int) $user->getKey(),
             'name' => $user->name,
-            'email' => $user->email,
+            'username' => $user->username,
             'role' => $user->role->value,
         ];
     }

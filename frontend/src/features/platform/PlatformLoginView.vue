@@ -7,7 +7,7 @@ import { usePlatformAuthStore } from '@/stores/platformAuth'
 
 const auth = usePlatformAuthStore()
 const router = useRouter()
-const email = ref('')
+const username = ref('')
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -16,7 +16,7 @@ async function submit(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
-    await auth.login(email.value, password.value)
+    await auth.login(username.value, password.value)
     await router.replace({ name: 'platform-organizations' })
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось войти в панель платформы.').message
@@ -33,8 +33,8 @@ async function submit(): Promise<void> {
     <p>Войдите под аккаунтом суперпользователя или оператора платформы.</p>
     <form class="platform-form" @submit.prevent="submit">
       <label class="field">
-        <span>Email</span>
-        <input v-model.trim="email" type="email" autocomplete="username" required />
+        <span>Логин</span>
+        <input v-model.trim="username" type="text" autocomplete="username" required />
       </label>
       <label class="field">
         <span>Пароль</span>

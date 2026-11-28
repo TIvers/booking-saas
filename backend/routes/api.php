@@ -43,6 +43,8 @@ Route::prefix('v1')
                     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
                     Route::get('/operators', [PlatformOperatorController::class, 'index']);
                     Route::post('/operators', [PlatformOperatorController::class, 'store']);
+                    Route::post('/operators/{operator}/password', [PlatformOperatorController::class, 'regeneratePassword'])
+                        ->whereNumber('operator');
                     Route::delete('/operators/{operator}', [PlatformOperatorController::class, 'disable'])
                         ->whereNumber('operator');
                     Route::get('/organizations', [PlatformTenantController::class, 'index']);

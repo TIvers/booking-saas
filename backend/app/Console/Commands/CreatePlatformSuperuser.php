@@ -11,16 +11,22 @@ use Illuminate\Support\Facades\Hash;
 
 class CreatePlatformSuperuser extends Command
 {
-    protected $signature = 'platform:create-superuser {email} {name}';
+    protected $signature = 'platform:create-superuser {username} {name}';
 
     protected $description = 'Create the initial platform superuser';
 
     public function handle(): int
     {
-        $email = mb_strtolower(trim((string) $this->argument('email')));
+        $username = mb_strtolower(trim((string) $this->argument('username')));
 
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->error('A valid email address is required.');
+        if (preg_match('/^[a-z0-9][a-z0-9._-]{2,31}$/D', $username) !== 1) {
+            $this->error('Username must be 3-32 characters: lowercase letters, numbers, dots, underscores or hyphens.');
+
+            return self::FAILURE;
+        }
+
+        if (PlatformUser::query()->where('username', $username)->exists()) {
+            $this->error('That platform username is already in use.');
 
             return self::FAILURE;
         }
@@ -47,7 +53,8 @@ class CreatePlatformSuperuser extends Command
 
         PlatformUser::query()->create([
             'name' => (string) $this->argument('name'),
-            'email' => $email,
+            'username' => $username,
+            'email' => null,
             'password' => Hash::make($password),
             'role' => PlatformRole::Superuser,
         ]);
