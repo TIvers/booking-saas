@@ -52,8 +52,10 @@ export async function connectSupportRealtime(
 
   if (!config.enabled) return null
 
+  const { default: Pusher } = await import('pusher-js')
   const echo = new Echo({
     broadcaster: 'reverb',
+    Pusher,
     key: config.key,
     wsHost: config.host,
     wsPort: config.port,
