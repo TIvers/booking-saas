@@ -45,8 +45,8 @@ export async function connectSupportRealtime(
 ): Promise<SupportRealtimeConnection | null> {
   const configPath = isPlatform ? '/platform/support/realtime-config' : '/support/realtime-config'
   const authEndpoint = isPlatform
-    ? '/api/v1/platform/support/broadcasting/auth'
-    : '/api/v1/support/broadcasting/auth'
+    ? '/platform/support/broadcasting/auth'
+    : '/support/broadcasting/auth'
   const response = await api.get<ApiResponse<RealtimeConfig>>(configPath)
   const config = response.data.data
 
