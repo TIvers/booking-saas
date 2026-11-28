@@ -212,6 +212,7 @@ class PlatformSupportController
             'subject' => 'Обращение клиента: '.$source->subject,
             'status' => 'assigned',
             'assigned_platform_user_id' => $actor->getKey(),
+            'requester_last_read_at' => null,
         ]);
         SupportMessage::query()->create([
             'ticket_id' => $ownerTicket->getKey(),

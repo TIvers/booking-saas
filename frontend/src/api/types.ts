@@ -147,6 +147,7 @@ export interface SupportTicket {
   topic: string
   subject: string
   status: 'open' | 'assigned' | 'resolved' | 'closed'
+  unread_messages_count?: number
   resolution?: string | null
   booking: { id: number; service_name: string | null } | null
   created_at: string

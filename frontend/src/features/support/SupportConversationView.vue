@@ -36,7 +36,6 @@ async function load(): Promise<void> {
     return
   }
 
-  supportUnread.markRead(ticketId)
   loading.value = true
   error.value = ''
   try {
@@ -47,6 +46,14 @@ async function load(): Promise<void> {
     ticket.value = null
   } finally {
     loading.value = false
+  }
+
+  if (ticket.value) {
+    try {
+      await supportUnread.refresh()
+    } catch (requestError) {
+      console.error('Unable to refresh unread support messages:', requestError)
+    }
   }
 }
 
@@ -179,6 +186,7 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="realtimeNotice" class="live-notice" role="status">{{ realtimeNotice }}</p>
+    <p v-if="supportUnread.unreadError" class="message message--error" role="status">{{ supportUnread.unreadError }}</p>
     <section v-if="loading && !ticket" class="conversation-card" role="status">Загружаем переписку…</section>
     <section v-else-if="ticket" class="conversation-card">
       <p v-if="ticket.booking" class="ticket-context">Запись №{{ ticket.booking.id }}</p>

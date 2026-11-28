@@ -91,18 +91,30 @@ watch(
 
     if (!tenantSlug || !userId || !['customer', 'owner', 'manager'].includes(role ?? '')) return
 
+    void supportUnread.refresh().catch((requestError: unknown) => {
+      if (active) console.error('Unable to load unread support messages:', requestError)
+    })
+
     try {
       const connection = await connectSupportRealtime(false, [{
         name: `support.user.${userId}`,
         onActivity: (activity) => {
           supportUnread.notifyActivity()
-          if (activity.sender_type !== 'platform_user') return
-          const currentRoute = router.currentRoute.value
-          if (
-            currentRoute.name === 'support-conversation'
-            && Number(currentRoute.params.ticketId) === activity.ticket_id
-          ) return
-          supportUnread.markUnread(activity.ticket_id)
+          const incomingActivity = activity.sender_type === 'platform_user'
+          const readReceipt = activity.sender_type === 'user' && activity.activity === 'read'
+          if (!incomingActivity && !readReceipt) return
+
+          if (incomingActivity) {
+            const currentRoute = router.currentRoute.value
+            if (
+              currentRoute.name === 'support-conversation'
+              && Number(currentRoute.params.ticketId) === activity.ticket_id
+            ) return
+          }
+
+          void supportUnread.refresh().catch((requestError: unknown) => {
+            console.error('Unable to refresh unread support messages:', requestError)
+          })
         },
         onError: () => {
           supportUnread.setRealtimeError('Не удалось подключиться к онлайн-обновлениям.')
@@ -154,7 +166,7 @@ onBeforeUnmount(() => supportRealtime?.close())
           </RouterLink>
           <RouterLink v-if="auth.role === 'customer' || auth.canManageTenant" class="site-nav__support" :to="{ name: 'support', params: { tenantSlug: tenant.slug ?? '' } }">
             Поддержка
-            <span v-if="supportUnread.unreadCount" class="support-unread-badge" :aria-label="`${supportUnread.unreadCount} непрочитанных обращений`">
+            <span v-if="supportUnread.unreadCount" class="support-unread-badge" :aria-label="`${supportUnread.unreadCount} непрочитанных сообщений`">
               {{ supportUnread.unreadCount > 9 ? '9+' : supportUnread.unreadCount }}
             </span>
           </RouterLink>

@@ -52,6 +52,10 @@ class SupportActivity implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
+        if ($this->activity === 'read') {
+            return [new PrivateChannel('support.user.'.$this->requesterId)];
+        }
+
         return [
             new PrivateChannel('support.ticket.'.$this->ticketId),
             new PrivateChannel('support.user.'.$this->requesterId),

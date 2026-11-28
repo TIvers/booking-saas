@@ -1,26 +1,37 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
+import { api } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
 
 export const useSupportUnreadStore = defineStore('supportUnread', () => {
-  const unreadTicketIds = ref(new Set<number>())
-  const unreadCount = computed(() => unreadTicketIds.value.size)
+  const unreadCount = ref(0)
   const activityVersion = ref(0)
   const realtimeError = ref('')
+  const unreadError = ref('')
+  let generation = 0
 
-  function markUnread(ticketId: number): void {
-    unreadTicketIds.value = new Set(unreadTicketIds.value).add(ticketId)
-  }
-
-  function markRead(ticketId: number): void {
-    const updated = new Set(unreadTicketIds.value)
-    updated.delete(ticketId)
-    unreadTicketIds.value = updated
+  async function refresh(): Promise<void> {
+    const requestGeneration = generation
+    try {
+      const response = await api.get<ApiResponse<{ count: number }>>('/support/unread-count')
+      if (requestGeneration === generation) {
+        unreadCount.value = response.data.data.count
+        unreadError.value = ''
+      }
+    } catch (error) {
+      if (requestGeneration === generation) {
+        unreadError.value = 'Не удалось загрузить количество непрочитанных сообщений.'
+      }
+      throw error
+    }
   }
 
   function reset(): void {
-    unreadTicketIds.value = new Set()
+    generation += 1
+    unreadCount.value = 0
     activityVersion.value = 0
     realtimeError.value = ''
+    unreadError.value = ''
   }
 
   function notifyActivity(): void {
@@ -32,12 +43,11 @@ export const useSupportUnreadStore = defineStore('supportUnread', () => {
   }
 
   return {
-    unreadTicketIds,
     unreadCount,
     activityVersion,
     realtimeError,
-    markUnread,
-    markRead,
+    unreadError,
+    refresh,
     notifyActivity,
     setRealtimeError,
     reset,

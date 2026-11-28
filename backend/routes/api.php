@@ -138,6 +138,7 @@ Route::prefix('v1')
             Route::get('/notifications', [UserNotificationController::class, 'index']);
             Route::get('/support/realtime-config', [SupportRealtimeConfigController::class, 'show']);
             Route::post('/support/broadcasting/auth', SupportBroadcastAuthController::class);
+            Route::get('/support/unread-count', [SupportTicketController::class, 'unreadCount']);
             Route::get('/support/tickets', [SupportTicketController::class, 'index']);
             Route::get('/support/attachments/{attachmentId}', [SupportTicketController::class, 'attachment'])
                 ->whereNumber('attachmentId');

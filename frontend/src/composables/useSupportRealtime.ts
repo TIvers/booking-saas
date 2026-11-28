@@ -5,7 +5,7 @@ import type { ApiResponse } from '@/api/types'
 export interface SupportActivityPayload {
   ticket_id: number
   tenant_id: number
-  activity: 'message' | 'status'
+  activity: 'message' | 'status' | 'read'
   sender_type: 'user' | 'platform_user'
   sender_id: number
 }

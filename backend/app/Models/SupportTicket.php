@@ -27,12 +27,14 @@ class SupportTicket extends Model
         'resolution',
         'resolved_by_platform_user_id',
         'resolved_at',
+        'requester_last_read_at',
     ];
 
     protected function casts(): array
     {
         return [
             'resolved_at' => 'immutable_datetime',
+            'requester_last_read_at' => 'immutable_datetime',
         ];
     }
 
@@ -64,5 +66,19 @@ class SupportTicket extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(SupportMessage::class, 'ticket_id');
+    }
+
+    public function unreadMessages(): HasMany
+    {
+        return $this->messages()
+            ->where('sender_type', 'platform_user')
+            ->where(function ($query): void {
+                $query->whereNull('support_tickets.requester_last_read_at')
+                    ->orWhereColumn(
+                        'support_messages.created_at',
+                        '>',
+                        'support_tickets.requester_last_read_at',
+                    );
+            });
     }
 }

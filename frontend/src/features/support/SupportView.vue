@@ -29,7 +29,6 @@ async function load(): Promise<void> {
 }
 
 async function open(id: number): Promise<void> {
-  supportUnread.markRead(id)
   await router.push({ name: 'support-conversation', params: { ticketId: id } })
 }
 
@@ -78,6 +77,7 @@ watch(() => supportUnread.activityVersion, () => void load())
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="supportUnread.realtimeError" class="message message--error" role="status">{{ supportUnread.realtimeError }}</p>
+    <p v-if="supportUnread.unreadError" class="message message--error" role="status">{{ supportUnread.unreadError }}</p>
     <div class="support-layout">
       <section class="support-compose">
         <h2>Новое обращение</h2>
@@ -106,7 +106,7 @@ watch(() => supportUnread.activityVersion, () => void load())
         <h2>История обращений</h2>
         <div class="ticket-list">
           <button v-for="ticket in tickets" :key="ticket.id" type="button" class="ticket-row" @click="open(ticket.id)">
-            <strong>{{ ticket.subject }} <span v-if="supportUnread.unreadTicketIds.has(ticket.id)" class="new-activity">Новое сообщение</span></strong>
+            <strong>{{ ticket.subject }} <span v-if="ticket.unread_messages_count" class="new-activity">Новое сообщение</span></strong>
             <span>{{ ticket.booking ? `Запись №${ticket.booking.id}` : 'Без привязки к записи' }}</span>
             <small>{{ ticket.status === 'resolved' ? 'Решено' : ticket.status === 'closed' ? 'Закрыто' : 'Открыто' }}</small>
           </button>

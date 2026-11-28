@@ -24,3 +24,17 @@ it('broadcasts support activity without including message contents', function ()
     ])->and($activity->broadcastOn())->toHaveCount(3)
         ->and($activity->broadcastOn()[0])->toBeInstanceOf(PrivateChannel::class);
 });
+
+it('broadcasts read receipts only to the requester notification channel', function () {
+    $activity = new SupportActivity(
+        ticketId: 17,
+        requesterId: 23,
+        activity: 'read',
+        senderType: 'user',
+        senderId: 23,
+        tenantId: 8,
+    );
+
+    expect($activity->broadcastOn())->toHaveCount(1)
+        ->and($activity->broadcastOn()[0]->name)->toBe('private-support.user.23');
+});

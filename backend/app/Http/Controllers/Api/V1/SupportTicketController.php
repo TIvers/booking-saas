@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\SupportMessage;
 use App\Models\SupportMessageAttachment;
 use App\Models\SupportTicket;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,29 +27,25 @@ class SupportTicketController
 
     public function index(Request $request): JsonResponse
     {
-        $role = $this->role($request);
-        $query = SupportTicket::query()->with('booking.service');
-
-        if ($role === Role::Customer) {
-            $query->where('requester_type', 'customer')
-                ->where('requester_user_id', $request->user()->getAuthIdentifier());
-        } else {
-            abort_unless($role->canManageTenant(), 403);
-            $query->where(function ($tickets) use ($request): void {
-                $tickets->where(function ($organizationTickets) use ($request): void {
-                    $organizationTickets->where('requester_type', 'organization')
-                        ->where('requester_user_id', $request->user()->getAuthIdentifier())
-                        ->where('kind', '!=', 'owner_chat');
-                })->orWhere(function ($ownerChats) use ($request): void {
-                    $ownerChats->where('kind', 'owner_chat')
-                        ->where('requester_user_id', $request->user()->getAuthIdentifier());
-                });
-            });
-        }
-
         return response()->json([
-            'data' => $query->latest()->limit(100)->get()->map(fn (SupportTicket $ticket): array => $this->payload($ticket)),
+            'data' => $this->visibleTicketsQuery($request)
+                ->with('booking.service')
+                ->withCount('unreadMessages')
+                ->latest()
+                ->limit(100)
+                ->get()
+                ->map(fn (SupportTicket $ticket): array => $this->payload($ticket)),
         ]);
+    }
+
+    public function unreadCount(Request $request): JsonResponse
+    {
+        $count = $this->visibleTicketsQuery($request)
+            ->withCount('unreadMessages')
+            ->get()
+            ->sum('unread_messages_count');
+
+        return response()->json(['data' => ['count' => (int) $count]]);
     }
 
     public function store(Request $request, CreateSupportMessageAction $createMessage): JsonResponse
@@ -99,6 +96,16 @@ class SupportTicketController
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = $this->visibleTicket($request, $ticketId);
+        DB::table('support_tickets')
+            ->where('tenant_id', $ticket->tenant_id)
+            ->where('id', $ticket->getKey())
+            ->update(['requester_last_read_at' => now()]);
+        SupportActivity::afterCommit(
+            $ticket,
+            'read',
+            'user',
+            (int) $request->user()->getAuthIdentifier(),
+        );
         $ticket->load('booking.service');
 
         return response()->json(['data' => $this->payload($ticket, true)]);
@@ -151,6 +158,30 @@ class SupportTicketController
         return $membership->role;
     }
 
+    private function visibleTicketsQuery(Request $request): Builder
+    {
+        $role = $this->role($request);
+        $query = SupportTicket::query();
+
+        if ($role === Role::Customer) {
+            return $query->where('requester_type', 'customer')
+                ->where('requester_user_id', $request->user()->getAuthIdentifier());
+        }
+
+        abort_unless($role->canManageTenant(), 403);
+
+        return $query->where(function ($tickets) use ($request): void {
+            $tickets->where(function ($organizationTickets) use ($request): void {
+                $organizationTickets->where('requester_type', 'organization')
+                    ->where('requester_user_id', $request->user()->getAuthIdentifier())
+                    ->where('kind', '!=', 'owner_chat');
+            })->orWhere(function ($ownerChats) use ($request): void {
+                $ownerChats->where('kind', 'owner_chat')
+                    ->where('requester_user_id', $request->user()->getAuthIdentifier());
+            });
+        });
+    }
+
     private function visibleTicket(Request $request, int $ticketId): SupportTicket
     {
         $role = $this->role($request);
@@ -193,6 +224,7 @@ class SupportTicketController
             ],
             'created_at' => $ticket->created_at?->toIso8601String(),
             'updated_at' => $ticket->updated_at?->toIso8601String(),
+            'unread_messages_count' => (int) ($ticket->unread_messages_count ?? 0),
         ];
 
         if ($withMessages) {
