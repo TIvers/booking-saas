@@ -24,6 +24,8 @@ use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SlotController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\SupportBroadcastAuthController;
+use App\Http\Controllers\Api\V1\SupportRealtimeConfigController;
 use App\Http\Controllers\Api\V1\SupportTicketController;
 use App\Http\Controllers\Api\V1\TelegramController;
 use App\Http\Controllers\Api\V1\TenantOnboardingController;
@@ -59,6 +61,8 @@ Route::prefix('v1')
                     Route::patch('/payment-accounts/{paymentAccountId}/status', [PlatformPaymentController::class, 'update'])
                         ->whereNumber('paymentAccountId');
                     Route::get('/support/tickets', [PlatformSupportController::class, 'index']);
+                    Route::get('/support/realtime-config', [SupportRealtimeConfigController::class, 'show']);
+                    Route::post('/support/broadcasting/auth', SupportBroadcastAuthController::class);
                     Route::get('/support/attachments/{attachmentId}', [PlatformSupportController::class, 'attachment'])
                         ->whereNumber('attachmentId');
                     Route::get('/support/tickets/{ticketId}', [PlatformSupportController::class, 'show'])
@@ -132,6 +136,8 @@ Route::prefix('v1')
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);
+            Route::get('/support/realtime-config', [SupportRealtimeConfigController::class, 'show']);
+            Route::post('/support/broadcasting/auth', SupportBroadcastAuthController::class);
             Route::get('/support/tickets', [SupportTicketController::class, 'index']);
             Route::get('/support/attachments/{attachmentId}', [SupportTicketController::class, 'attachment'])
                 ->whereNumber('attachmentId');

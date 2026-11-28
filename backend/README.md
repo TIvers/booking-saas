@@ -132,6 +132,9 @@ requests; platform operators can claim them, reply, resolve them, and start a
 separate private owner chat for a customer request linked to a booking.
 Support messages may include up to five private JPEG, PNG, or WebP images
 (5 MiB each); downloads require access to the related conversation.
+Support conversations use Reverb for immediate message and status updates.
+Typing indicators share only the sender identity and typing state; draft text
+is never broadcast.
 
 The platform area has no additional environment variables. Protect access to
 the initial superuser credentials and the server-side Artisan command; do not

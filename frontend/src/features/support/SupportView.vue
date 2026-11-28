@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
+import { useSupportUnreadStore } from '@/stores/supportUnread'
 
 const tickets = ref<SupportTicket[]>([])
 const loading = ref(false)
@@ -12,6 +13,7 @@ const error = ref('')
 const form = reactive({ topic: 'other', subject: '', message: '', booking_id: '' })
 const attachments = ref<File[]>([])
 const router = useRouter()
+const supportUnread = useSupportUnreadStore()
 
 async function load(): Promise<void> {
   loading.value = true
@@ -27,6 +29,7 @@ async function load(): Promise<void> {
 }
 
 async function open(id: number): Promise<void> {
+  supportUnread.markRead(id)
   await router.push({ name: 'support-conversation', params: { ticketId: id } })
 }
 
@@ -60,6 +63,7 @@ function updateAttachments(event: Event): void {
 }
 
 onMounted(load)
+watch(() => supportUnread.activityVersion, () => void load())
 </script>
 
 <template>
@@ -73,6 +77,7 @@ onMounted(load)
       <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
+    <p v-if="supportUnread.realtimeError" class="message message--error" role="status">{{ supportUnread.realtimeError }}</p>
     <div class="support-layout">
       <section class="support-compose">
         <h2>Новое обращение</h2>
@@ -101,7 +106,7 @@ onMounted(load)
         <h2>История обращений</h2>
         <div class="ticket-list">
           <button v-for="ticket in tickets" :key="ticket.id" type="button" class="ticket-row" @click="open(ticket.id)">
-            <strong>{{ ticket.subject }}</strong>
+            <strong>{{ ticket.subject }} <span v-if="supportUnread.unreadTicketIds.has(ticket.id)" class="new-activity">Новое сообщение</span></strong>
             <span>{{ ticket.booking ? `Запись №${ticket.booking.id}` : 'Без привязки к записи' }}</span>
             <small>{{ ticket.status === 'resolved' ? 'Решено' : ticket.status === 'closed' ? 'Закрыто' : 'Открыто' }}</small>
           </button>
@@ -130,6 +135,8 @@ onMounted(load)
 .ticket-list { display: grid; gap: .45rem; }
 .ticket-row { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; text-align: left; }
 .ticket-row span,.ticket-row small,.empty-note { color: #66776c; }
+.ticket-row strong { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
+.new-activity { background: #eaf3ec; border-radius: 999px; color: #31574e !important; font-size: .7rem; padding: .2rem .5rem; }
 .message--error { color: #9c3d32; }
 @media (max-width: 760px) { .support-layout { grid-template-columns: 1fr; } }
 </style>

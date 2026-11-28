@@ -1,17 +1,33 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import {
+  connectSupportRealtime,
+  type SupportRealtimeConnection,
+  type SupportTypingPayload,
+} from '@/composables/useSupportRealtime'
+import { useSupportUnreadStore } from '@/stores/supportUnread'
 
 const route = useRoute()
+const auth = useAuthStore()
+const supportUnread = useSupportUnreadStore()
 const ticket = ref<SupportTicket | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const reply = ref('')
 const attachments = ref<File[]>([])
+const typingNotice = ref('')
+const realtimeNotice = ref('')
+let realtime: SupportRealtimeConnection | null = null
+let typingStopTimer: number | null = null
+let typingHeartbeat: number | null = null
+let typingActive = false
+let remoteTypingTimer: number | null = null
 
 async function load(): Promise<void> {
   const ticketId = Number(route.params.ticketId)
@@ -20,6 +36,7 @@ async function load(): Promise<void> {
     return
   }
 
+  supportUnread.markRead(ticketId)
   loading.value = true
   error.value = ''
   try {
@@ -44,6 +61,7 @@ async function sendReply(): Promise<void> {
   saving.value = true
   error.value = ''
   try {
+    stopTyping()
     const data = new FormData()
     data.append('message', reply.value)
     attachments.value.forEach((file) => data.append('attachments[]', file))
@@ -58,8 +76,93 @@ async function sendReply(): Promise<void> {
   }
 }
 
-onMounted(load)
-watch(() => route.params.ticketId, load)
+async function loadAndSubscribe(): Promise<void> {
+  stopTyping()
+  await load()
+  if (!ticket.value || !auth.user) return
+
+  realtime?.close()
+  realtime = null
+  typingNotice.value = ''
+
+  try {
+    realtime = await connectSupportRealtime(false, [{
+      name: `support.ticket.${ticket.value.id}`,
+      onActivity: (activity) => {
+        if (activity.sender_type !== 'user' || activity.sender_id !== auth.user?.id) {
+          realtimeNotice.value = activity.activity === 'message'
+            ? 'В переписке появилось новое сообщение.'
+            : 'Обращение обновлено.'
+        }
+        void load()
+      },
+      onTyping: (typing) => showRemoteTyping(typing),
+      onError: () => {
+        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+      },
+    }])
+    if (!realtime) realtimeNotice.value = 'Онлайн-переписка сейчас недоступна.'
+  } catch (requestError) {
+    realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-переписку.').message
+  }
+}
+
+function showRemoteTyping(typing: SupportTypingPayload): void {
+  if (typing.sender_id === auth.user?.id) return
+
+  if (!typing.typing) {
+    typingNotice.value = ''
+    if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+    remoteTypingTimer = null
+    return
+  }
+
+  typingNotice.value = auth.role === 'owner' || auth.role === 'manager'
+    ? 'Специалист поддержки печатает…'
+    : 'Владелец организации печатает…'
+  if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+  remoteTypingTimer = window.setTimeout(() => {
+    typingNotice.value = ''
+    remoteTypingTimer = null
+  }, 4500)
+}
+
+function whisperTyping(typing: boolean): void {
+  if (!ticket.value || !auth.user || !realtime) return
+  realtime.channels.get(`support.ticket.${ticket.value.id}`)?.whisper('typing', {
+    typing,
+    sender_type: 'user',
+    sender_id: auth.user.id,
+  })
+}
+
+function onReplyInput(): void {
+  if (!typingActive) {
+    typingActive = true
+    whisperTyping(true)
+    typingHeartbeat = window.setInterval(() => whisperTyping(true), 2500)
+  }
+
+  if (typingStopTimer !== null) window.clearTimeout(typingStopTimer)
+  typingStopTimer = window.setTimeout(stopTyping, 1400)
+}
+
+function stopTyping(): void {
+  if (typingStopTimer !== null) window.clearTimeout(typingStopTimer)
+  if (typingHeartbeat !== null) window.clearInterval(typingHeartbeat)
+  typingStopTimer = null
+  typingHeartbeat = null
+  if (typingActive) whisperTyping(false)
+  typingActive = false
+}
+
+onMounted(loadAndSubscribe)
+watch(() => route.params.ticketId, loadAndSubscribe)
+onBeforeUnmount(() => {
+  stopTyping()
+  if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+  realtime?.close()
+})
 </script>
 
 <template>
@@ -75,6 +178,7 @@ watch(() => route.params.ticketId, load)
       <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
+    <p v-if="realtimeNotice" class="live-notice" role="status">{{ realtimeNotice }}</p>
     <section v-if="loading && !ticket" class="conversation-card" role="status">Загружаем переписку…</section>
     <section v-else-if="ticket" class="conversation-card">
       <p v-if="ticket.booking" class="ticket-context">Запись №{{ ticket.booking.id }}</p>
@@ -99,12 +203,13 @@ watch(() => route.params.ticketId, load)
         </article>
         <p v-if="!ticket.messages?.length" class="empty-note">Сообщений пока нет.</p>
       </div>
+      <p v-if="typingNotice" class="typing-notice" role="status">{{ typingNotice }}</p>
       <form
         v-if="ticket.status !== 'resolved' && ticket.status !== 'closed'"
         class="reply-form"
         @submit.prevent="sendReply"
       >
-        <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" /></label>
+        <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" @input="onReplyInput" @blur="stopTyping" /></label>
         <label class="file-picker">
           <span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
@@ -143,5 +248,7 @@ watch(() => route.params.ticketId, load)
 .file-picker input { min-height: auto; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .empty-note { color: #66776c; margin: 0; }
+.live-notice { background: #eaf3ec; border-radius: .65rem; color: #31574e; margin: 0; padding: .7rem .85rem; }
+.typing-notice { color: #66776c; font-size: .9rem; font-style: italic; margin: 0; }
 .message--error { color: #9c3d32; }
 </style>

@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { getApiProblem } from '@/api/client'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
+import { useSupportUnreadStore } from '@/stores/supportUnread'
 
 const auth = useAuthStore()
 const tenant = useTenantStore()
 const platformAuth = usePlatformAuthStore()
+const supportUnread = useSupportUnreadStore()
 const router = useRouter()
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
 const ready = computed(() => !tenant.loading)
 const authError = ref('')
+let supportRealtime: SupportRealtimeConnection | null = null
 const bookingLocation = computed(() =>
   tenant.slug
     ? { name: 'booking', params: { tenantSlug: tenant.slug } }
@@ -72,6 +76,60 @@ async function retryTenant(): Promise<void> {
   await tenant.load()
   if (tenant.tenant) await auth.loadCurrentUser()
 }
+
+watch(
+  () => [tenant.slug, auth.user?.id, auth.role] as const,
+  async ([tenantSlug, userId, role], _previous, onCleanup) => {
+    supportRealtime?.close()
+    supportRealtime = null
+    supportUnread.reset()
+
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+
+    if (!tenantSlug || !userId || !['customer', 'owner', 'manager'].includes(role ?? '')) return
+
+    try {
+      const connection = await connectSupportRealtime(false, [{
+        name: `support.user.${userId}`,
+        onActivity: (activity) => {
+          supportUnread.notifyActivity()
+          if (activity.sender_type !== 'platform_user') return
+          const currentRoute = router.currentRoute.value
+          if (
+            currentRoute.name === 'support-conversation'
+            && Number(currentRoute.params.ticketId) === activity.ticket_id
+          ) return
+          supportUnread.markUnread(activity.ticket_id)
+        },
+        onError: () => {
+          supportUnread.setRealtimeError('Не удалось подключиться к онлайн-обновлениям.')
+        },
+      }])
+      if (!active) {
+        connection?.close()
+        return
+      }
+
+      if (!connection) {
+        supportUnread.setRealtimeError('Онлайн-обновления сейчас недоступны.')
+      } else {
+        supportUnread.setRealtimeError('')
+      }
+
+      supportRealtime = connection
+    } catch (requestError) {
+      if (!active) return
+      supportUnread.setRealtimeError(getApiProblem(requestError, 'Не удалось подключить онлайн-обновления.').message)
+      console.error('Unable to connect to support notifications:', requestError)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => supportRealtime?.close())
 </script>
 
 <template>
@@ -94,8 +152,11 @@ async function retryTenant(): Promise<void> {
           <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
             Уведомления
           </RouterLink>
-          <RouterLink v-if="auth.role === 'customer' || auth.canManageTenant" :to="{ name: 'support', params: { tenantSlug: tenant.slug ?? '' } }">
+          <RouterLink v-if="auth.role === 'customer' || auth.canManageTenant" class="site-nav__support" :to="{ name: 'support', params: { tenantSlug: tenant.slug ?? '' } }">
             Поддержка
+            <span v-if="supportUnread.unreadCount" class="support-unread-badge" :aria-label="`${supportUnread.unreadCount} непрочитанных обращений`">
+              {{ supportUnread.unreadCount > 9 ? '9+' : supportUnread.unreadCount }}
+            </span>
           </RouterLink>
           <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
             Кабинет специалиста
@@ -278,6 +339,27 @@ input:focus-visible {
 .site-nav > a.router-link-active {
   background: #f1f5f1;
   color: #204c43;
+}
+
+.site-nav > .site-nav__support {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.support-unread-badge {
+  align-items: center;
+  background: #c94b40;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 0.68rem;
+  font-weight: 800;
+  height: 1.15rem;
+  justify-content: center;
+  line-height: 1;
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
 }
 
 .site-nav__user {

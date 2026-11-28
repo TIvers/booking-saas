@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformSupportTicket } from '@/api/types'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
+import {
+  connectSupportRealtime,
+  type SupportLiveChannelSpec,
+  type SupportRealtimeConnection,
+  type SupportTypingPayload,
+} from '@/composables/useSupportRealtime'
 
 const auth = usePlatformAuthStore()
 const tickets = ref<PlatformSupportTicket[]>([])
@@ -17,6 +23,13 @@ const replyAttachments = ref<File[]>([])
 const ownerText = ref('')
 const resolution = ref('')
 const decision = ref<'refund' | 'payout' | ''>('')
+const typingNotice = ref('')
+const realtimeNotice = ref('')
+let realtime: SupportRealtimeConnection | null = null
+let typingStopTimer: number | null = null
+let typingHeartbeat: number | null = null
+let typingActive = false
+let remoteTypingTimer: number | null = null
 
 const canReply = computed(() => Boolean(selected.value)
   && (selected.value?.assigned_platform_user_id === auth.user?.id || auth.user?.role === 'superuser'))
@@ -43,15 +56,110 @@ async function load(): Promise<void> {
 }
 
 async function openTicket(id: number): Promise<void> {
+  stopTyping()
   try {
     const response = await api.get<ApiResponse<PlatformSupportTicket>>(`/platform/support/tickets/${id}`)
     selected.value = response.data.data
     decision.value = ''
     resolution.value = ''
     error.value = ''
+    await setupRealtime(id)
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось открыть обращение.').message
   }
+}
+
+async function refreshCurrentTicket(id: number): Promise<void> {
+  if (selected.value?.id !== id) return
+
+  try {
+    const response = await api.get<ApiResponse<PlatformSupportTicket>>(`/platform/support/tickets/${id}`)
+    if (selected.value?.id === id) selected.value = response.data.data
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось обновить переписку.').message
+  }
+}
+
+async function setupRealtime(ticketId?: number): Promise<void> {
+  realtime?.close()
+  realtime = null
+  const specs: SupportLiveChannelSpec[] = [{
+    name: 'platform.support.queue',
+    onActivity: async (activity: { ticket_id: number }) => {
+      try {
+        await loadQueueOnly()
+        await refreshCurrentTicket(activity.ticket_id)
+      } catch (requestError) {
+        error.value = getApiProblem(requestError, 'Не удалось обновить очередь обращений.').message
+      }
+    },
+    onError: () => {
+      realtimeNotice.value = 'Не удалось подключиться к онлайн-обновлениям очереди.'
+    },
+  }]
+  if (ticketId !== undefined) {
+    specs.push({
+      name: `support.ticket.${ticketId}`,
+      onTyping: (typing: SupportTypingPayload) => showRemoteTyping(typing),
+      onError: () => {
+        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+      },
+    })
+  }
+
+  try {
+    realtime = await connectSupportRealtime(true, specs)
+    if (!realtime) realtimeNotice.value = 'Онлайн-обновления сейчас недоступны.'
+    else realtimeNotice.value = ''
+  } catch (requestError) {
+    realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-обновления.').message
+  }
+}
+
+function showRemoteTyping(typing: SupportTypingPayload): void {
+  if (typing.sender_id === auth.user?.id) return
+
+  if (!typing.typing) {
+    typingNotice.value = ''
+    if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+    remoteTypingTimer = null
+    return
+  }
+
+  typingNotice.value = 'Пользователь печатает…'
+  if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+  remoteTypingTimer = window.setTimeout(() => {
+    typingNotice.value = ''
+    remoteTypingTimer = null
+  }, 4500)
+}
+
+function whisperTyping(typing: boolean): void {
+  if (!selected.value || !auth.user || !realtime) return
+  realtime.channels.get(`support.ticket.${selected.value.id}`)?.whisper('typing', {
+    typing,
+    sender_type: 'platform_user',
+    sender_id: auth.user.id,
+  })
+}
+
+function onReplyInput(): void {
+  if (!typingActive) {
+    typingActive = true
+    whisperTyping(true)
+    typingHeartbeat = window.setInterval(() => whisperTyping(true), 2500)
+  }
+  if (typingStopTimer !== null) window.clearTimeout(typingStopTimer)
+  typingStopTimer = window.setTimeout(stopTyping, 1400)
+}
+
+function stopTyping(): void {
+  if (typingStopTimer !== null) window.clearTimeout(typingStopTimer)
+  if (typingHeartbeat !== null) window.clearInterval(typingHeartbeat)
+  typingStopTimer = null
+  typingHeartbeat = null
+  if (typingActive) whisperTyping(false)
+  typingActive = false
 }
 
 async function claim(): Promise<void> {
@@ -81,6 +189,7 @@ async function sendMessage(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
+    stopTyping()
     const data = new FormData()
     data.append('message', replyText.value)
     replyAttachments.value.forEach((file) => data.append('attachments[]', file))
@@ -133,7 +242,16 @@ async function resolve(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await setupRealtime()
+})
+
+onBeforeUnmount(() => {
+  stopTyping()
+  if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+  realtime?.close()
+})
 </script>
 
 <template>
@@ -153,6 +271,7 @@ onMounted(load)
       </div>
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
+    <p v-if="realtimeNotice" class="live-notice" role="status">{{ realtimeNotice }}</p>
     <div class="support-grid">
       <aside class="ticket-list">
         <button
@@ -207,9 +326,10 @@ onMounted(load)
           </article>
           <p v-if="!selected.messages?.length" class="empty-note">Сообщений пока нет.</p>
         </div>
+        <p v-if="typingNotice" class="typing-notice" role="status">{{ typingNotice }}</p>
 
         <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage">
-          <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required /></label>
+          <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required @input="onReplyInput" @blur="stopTyping" /></label>
           <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReplyAttachments" />
           </label>
@@ -280,6 +400,8 @@ onMounted(load)
 .owner-chat-form h4,.resolve-form h4 { margin: 0; }
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
 .empty-note { color: #66776c; margin: 0; padding: .8rem; }
+.live-notice { background: #eaf3ec; border-radius: .65rem; color: #31574e; margin: 0; padding: .7rem .85rem; }
+.typing-notice { color: #66776c; font-size: .9rem; font-style: italic; margin: 0; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .message--error { color: #9c3d32; }
 @media (max-width: 760px) { .support-grid { grid-template-columns: 1fr; } .ticket-list { max-height: 35vh; } }

@@ -8,6 +8,7 @@ use App\Actions\Payment\ResolveDisputeAction;
 use App\Actions\Support\CreateSupportMessageAction;
 use App\Enums\PlatformRole;
 use App\Enums\Role;
+use App\Events\SupportActivity;
 use App\Models\Dispute;
 use App\Models\Membership;
 use App\Models\PlatformUser;
@@ -104,6 +105,7 @@ class PlatformSupportController
                 $ticket->status = 'assigned';
             }
             $ticket->save();
+            SupportActivity::afterCommit($ticket, 'status', 'platform_user', (int) $actor->getKey());
 
             return ['conflict' => false, 'status' => $ticket->status];
         });
@@ -217,6 +219,7 @@ class PlatformSupportController
             'sender_platform_user_id' => $actor->getKey(),
             'body' => $data['message'],
         ]);
+        SupportActivity::afterCommit($ownerTicket, 'message', 'platform_user', (int) $actor->getKey());
 
         return response()->json([
             'data' => [
@@ -267,6 +270,7 @@ class PlatformSupportController
             $ticket->resolved_by_platform_user_id = $actor->getKey();
             $ticket->resolved_at = CarbonImmutable::now('UTC');
             $ticket->save();
+            SupportActivity::afterCommit($ticket, 'status', 'platform_user', (int) $actor->getKey());
 
             SupportMessage::query()->create([
                 'ticket_id' => $ticket->getKey(),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Support;
 
+use App\Events\SupportActivity;
 use App\Models\SupportMessage;
 use App\Models\SupportTicket;
 use Illuminate\Http\UploadedFile;
@@ -27,7 +28,7 @@ class CreateSupportMessageAction
         $storedPaths = [];
 
         try {
-            return DB::transaction(function () use (
+            $message = DB::transaction(function () use (
                 $ticket,
                 $senderType,
                 $senderId,
@@ -66,6 +67,10 @@ class CreateSupportMessageAction
 
                 return $message->load('attachments');
             });
+
+            SupportActivity::afterCommit($ticket, 'message', $senderType, $senderId);
+
+            return $message;
         } catch (Throwable $exception) {
             Storage::disk('local')->delete($storedPaths);
 
