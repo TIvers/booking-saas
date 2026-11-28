@@ -131,7 +131,7 @@ class DemoTenantSeeder extends Seeder
         $owner = DB::table('users')
             ->where('account_type', AccountType::Organization->value)
             ->whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
-            ->first(['id']);
+            ->first(['id', 'password_set_at']);
         $now = now();
 
         if ($owner === null) {
@@ -145,6 +145,7 @@ class DemoTenantSeeder extends Seeder
                 'email' => $email,
                 'account_type' => AccountType::Organization->value,
                 'password' => Hash::make($password),
+                'password_set_at' => $now,
                 'email_verified_at' => $now,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -152,11 +153,16 @@ class DemoTenantSeeder extends Seeder
         } else {
             $ownerId = (int) $owner->id;
 
-            DB::table('users')->where('id', $ownerId)->update([
-                'password' => Hash::make($password),
+            $updates = [
                 'account_type' => AccountType::Organization->value,
                 'updated_at' => $now,
-            ]);
+            ];
+            if ($owner->password_set_at === null) {
+                $updates['password'] = Hash::make($password);
+                $updates['password_set_at'] = $now;
+            }
+
+            DB::table('users')->where('id', $ownerId)->update($updates);
         }
 
         $membership = Membership::query()->firstOrNew(['user_id' => $ownerId]);

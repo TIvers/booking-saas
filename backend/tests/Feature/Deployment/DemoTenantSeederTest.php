@@ -5,11 +5,12 @@ declare(strict_types=1);
 use App\Models\User;
 use Database\Seeders\DemoTenantSeeder;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Hash;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
 
-it('preserves the demo owner profile name on repeated deployment seeding', function () {
+it('preserves demo owner credentials and profile on repeated deployment seeding', function () {
     config()->set('booking.demo_owner.email', 'deployment-owner@example.test');
     config()->set('booking.demo_owner.password', 'deployment-owner-password');
     TenantFixtures::createTenant('studio-oliva');
@@ -19,10 +20,14 @@ it('preserves the demo owner profile name on repeated deployment seeding', funct
 
     $owner = User::query()->where('email', 'deployment-owner@example.test')->firstOrFail();
     $owner->name = 'Иванов Иван Иванович';
+    $owner->password = 'owner-changed-password';
+    $owner->password_set_at = now();
     $owner->save();
 
     $seeder->run();
 
-    expect(User::query()->whereKey($owner->getKey())->value('name'))
-        ->toBe('Иванов Иван Иванович');
+    $owner->refresh();
+    expect($owner->name)->toBe('Иванов Иван Иванович')
+        ->and(Hash::check('owner-changed-password', $owner->password))->toBeTrue()
+        ->and(Hash::check('deployment-owner-password', $owner->password))->toBeFalse();
 });

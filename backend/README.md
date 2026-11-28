@@ -151,6 +151,8 @@ location, sample services, one staff member, a weekly schedule, and an owner
 account. Configure `DEMO_OWNER_EMAIL` and `DEMO_OWNER_PASSWORD` as GitHub
 Secrets; the password is hashed before it is stored. The seeder runs after
 migrations with the privileged `booking` database role and is safe to repeat.
+It sets the password on first provisioning (or for a legacy owner without
+`password_set_at`); later deployments preserve a password changed by the owner.
 
 Deleting a service or staff member deactivates it to preserve booking history.
 Updating a weekly schedule replaces all work ranges and breaks; weekdays use
