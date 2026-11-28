@@ -173,6 +173,22 @@ it('records and ends owner impersonation without dropping the platform session',
 it('keeps tenant support conversations private to their requester and tenant', function () {
     $fixtures = BookingFixtures::bookable();
     $headers = ['X-Tenant' => (string) $fixtures['tenant']->getKey()];
+    $ownerTicket = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/support/tickets', [
+            'topic' => 'organization',
+            'subject' => 'Вопрос владельца',
+            'message' => 'Пожалуйста, помогите с настройкой организации.',
+        ])
+        ->assertCreated()
+        ->json('data');
+
+    $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/tickets/'.$ownerTicket['id'])
+        ->assertOk()
+        ->assertJsonPath('data.messages.0.body', 'Пожалуйста, помогите с настройкой организации.');
+
     $created = $this->actingAs($fixtures['customer'])
         ->withHeaders($headers)
         ->postJson('/api/v1/support/tickets', [

@@ -123,7 +123,9 @@ onMounted(load)
     <p>Операторы получают доступ к очереди обращений и организациям, но не могут архивировать организации или управлять аккаунтами операторов.</p>
     <form class="operator-form" @submit.prevent="create">
       <label><span>Имя</span><input v-model.trim="form.name" required maxlength="255" /></label>
-      <BaseButton type="submit" :loading="saving">Создать оператора</BaseButton>
+      <BaseButton class="operator-form__submit" type="submit" :loading="saving">
+        Создать оператора
+      </BaseButton>
     </form>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message message--success" role="status">{{ notice }}</p>
@@ -191,6 +193,7 @@ onMounted(load)
 .operator-form { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(13rem,1fr)); padding: 1rem; }
 .operator-form label { display: grid; gap: .35rem; }
 .operator-form input { border: 1px solid #d5dfd7; border-radius: .6rem; min-height: 2.7rem; padding: .6rem; }
+.operator-form > .operator-form__submit { align-self: end; }
 .credentials-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .75rem; padding: 1rem; }
 .credentials-panel header, .credential-row { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem; justify-content: space-between; }
 .credentials-panel h3 { margin: 0; }

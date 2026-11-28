@@ -22,7 +22,7 @@ class SupportMessage extends Model
 
     public function ticket(): BelongsTo
     {
-        return $this->belongsTo(SupportTicket::class);
+        return $this->belongsTo(SupportTicket::class, 'ticket_id');
     }
 
     public function sender(): BelongsTo
