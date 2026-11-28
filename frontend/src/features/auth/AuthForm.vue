@@ -30,6 +30,9 @@ const busy = ref(false)
 const needsUsernameSetup = ref(false)
 const showRecoveryEmailPrompt = ref(false)
 const recoveryEmail = ref('')
+const showPasswordResetForm = ref(false)
+const resetEmail = ref('')
+const resetRequestSent = ref(false)
 const message = ref('')
 const fieldErrors = ref<Record<string, string[]>>({})
 const verificationChallenge = ref<EmailVerificationChallenge | null>(null)
@@ -50,6 +53,29 @@ function chooseMode(nextMode: 'login' | 'register'): void {
   mode.value = nextMode
   message.value = ''
   fieldErrors.value = {}
+  showPasswordResetForm.value = false
+  resetRequestSent.value = false
+}
+
+async function requestPasswordReset(): Promise<void> {
+  busy.value = true
+  message.value = ''
+  fieldErrors.value = {}
+
+  try {
+    await ensureCsrfCookie()
+    await api.post('/auth/password/forgot', {
+      email: resetEmail.value.trim(),
+      account_type: 'customer',
+    })
+    resetRequestSent.value = true
+  } catch (error) {
+    const problem = getApiProblem(error, 'Не удалось отправить ссылку. Попробуйте позже.')
+    message.value = problem.message
+    fieldErrors.value = problem.errors
+  } finally {
+    busy.value = false
+  }
 }
 
 async function submit(): Promise<void> {
@@ -459,6 +485,44 @@ onMounted(() => {
       </BaseButton>
     </form>
 
+    <form
+      v-else-if="showPasswordResetForm"
+      class="auth-form__fields"
+      @submit.prevent="requestPasswordReset"
+    >
+      <p v-if="resetRequestSent" class="form-message form-message--info" role="status">
+        Если для этого адреса доступен сброс пароля, ссылка отправлена на почту.
+      </p>
+      <template v-else>
+        <p class="form-message form-message--info">
+          Укажите email, связанный с клиентским аккаунтом.
+        </p>
+        <label class="field">
+          <span>Email</span>
+          <input
+            v-model.trim="resetEmail"
+            type="email"
+            required
+            maxlength="255"
+            autocomplete="email"
+          />
+          <small v-if="fieldErrors.email">{{ fieldErrors.email[0] }}</small>
+        </label>
+        <p v-if="message" class="form-message" role="alert">{{ message }}</p>
+        <BaseButton type="submit" :loading="busy" class="auth-form__submit">
+          Отправить ссылку
+        </BaseButton>
+      </template>
+      <button
+        type="button"
+        class="auth-form__text-button"
+        :disabled="busy"
+        @click="showPasswordResetForm = false; resetRequestSent = false; message = ''"
+      >
+        Вернуться ко входу
+      </button>
+    </form>
+
     <form v-else-if="needsUsernameSetup" class="auth-form__fields" @submit.prevent="saveUsername">
       <p class="form-message form-message--info">
         Создайте логин для дальнейшего входа по логину и паролю.
@@ -595,6 +659,14 @@ onMounted(() => {
       <BaseButton type="submit" :loading="busy" class="auth-form__submit">
         {{ mode === 'register' ? 'Создать аккаунт и записаться' : 'Войти' }}
       </BaseButton>
+      <button
+        v-if="mode === 'login'"
+        type="button"
+        class="auth-form__text-button"
+        @click="showPasswordResetForm = true; resetEmail = login.includes('@') ? login : ''"
+      >
+        Забыли пароль?
+      </button>
     </form>
 
     <div
@@ -679,6 +751,21 @@ onMounted(() => {
 
 .auth-form__submit {
   width: 100%;
+}
+
+.auth-form__text-button {
+  background: none;
+  border: 0;
+  color: #31574e;
+  cursor: pointer;
+  font: inherit;
+  justify-self: center;
+  text-decoration: underline;
+}
+
+.auth-form__text-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .google-button {

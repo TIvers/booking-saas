@@ -20,8 +20,18 @@ const canLinkTelegram = computed(
 )
 const organizationLogin = ref('')
 const organizationPassword = ref('')
+const organizationResetEmail = ref('')
 const organizationBusy = ref(false)
 const organizationError = ref('')
+const organizationResetMode = ref(false)
+const organizationResetSent = ref(false)
+const organizationResetBusy = ref(false)
+const organizationResetError = ref('')
+const resetPassword = ref('')
+const resetPasswordConfirmation = ref('')
+const resetBusy = ref(false)
+const resetError = ref('')
+const resetSuccess = ref('')
 const telegramLinkSettings = ref<{ clientId: string; nonce: string } | null>(null)
 const telegramLinkLoading = ref(false)
 const telegramLinkBusy = ref(false)
@@ -39,6 +49,10 @@ const isManagementRedirect = computed(() => {
 const isOrganizationLogin = computed(
   () => route.query.account === 'organization'
     || (route.query.account !== 'customer' && isManagementRedirect.value),
+)
+const isPasswordReset = computed(() => route.query.reset === '1')
+const resetAccountType = computed(
+  () => route.query.account === 'organization' ? 'organization' : 'customer',
 )
 
 function afterAuthentication(): void {
@@ -100,6 +114,51 @@ async function submitOrganizationLogin(): Promise<void> {
     ).message
   } finally {
     organizationBusy.value = false
+  }
+}
+
+async function requestOrganizationPasswordReset(): Promise<void> {
+  organizationResetBusy.value = true
+  organizationResetError.value = ''
+
+  try {
+    await ensureCsrfCookie()
+    await api.post('/auth/password/forgot', {
+      email: organizationResetEmail.value.trim(),
+      account_type: 'organization',
+    })
+    organizationResetSent.value = true
+  } catch (error) {
+    organizationResetError.value = getApiProblem(
+      error,
+      'Не удалось отправить ссылку. Попробуйте позже.',
+    ).message
+  } finally {
+    organizationResetBusy.value = false
+  }
+}
+
+async function submitPasswordReset(): Promise<void> {
+  resetBusy.value = true
+  resetError.value = ''
+  resetSuccess.value = ''
+
+  try {
+    await ensureCsrfCookie()
+    await api.post('/auth/password/reset', {
+      challenge_id: typeof route.query.challenge === 'string' ? route.query.challenge : '',
+      token: typeof route.query.token === 'string' ? route.query.token : '',
+      account_type: resetAccountType.value,
+      password: resetPassword.value,
+      password_confirmation: resetPasswordConfirmation.value,
+    })
+    resetSuccess.value = 'Пароль изменён. Теперь можно войти с новым паролем.'
+    resetPassword.value = ''
+    resetPasswordConfirmation.value = ''
+  } catch (error) {
+    resetError.value = getApiProblem(error, 'Не удалось изменить пароль.').message
+  } finally {
+    resetBusy.value = false
   }
 }
 
@@ -218,7 +277,9 @@ onMounted(() => {
         {{
           isTelegramLinkFlow
             ? 'Привязка Telegram'
-            : isManagementRedirect
+            : isPasswordReset
+              ? 'Сброс пароля'
+              : isManagementRedirect
               ? 'Вход в кабинет бизнеса'
               : isOrganizationLogin
                 ? 'Вход в организацию'
@@ -229,11 +290,41 @@ onMounted(() => {
         Подтвердите Telegram, чтобы привязать его к текущему аккаунту.
       </p>
       <p v-else-if="isOrganizationLogin">
-        Владелец, менеджер или специалист входит по email или логину и паролю.
+        Владелец входит по email или логину и паролю. Менеджеры и специалисты используют свои данные входа.
       </p>
       <p v-else>Аккаунт нужен, чтобы сохранить запись и управлять ею.</p>
     </div>
-    <div v-if="!isTelegramLinkFlow" class="account-type-tabs" role="tablist" aria-label="Тип аккаунта">
+    <p v-if="resetSuccess" class="telegram-link__success" role="status">
+      {{ resetSuccess }}
+      <RouterLink :to="{ name: 'login', query: { tenant: tenantSlug, account: resetAccountType } }">
+        Перейти ко входу
+      </RouterLink>
+    </p>
+    <form
+      v-else-if="isPasswordReset"
+      class="organization-login"
+      @submit.prevent="submitPasswordReset"
+    >
+      <label class="field">
+        <span>Новый пароль</span>
+        <input v-model="resetPassword" type="password" minlength="12" required autocomplete="new-password" />
+      </label>
+      <label class="field">
+        <span>Повторите пароль</span>
+        <input
+          v-model="resetPasswordConfirmation"
+          type="password"
+          minlength="12"
+          required
+          autocomplete="new-password"
+        />
+      </label>
+      <p v-if="resetError" class="telegram-link__error" role="alert">{{ resetError }}</p>
+      <BaseButton type="submit" :loading="resetBusy" class="organization-login__submit">
+        Сохранить новый пароль
+      </BaseButton>
+    </form>
+    <div v-else-if="!isTelegramLinkFlow" class="account-type-tabs" role="tablist" aria-label="Тип аккаунта">
       <button
         type="button"
         role="tab"
@@ -278,7 +369,41 @@ onMounted(() => {
       </BaseButton>
     </div>
     <form
-      v-else-if="isOrganizationLogin"
+      v-if="!isPasswordReset && !resetSuccess && isOrganizationLogin && organizationResetMode"
+      class="organization-login"
+      @submit.prevent="requestOrganizationPasswordReset"
+    >
+      <p v-if="organizationResetSent" class="telegram-link__success" role="status">
+        Если для этого адреса доступен сброс пароля, ссылка отправлена на почту.
+      </p>
+      <template v-else>
+        <label class="field">
+          <span>Email владельца организации</span>
+          <input
+            v-model.trim="organizationResetEmail"
+            type="email"
+            required
+            maxlength="255"
+            autocomplete="email"
+          />
+        </label>
+        <p v-if="organizationResetError" class="telegram-link__error" role="alert">
+          {{ organizationResetError }}
+        </p>
+        <BaseButton type="submit" :loading="organizationResetBusy" class="organization-login__submit">
+          Отправить ссылку
+        </BaseButton>
+      </template>
+      <button
+        type="button"
+        class="login-view__text-button"
+        @click="organizationResetMode = false; organizationResetSent = false"
+      >
+        Вернуться ко входу
+      </button>
+    </form>
+    <form
+      v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isOrganizationLogin && !organizationResetMode"
       class="organization-login"
       @submit.prevent="submitOrganizationLogin"
     >
@@ -307,12 +432,19 @@ onMounted(() => {
       <BaseButton type="submit" :loading="organizationBusy" class="organization-login__submit">
         Войти
       </BaseButton>
+      <button
+        type="button"
+        class="login-view__text-button"
+        @click="organizationResetMode = true; organizationResetEmail = organizationLogin.includes('@') ? organizationLogin : ''"
+      >
+        Забыли пароль?
+      </button>
       <RouterLink class="organization-login__register" :to="{ name: 'home', query: { audience: 'organization' } }">
         Создать новую организацию
       </RouterLink>
     </form>
     <AuthForm
-      v-else
+      v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && !isOrganizationLogin"
       initial-mode="login"
       @authenticated="afterAuthentication"
     />
@@ -427,6 +559,16 @@ onMounted(() => {
   color: #31574e;
   font-size: 0.9rem;
   text-align: center;
+}
+
+.login-view__text-button {
+  background: none;
+  border: 0;
+  color: #31574e;
+  cursor: pointer;
+  font: inherit;
+  justify-self: center;
+  text-decoration: underline;
 }
 
 .login-view h1 {

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
 use App\Http\Controllers\Api\V1\ManagePaymentController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentAccountController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\RefundPaymentController;
@@ -33,6 +34,10 @@ Route::prefix('v1')
         Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
         Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
         Route::post('/auth/organization/login', [AuthController::class, 'loginOrganization'])
+            ->middleware('throttle:6,1');
+        Route::post('/auth/password/forgot', [PasswordResetController::class, 'request'])
+            ->middleware('throttle:3,1');
+        Route::post('/auth/password/reset', [PasswordResetController::class, 'reset'])
             ->middleware('throttle:6,1');
         Route::post('/auth/email/verification/code', [AuthController::class, 'verifyEmailCode'])
             ->middleware('throttle:6,1');
