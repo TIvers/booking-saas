@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
 .ticket-context,.resolution-note { margin: 0; }
 .ticket-context { color: #66776c; }
 .resolution-note { background: #eaf3ec; border-radius: .6rem; color: #31574e; padding: .7rem; }
-.message-thread { display: grid; gap: .45rem; max-height: min(62vh, 42rem); overflow-y: auto; overscroll-behavior: contain; padding: .1rem .25rem .1rem 0; scroll-behavior: smooth; }
+.message-thread { display: grid; gap: .45rem; justify-self: center; max-height: min(62vh, 42rem); overflow-y: auto; overscroll-behavior: contain; padding: .1rem .25rem .1rem 0; scroll-behavior: smooth; width: min(100%, 52rem); }
 .thread-message { background: #f5f7f3; border-radius: .65rem; display: grid; gap: .25rem; justify-self: start; max-width: 90%; padding: .55rem .7rem; }
 .thread-message--own { background: #eaf3ec; justify-self: end; }
 .thread-message--new { border-inline-start: 3px solid #c94b40; }
