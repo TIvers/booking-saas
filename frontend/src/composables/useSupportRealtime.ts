@@ -61,8 +61,8 @@ export async function connectSupportRealtime(
     wsPort: config.port,
     wssPort: config.port,
     forceTLS: config.force_tls,
-    enabledTransports: config.force_tls ? ['wss'] : ['ws'],
-    disableStats: true,
+    enabledTransports: ['ws', 'wss'],
+    enableStats: false,
     authorizer: (channel: { name: string }) => ({
       authorize: (
         socketId: string,
