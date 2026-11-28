@@ -97,12 +97,22 @@ class SupportTicketController
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = $this->visibleTicket($request, $ticketId);
-        DB::table('support_messages')
+        $newMessageIds = DB::table('support_messages')
             ->where('tenant_id', $ticket->tenant_id)
             ->where('ticket_id', $ticket->getKey())
             ->where('sender_type', 'platform_user')
             ->whereNull('requester_read_at')
-            ->update(['requester_read_at' => now()]);
+            ->pluck('id')
+            ->all();
+
+        if ($newMessageIds !== []) {
+            DB::table('support_messages')
+                ->where('tenant_id', $ticket->tenant_id)
+                ->where('ticket_id', $ticket->getKey())
+                ->whereIn('id', $newMessageIds)
+                ->whereNull('requester_read_at')
+                ->update(['requester_read_at' => now()]);
+        }
         SupportActivity::afterCommit(
             $ticket,
             'read',
@@ -111,7 +121,7 @@ class SupportTicketController
         );
         $ticket->load('booking.service');
 
-        return response()->json(['data' => $this->payload($ticket, true)]);
+        return response()->json(['data' => $this->payload($ticket, true, $newMessageIds)]);
     }
 
     public function reply(
@@ -211,8 +221,11 @@ class SupportTicketController
         return $query->firstOrFail();
     }
 
-    private function payload(SupportTicket $ticket, bool $withMessages = false): array
-    {
+    private function payload(
+        SupportTicket $ticket,
+        bool $withMessages = false,
+        array $newMessageIds = [],
+    ): array {
         $payload = [
             'id' => (int) $ticket->getKey(),
             'kind' => $ticket->kind,
@@ -231,8 +244,11 @@ class SupportTicketController
         ];
 
         if ($withMessages) {
+            $newMessageLookup = array_fill_keys(array_map('intval', $newMessageIds), true);
             $payload['messages'] = $ticket->messages()
                 ->with(['attachments', 'sender', 'platformSender'])
+                ->orderBy('created_at')
+                ->orderBy('id')
                 ->get()
                 ->map(fn (SupportMessage $message): array => [
                     'id' => (int) $message->getKey(),
@@ -240,6 +256,7 @@ class SupportTicketController
                     'sender_name' => $message->sender?->name ?? $message->platformSender?->name ?? 'Поддержка',
                     'body' => $message->body,
                     'created_at' => $message->created_at?->toIso8601String(),
+                    'is_new' => isset($newMessageLookup[(int) $message->getKey()]),
                     'attachments' => $message->attachments->map(fn (SupportMessageAttachment $attachment): array => [
                         'id' => (int) $attachment->getKey(),
                         'name' => $attachment->original_name,

@@ -63,17 +63,26 @@ it('keeps platform replies unread until the requester opens the conversation', f
         ->assertOk()
         ->assertJsonPath('data.0.unread_messages_count', 2);
 
-    $this->actingAs($fixtures['owner'])
+    $firstOpen = $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)
         ->getJson('/api/v1/support/tickets/'.$ticket['id'])
         ->assertOk()
         ->assertJsonPath('data.unread_messages_count', 0);
+    expect(collect($firstOpen->json('data.messages'))->pluck('is_new')->all())
+        ->toBe([false, true, true]);
 
     $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)
         ->getJson('/api/v1/support/unread-count')
         ->assertOk()
         ->assertJsonPath('data.count', 0);
+
+    $reopened = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/tickets/'.$ticket['id'])
+        ->assertOk();
+    expect(collect($reopened->json('data.messages'))->pluck('is_new')->all())
+        ->toBe([false, false, false]);
 
     TenantFixtures::activate($fixtures['tenant']);
     SupportMessage::query()->create([
@@ -88,4 +97,11 @@ it('keeps platform replies unread until the requester opens the conversation', f
         ->getJson('/api/v1/support/unread-count')
         ->assertOk()
         ->assertJsonPath('data.count', 1);
+
+    $laterOpen = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/tickets/'.$ticket['id'])
+        ->assertOk();
+    expect(collect($laterOpen->json('data.messages'))->pluck('is_new')->all())
+        ->toBe([false, false, false, true]);
 });

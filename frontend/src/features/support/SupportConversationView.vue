@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
@@ -16,6 +16,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const supportUnread = useSupportUnreadStore()
 const ticket = ref<SupportTicket | null>(null)
+const messageThread = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -23,13 +24,15 @@ const reply = ref('')
 const attachments = ref<File[]>([])
 const typingNotice = ref('')
 const realtimeNotice = ref('')
+const surfacedNewMessageIds = new Set<number>()
+const firstNewMessageId = computed(() => ticket.value?.messages?.find((message) => message.is_new)?.id ?? null)
 let realtime: SupportRealtimeConnection | null = null
 let typingStopTimer: number | null = null
 let typingHeartbeat: number | null = null
 let typingActive = false
 let remoteTypingTimer: number | null = null
 
-async function load(): Promise<void> {
+async function load(positionOnUnread = false): Promise<void> {
   const ticketId = Number(route.params.ticketId)
   if (!Number.isSafeInteger(ticketId) || ticketId < 1) {
     error.value = 'Обращение не найдено.'
@@ -40,7 +43,12 @@ async function load(): Promise<void> {
   error.value = ''
   try {
     const response = await api.get<ApiResponse<SupportTicket>>(`/support/tickets/${ticketId}`)
-    ticket.value = response.data.data
+    const loadedTicket = response.data.data
+    loadedTicket.messages = loadedTicket.messages?.map((message) => {
+      if (message.is_new) surfacedNewMessageIds.add(message.id)
+      return surfacedNewMessageIds.has(message.id) ? { ...message, is_new: true } : message
+    })
+    ticket.value = loadedTicket
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось открыть обращение.').message
     ticket.value = null
@@ -49,12 +57,33 @@ async function load(): Promise<void> {
   }
 
   if (ticket.value) {
+    if (positionOnUnread) {
+      await nextTick()
+      scrollThreadToContext()
+    }
+
     try {
       await supportUnread.refresh()
     } catch (requestError) {
       console.error('Unable to refresh unread support messages:', requestError)
     }
   }
+}
+
+function scrollThreadToContext(): void {
+  const thread = messageThread.value
+  if (!thread) return
+
+  const newMessagesMarker = thread.querySelector<HTMLElement>('[data-new-message-start]')
+  const top = newMessagesMarker
+    ? newMessagesMarker.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop
+    : thread.scrollHeight
+
+  thread.scrollTo({ top, behavior: 'smooth' })
+}
+
+function getCurrentTicket(): SupportTicket | null {
+  return ticket.value
 }
 
 function updateAttachments(event: Event): void {
@@ -75,7 +104,7 @@ async function sendReply(): Promise<void> {
     await api.post(`/support/tickets/${ticket.value.id}/messages`, data)
     reply.value = ''
     attachments.value = []
-    await load()
+    await load(true)
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось отправить сообщение.').message
   } finally {
@@ -85,8 +114,11 @@ async function sendReply(): Promise<void> {
 
 async function loadAndSubscribe(): Promise<void> {
   stopTyping()
-  await load()
-  if (!ticket.value || !auth.user) return
+  surfacedNewMessageIds.clear()
+  ticket.value = null
+  await load(true)
+  const currentTicket = getCurrentTicket()
+  if (!currentTicket || !auth.user) return
 
   realtime?.close()
   realtime = null
@@ -94,7 +126,7 @@ async function loadAndSubscribe(): Promise<void> {
 
   try {
     realtime = await connectSupportRealtime(false, [{
-      name: `support.ticket.${ticket.value.id}`,
+      name: `support.ticket.${currentTicket.id}`,
       onActivity: (activity) => {
         if (activity.sender_type !== 'user' || activity.sender_id !== auth.user?.id) {
           realtimeNotice.value = activity.activity === 'message'
@@ -191,24 +223,38 @@ onBeforeUnmount(() => {
     <section v-else-if="ticket" class="conversation-card">
       <p v-if="ticket.booking" class="ticket-context">Запись №{{ ticket.booking.id }}</p>
       <p v-if="ticket.resolution" class="resolution-note">{{ ticket.resolution }}</p>
-      <div class="message-thread">
-        <article v-for="message in ticket.messages ?? []" :key="message.id" class="thread-message">
-          <strong>{{ message.sender_name }}</strong>
-          <p>{{ message.body }}</p>
-          <div v-if="message.attachments?.length" class="message-attachments">
-            <a
-              v-for="attachment in message.attachments"
-              :key="attachment.id"
-              :href="attachment.url"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
-              <span>{{ attachment.name }}</span>
-            </a>
-          </div>
-          <time>{{ new Date(message.created_at).toLocaleString() }}</time>
-        </article>
+      <div ref="messageThread" class="message-thread" tabindex="0" aria-label="История переписки">
+        <template v-for="message in ticket.messages ?? []" :key="message.id">
+          <p v-if="message.id === firstNewMessageId" class="new-messages-divider" data-new-message-start>
+            Новые сообщения
+          </p>
+          <article
+            :data-new-message="message.is_new ? 'true' : null"
+            :class="['thread-message', {
+              'thread-message--own': message.sender_type === 'user',
+              'thread-message--new': message.is_new,
+            }]"
+          >
+            <div class="thread-message__heading">
+              <strong>{{ message.sender_name }}</strong>
+              <span v-if="message.is_new" class="thread-message__new-label">Новое</span>
+            </div>
+            <p>{{ message.body }}</p>
+            <div v-if="message.attachments?.length" class="message-attachments">
+              <a
+                v-for="attachment in message.attachments"
+                :key="attachment.id"
+                :href="attachment.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
+                <span>{{ attachment.name }}</span>
+              </a>
+            </div>
+            <time>{{ new Date(message.created_at).toLocaleString() }}</time>
+          </article>
+        </template>
         <p v-if="!ticket.messages?.length" class="empty-note">Сообщений пока нет.</p>
       </div>
       <p v-if="typingNotice" class="typing-notice" role="status">{{ typingNotice }}</p>
@@ -233,23 +279,29 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.conversation-page { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; }
+.conversation-page { display: grid; gap: .75rem; margin: 0 auto; max-width: 76rem; }
 .conversation-heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
 .conversation-heading h1 { margin: .25rem 0 0; }
 .conversation-heading a { color: #31574e; font-weight: 700; text-decoration: none; }
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: .8rem 0 0; }
-.conversation-card { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: 1rem; padding: 1rem; }
+.conversation-card { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .7rem; padding: .8rem; }
 .ticket-context,.resolution-note { margin: 0; }
 .ticket-context { color: #66776c; }
 .resolution-note { background: #eaf3ec; border-radius: .6rem; color: #31574e; padding: .7rem; }
-.message-thread { display: grid; gap: .75rem; }
-.thread-message { background: #f5f7f3; border-radius: .75rem; display: grid; gap: .35rem; padding: .85rem; }
+.message-thread { display: grid; gap: .45rem; max-height: min(62vh, 42rem); overflow-y: auto; overscroll-behavior: contain; padding: .1rem .25rem .1rem 0; scroll-behavior: smooth; }
+.thread-message { background: #f5f7f3; border-radius: .65rem; display: grid; gap: .25rem; justify-self: start; max-width: 90%; padding: .55rem .7rem; }
+.thread-message--own { background: #eaf3ec; justify-self: end; }
+.thread-message--new { border-inline-start: 3px solid #c94b40; }
+.thread-message__heading { align-items: center; display: flex; flex-wrap: wrap; gap: .4rem; }
+.thread-message__new-label { background: #c94b40; border-radius: 999px; color: #fff; font-size: .65rem; font-weight: 800; line-height: 1.2; padding: .15rem .4rem; }
+.new-messages-divider { align-items: center; color: #a53d35; display: flex; font-size: .72rem; font-weight: 800; gap: .6rem; margin: .25rem 0; }
+.new-messages-divider::before,.new-messages-divider::after { background: #e8b7b2; content: ''; flex: 1; height: 1px; }
 .thread-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .thread-message time { color: #829087; font-size: .75rem; }
 .message-attachments { display: flex; flex-wrap: wrap; gap: .65rem; }
 .message-attachments a { color: #31574e; display: grid; font-size: .8rem; gap: .3rem; max-width: min(100%, 22rem); text-decoration: none; }
-.message-attachments img { border: 1px solid #dfe7df; border-radius: .6rem; max-height: 20rem; max-width: 100%; object-fit: contain; }
-.reply-form { border-top: 1px solid #e6ece7; display: grid; gap: .75rem; padding-top: 1rem; }
+.message-attachments img { border: 1px solid #dfe7df; border-radius: .6rem; max-height: 16rem; max-width: 100%; object-fit: contain; }
+.reply-form { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .75rem; }
 .reply-form label { display: grid; gap: .4rem; }
 .reply-form textarea,.file-picker input { border: 1px solid #d5dfd7; border-radius: .6rem; padding: .65rem; }
 .reply-form textarea { resize: vertical; }

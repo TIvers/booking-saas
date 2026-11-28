@@ -158,6 +158,7 @@ export interface SupportTicket {
     sender_name: string
     body: string
     created_at: string
+    is_new?: boolean
     attachments?: SupportMessageAttachment[]
   }>
 }
