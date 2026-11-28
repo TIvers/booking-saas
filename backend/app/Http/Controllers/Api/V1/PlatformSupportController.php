@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Payment\ResolveDisputeAction;
+use App\Actions\Support\CreateSupportMessageAction;
 use App\Enums\PlatformRole;
 use App\Enums\Role;
 use App\Models\Dispute;
 use App\Models\Membership;
 use App\Models\PlatformUser;
 use App\Models\SupportMessage;
+use App\Models\SupportMessageAttachment;
 use App\Models\SupportTicket;
 use App\Models\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlatformSupportController
 {
@@ -110,8 +114,11 @@ class PlatformSupportController
         return response()->json(['data' => ['assigned_to' => $actor->name, 'status' => $result['status']]]);
     }
 
-    public function reply(Request $request, int $ticketId): JsonResponse
-    {
+    public function reply(
+        Request $request,
+        int $ticketId,
+        CreateSupportMessageAction $createMessage,
+    ): JsonResponse {
         /** @var PlatformUser $actor */
         $actor = $request->user('platform');
         $ticket = $this->findTicket($ticketId);
@@ -122,17 +129,45 @@ class PlatformSupportController
             || $actor->role === PlatformRole::Superuser,
             403,
         );
-        $data = $request->validate(['message' => ['required', 'string', 'min:1', 'max:5000']]);
-
-        SupportMessage::query()->withoutGlobalScopes()->create([
-            'tenant_id' => $ticket->tenant_id,
-            'ticket_id' => $ticket->getKey(),
-            'sender_type' => 'platform_user',
-            'sender_platform_user_id' => $actor->getKey(),
-            'body' => $data['message'],
+        $data = $request->validate([
+            'message' => ['required', 'string', 'min:1', 'max:5000'],
+            'attachments' => ['sometimes', 'array', 'max:5'],
+            'attachments.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
+        $createMessage->execute(
+            $ticket,
+            'platform_user',
+            (int) $actor->getKey(),
+            $data['message'],
+            $data['attachments'] ?? [],
+        );
 
         return response()->json(['data' => ['sent' => true]]);
+    }
+
+    public function attachment(int $attachmentId): StreamedResponse
+    {
+        $attachment = SupportMessageAttachment::query()
+            ->withoutGlobalScopes()
+            ->findOrFail($attachmentId);
+        $message = SupportMessage::query()
+            ->withoutGlobalScopes()
+            ->findOrFail($attachment->support_message_id);
+        $ticket = $this->findTicket((int) $message->ticket_id);
+        $this->setTenantContext((int) $ticket->tenant_id);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($attachment->storage_path), 404);
+
+        return $disk->response(
+            $attachment->storage_path,
+            $attachment->original_name,
+            [
+                'Content-Type' => $attachment->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store',
+            ],
+            'inline',
+        );
     }
 
     public function createOwnerChat(Request $request, int $ticketId): JsonResponse
@@ -288,6 +323,7 @@ class PlatformSupportController
                 ->withoutGlobalScopes()
                 ->where('ticket_id', $ticket->getKey())
                 ->orderBy('created_at')
+                ->with(['attachments', 'sender', 'platformSender'])
                 ->get()
                 ->map(function (SupportMessage $message): array {
                     $senderName = $message->sender_type === 'platform_user'
@@ -300,6 +336,14 @@ class PlatformSupportController
                         'sender_name' => $senderName ?? 'Поддержка',
                         'body' => $message->body,
                         'created_at' => $message->created_at?->toIso8601String(),
+                        'attachments' => $message->attachments->map(
+                            fn (SupportMessageAttachment $attachment): array => [
+                                'id' => (int) $attachment->getKey(),
+                                'name' => $attachment->original_name,
+                                'mime_type' => $attachment->mime_type,
+                                'url' => '/api/v1/platform/support/attachments/'.$attachment->getKey(),
+                            ],
+                        )->all(),
                     ];
                 })
                 ->all();

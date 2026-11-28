@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 
 const tickets = ref<SupportTicket[]>([])
-const selected = ref<SupportTicket | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const form = reactive({ topic: 'other', subject: '', message: '', booking_id: '' })
-const reply = ref('')
+const attachments = ref<File[]>([])
+const router = useRouter()
 
 async function load(): Promise<void> {
   loading.value = true
@@ -18,10 +19,6 @@ async function load(): Promise<void> {
   try {
     const response = await api.get<ApiResponse<SupportTicket[]>>('/support/tickets')
     tickets.value = response.data.data
-    if (selected.value) {
-      const current = tickets.value.find((ticket) => ticket.id === selected.value?.id)
-      if (current) await open(current.id)
-    }
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить обращения.').message
   } finally {
@@ -30,28 +27,24 @@ async function load(): Promise<void> {
 }
 
 async function open(id: number): Promise<void> {
-  try {
-    const response = await api.get<ApiResponse<SupportTicket>>(`/support/tickets/${id}`)
-    selected.value = response.data.data
-    error.value = ''
-  } catch (requestError) {
-    error.value = getApiProblem(requestError, 'Не удалось открыть обращение.').message
-  }
+  await router.push({ name: 'support-conversation', params: { ticketId: id } })
 }
 
 async function create(): Promise<void> {
   saving.value = true
   error.value = ''
   try {
-    const response = await api.post<ApiResponse<SupportTicket>>('/support/tickets', {
-      topic: form.topic,
-      subject: form.subject,
-      message: form.message,
-      ...(form.booking_id ? { booking_id: Number(form.booking_id) } : {}),
-    })
+    const data = new FormData()
+    data.append('topic', form.topic)
+    data.append('subject', form.subject)
+    data.append('message', form.message)
+    if (form.booking_id) data.append('booking_id', form.booking_id)
+    attachments.value.forEach((file) => data.append('attachments[]', file))
+    const response = await api.post<ApiResponse<SupportTicket>>('/support/tickets', data)
     form.subject = ''
     form.message = ''
     form.booking_id = ''
+    attachments.value = []
     await load()
     await open(response.data.data.id)
   } catch (requestError) {
@@ -61,20 +54,9 @@ async function create(): Promise<void> {
   }
 }
 
-async function sendReply(): Promise<void> {
-  if (!selected.value || !reply.value.trim()) return
-  saving.value = true
-  error.value = ''
-  try {
-    await api.post(`/support/tickets/${selected.value.id}/messages`, { message: reply.value })
-    reply.value = ''
-    await open(selected.value.id)
-    await load()
-  } catch (requestError) {
-    error.value = getApiProblem(requestError, 'Не удалось отправить сообщение.').message
-  } finally {
-    saving.value = false
-  }
+function updateAttachments(event: Event): void {
+  const input = event.target as HTMLInputElement
+  attachments.value = Array.from(input.files ?? [])
 }
 
 onMounted(load)
@@ -106,6 +88,12 @@ onMounted(load)
           <label><span>Заголовок</span><input v-model.trim="form.subject" required minlength="3" maxlength="180" /></label>
           <label><span>Номер записи (необязательно)</span><input v-model="form.booking_id" type="number" min="1" /></label>
           <label><span>Сообщение</span><textarea v-model.trim="form.message" required minlength="3" maxlength="5000" rows="5" /></label>
+          <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
+          </label>
+          <ul v-if="attachments.length" class="selected-files">
+            <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
+          </ul>
           <BaseButton type="submit" :loading="saving">Отправить</BaseButton>
         </form>
       </section>
@@ -119,20 +107,6 @@ onMounted(load)
           </button>
           <p v-if="!loading && !tickets.length" class="empty-note">Обращений пока нет.</p>
         </div>
-        <article v-if="selected" class="thread">
-          <h3>{{ selected.subject }}</h3>
-          <p v-if="selected.resolution" class="resolution-note">{{ selected.resolution }}</p>
-          <div v-for="message in selected.messages ?? []" :key="message.id" class="thread-message">
-            <strong>{{ message.sender_name }}</strong>
-            <p>{{ message.body }}</p>
-            <time>{{ new Date(message.created_at).toLocaleString() }}</time>
-          </div>
-          <form v-if="selected.status !== 'resolved' && selected.status !== 'closed'" class="reply-form" @submit.prevent="sendReply">
-            <label><span>Ответить</span><textarea v-model.trim="reply" rows="3" required maxlength="5000" /></label>
-            <BaseButton type="submit" :loading="saving">Отправить ответ</BaseButton>
-          </form>
-          <p v-else class="empty-note">Обращение закрыто. Отправьте новое, если вопрос остался.</p>
-        </article>
       </section>
     </div>
   </section>
@@ -150,16 +124,12 @@ onMounted(load)
 .support-compose form,.reply-form { display: grid; gap: .7rem; }
 .support-compose label,.reply-form label { display: grid; gap: .35rem; }
 .support-compose input,.support-compose select,.support-compose textarea,.reply-form textarea { border: 1px solid #d5dfd7; border-radius: .6rem; min-height: 2.6rem; padding: .6rem; }
+.support-compose input[type="file"] { min-height: auto; }
+.selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .support-compose textarea,.reply-form textarea { resize: vertical; }
 .ticket-list { display: grid; gap: .45rem; }
 .ticket-row { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; text-align: left; }
 .ticket-row span,.ticket-row small,.empty-note { color: #66776c; }
-.thread { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .8rem; }
-.thread h3 { margin: 0; }
-.resolution-note { background: #eaf3ec; border-radius: .6rem; color: #31574e; margin: 0; padding: .7rem; }
-.thread-message { background: #f5f7f3; border-radius: .7rem; padding: .7rem; }
-.thread-message p { margin: .35rem 0; white-space: pre-wrap; }
-.thread-message time { color: #829087; font-size: .75rem; }
 .message--error { color: #9c3d32; }
 @media (max-width: 760px) { .support-layout { grid-template-columns: 1fr; } }
 </style>

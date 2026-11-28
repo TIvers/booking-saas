@@ -13,6 +13,7 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const replyText = ref('')
+const replyAttachments = ref<File[]>([])
 const ownerText = ref('')
 const resolution = ref('')
 const decision = ref<'refund' | 'payout' | ''>('')
@@ -80,14 +81,23 @@ async function sendMessage(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
-    await api.post(`/platform/support/tickets/${selected.value.id}/messages`, { message: replyText.value })
+    const data = new FormData()
+    data.append('message', replyText.value)
+    replyAttachments.value.forEach((file) => data.append('attachments[]', file))
+    await api.post(`/platform/support/tickets/${selected.value.id}/messages`, data)
     replyText.value = ''
+    replyAttachments.value = []
     await openTicket(selected.value.id)
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось отправить сообщение.').message
   } finally {
     busy.value = false
   }
+}
+
+function updateReplyAttachments(event: Event): void {
+  const input = event.target as HTMLInputElement
+  replyAttachments.value = Array.from(input.files ?? [])
 }
 
 async function createOwnerChat(): Promise<void> {
@@ -181,6 +191,18 @@ onMounted(load)
           <article v-for="message in selected.messages ?? []" :key="message.id" class="thread-message">
             <strong>{{ message.sender_name }}</strong>
             <p>{{ message.body }}</p>
+            <div v-if="message.attachments?.length" class="message-attachments">
+              <a
+                v-for="attachment in message.attachments"
+                :key="attachment.id"
+                :href="attachment.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
+                <span>{{ attachment.name }}</span>
+              </a>
+            </div>
             <time>{{ new Date(message.created_at).toLocaleString() }}</time>
           </article>
           <p v-if="!selected.messages?.length" class="empty-note">Сообщений пока нет.</p>
@@ -188,6 +210,12 @@ onMounted(load)
 
         <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage">
           <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required /></label>
+          <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReplyAttachments" />
+          </label>
+          <ul v-if="replyAttachments.length" class="selected-files">
+            <li v-for="file in replyAttachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
+          </ul>
           <BaseButton type="submit" :loading="busy">Отправить</BaseButton>
         </form>
 
@@ -242,6 +270,9 @@ onMounted(load)
 .thread-message { background: #f5f7f3; border-radius: .75rem; padding: .75rem; }
 .thread-message p { margin: .4rem 0; white-space: pre-wrap; }
 .thread-message time { color: #829087; font-size: .75rem; }
+.message-attachments { display: flex; flex-wrap: wrap; gap: .65rem; }
+.message-attachments a { color: #31574e; display: grid; font-size: .8rem; gap: .3rem; max-width: min(100%, 22rem); text-decoration: none; }
+.message-attachments img { border: 1px solid #dfe7df; border-radius: .6rem; max-height: 20rem; max-width: 100%; object-fit: contain; }
 .reply-form,.resolve-form { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .8rem; }
 .reply-form label,.resolve-form label { display: grid; gap: .35rem; }
 .reply-form textarea,.resolve-form textarea { resize: vertical; }
@@ -249,6 +280,7 @@ onMounted(load)
 .owner-chat-form h4,.resolve-form h4 { margin: 0; }
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
 .empty-note { color: #66776c; margin: 0; padding: .8rem; }
+.selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .message--error { color: #9c3d32; }
 @media (max-width: 760px) { .support-grid { grid-template-columns: 1fr; } .ticket-list { max-height: 35vh; } }
 </style>

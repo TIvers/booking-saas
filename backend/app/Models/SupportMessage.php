@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SupportMessage extends Model
 {
@@ -33,5 +34,10 @@ class SupportMessage extends Model
     public function platformSender(): BelongsTo
     {
         return $this->belongsTo(PlatformUser::class, 'sender_platform_user_id');
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(SupportMessageAttachment::class, 'support_message_id');
     }
 }

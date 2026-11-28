@@ -4,16 +4,26 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Support\CreateSupportMessageAction;
 use App\Enums\Role;
 use App\Models\Booking;
 use App\Models\SupportMessage;
+use App\Models\SupportMessageAttachment;
 use App\Models\SupportTicket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SupportTicketController
 {
+    private const ATTACHMENT_VALIDATION = [
+        'attachments' => ['sometimes', 'array', 'max:5'],
+        'attachments.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+    ];
+
     public function index(Request $request): JsonResponse
     {
         $role = $this->role($request);
@@ -41,7 +51,7 @@ class SupportTicketController
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, CreateSupportMessageAction $createMessage): JsonResponse
     {
         $role = $this->role($request);
         abort_unless($role === Role::Customer || $role->canManageTenant(), 403);
@@ -51,6 +61,7 @@ class SupportTicketController
             'subject' => ['required', 'string', 'min:3', 'max:180'],
             'message' => ['required', 'string', 'min:3', 'max:5000'],
             'booking_id' => ['nullable', 'integer', 'min:1'],
+            ...self::ATTACHMENT_VALIDATION,
         ]);
 
         $booking = null;
@@ -61,16 +72,26 @@ class SupportTicketController
             }
         }
 
-        $ticket = SupportTicket::query()->create([
-            'kind' => 'request',
-            'requester_type' => $role === Role::Customer ? 'customer' : 'organization',
-            'requester_user_id' => $request->user()->getAuthIdentifier(),
-            'booking_id' => $booking?->getKey(),
-            'topic' => $data['topic'],
-            'subject' => $data['subject'],
-            'status' => 'open',
-        ]);
-        $this->createUserMessage($ticket, $request, $data['message']);
+        $ticket = DB::transaction(function () use ($data, $booking, $request, $role, $createMessage): SupportTicket {
+            $ticket = SupportTicket::query()->create([
+                'kind' => 'request',
+                'requester_type' => $role === Role::Customer ? 'customer' : 'organization',
+                'requester_user_id' => $request->user()->getAuthIdentifier(),
+                'booking_id' => $booking?->getKey(),
+                'topic' => $data['topic'],
+                'subject' => $data['subject'],
+                'status' => 'open',
+            ]);
+            $createMessage->execute(
+                $ticket,
+                'user',
+                (int) $request->user()->getAuthIdentifier(),
+                $data['message'],
+                $data['attachments'] ?? [],
+            );
+
+            return $ticket;
+        });
 
         return response()->json(['data' => $this->payload($ticket->load('booking.service'))], 201);
     }
@@ -78,29 +99,49 @@ class SupportTicketController
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = $this->visibleTicket($request, $ticketId);
-        $ticket->load(['booking.service', 'messages.sender', 'messages.platformSender']);
+        $ticket->load('booking.service');
 
         return response()->json(['data' => $this->payload($ticket, true)]);
     }
 
-    public function reply(Request $request, int $ticketId): JsonResponse
-    {
+    public function reply(
+        Request $request,
+        int $ticketId,
+        CreateSupportMessageAction $createMessage,
+    ): JsonResponse {
         $ticket = $this->visibleTicket($request, $ticketId);
         $data = $request->validate([
             'message' => ['required', 'string', 'min:1', 'max:5000'],
+            ...self::ATTACHMENT_VALIDATION,
         ]);
 
-        if (in_array($ticket->status, ['resolved', 'closed'], true)) {
-            $ticket->status = $ticket->assigned_platform_user_id === null ? 'open' : 'assigned';
-            $ticket->resolution = null;
-            $ticket->resolved_by_platform_user_id = null;
-            $ticket->resolved_at = null;
-            $ticket->save();
-        }
+        DB::transaction(function () use ($ticket, $request, $data, $createMessage): void {
+            if (in_array($ticket->status, ['resolved', 'closed'], true)) {
+                $ticket->status = $ticket->assigned_platform_user_id === null ? 'open' : 'assigned';
+                $ticket->resolution = null;
+                $ticket->resolved_by_platform_user_id = null;
+                $ticket->resolved_at = null;
+                $ticket->save();
+            }
 
-        $this->createUserMessage($ticket, $request, $data['message']);
+            $createMessage->execute(
+                $ticket,
+                'user',
+                (int) $request->user()->getAuthIdentifier(),
+                $data['message'],
+                $data['attachments'] ?? [],
+            );
+        });
 
         return response()->json(['data' => $this->payload($ticket->fresh()->load('booking.service'), true)]);
+    }
+
+    public function attachment(Request $request, int $attachmentId): StreamedResponse
+    {
+        $attachment = SupportMessageAttachment::query()->findOrFail($attachmentId);
+        $this->visibleTicket($request, (int) $attachment->message->ticket_id);
+
+        return $this->fileResponse($attachment);
     }
 
     private function role(Request $request): Role
@@ -136,16 +177,6 @@ class SupportTicketController
         return $query->firstOrFail();
     }
 
-    private function createUserMessage(SupportTicket $ticket, Request $request, string $message): void
-    {
-        SupportMessage::query()->create([
-            'ticket_id' => $ticket->getKey(),
-            'sender_type' => 'user',
-            'sender_user_id' => $request->user()->getAuthIdentifier(),
-            'body' => $message,
-        ]);
-    }
-
     private function payload(SupportTicket $ticket, bool $withMessages = false): array
     {
         $payload = [
@@ -165,15 +196,42 @@ class SupportTicketController
         ];
 
         if ($withMessages) {
-            $payload['messages'] = $ticket->messages->map(fn (SupportMessage $message): array => [
-                'id' => (int) $message->getKey(),
-                'sender_type' => $message->sender_type,
-                'sender_name' => $message->sender?->name ?? $message->platformSender?->name ?? 'Поддержка',
-                'body' => $message->body,
-                'created_at' => $message->created_at?->toIso8601String(),
-            ])->all();
+            $payload['messages'] = $ticket->messages()
+                ->with(['attachments', 'sender', 'platformSender'])
+                ->get()
+                ->map(fn (SupportMessage $message): array => [
+                    'id' => (int) $message->getKey(),
+                    'sender_type' => $message->sender_type,
+                    'sender_name' => $message->sender?->name ?? $message->platformSender?->name ?? 'Поддержка',
+                    'body' => $message->body,
+                    'created_at' => $message->created_at?->toIso8601String(),
+                    'attachments' => $message->attachments->map(fn (SupportMessageAttachment $attachment): array => [
+                        'id' => (int) $attachment->getKey(),
+                        'name' => $attachment->original_name,
+                        'mime_type' => $attachment->mime_type,
+                        'url' => '/api/v1/support/attachments/'.$attachment->getKey()
+                            .'?tenant='.rawurlencode(app('currentTenant')->slug),
+                    ])->all(),
+                ])->all();
         }
 
         return $payload;
+    }
+
+    private function fileResponse(SupportMessageAttachment $attachment): StreamedResponse
+    {
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($attachment->storage_path), 404);
+
+        return $disk->response(
+            $attachment->storage_path,
+            $attachment->original_name,
+            [
+                'Content-Type' => $attachment->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store',
+            ],
+            'inline',
+        );
     }
 }

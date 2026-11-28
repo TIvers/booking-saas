@@ -130,6 +130,8 @@ be running. Customer notifications are available under the organization's
 `Уведомления` page. Customers and organization owners/managers can open support
 requests; platform operators can claim them, reply, resolve them, and start a
 separate private owner chat for a customer request linked to a booking.
+Support messages may include up to five private JPEG, PNG, or WebP images
+(5 MiB each); downloads require access to the related conversation.
 
 The platform area has no additional environment variables. Protect access to
 the initial superuser credentials and the server-side Artisan command; do not

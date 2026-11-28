@@ -30,6 +30,7 @@ import PlatformOperatorsView from '@/features/platform/PlatformOperatorsView.vue
 import PlatformPaymentAccountsView from '@/features/platform/PlatformPaymentAccountsView.vue'
 import UserNotificationsView from '@/features/notifications/UserNotificationsView.vue'
 import SupportView from '@/features/support/SupportView.vue'
+import SupportConversationView from '@/features/support/SupportConversationView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -124,6 +125,12 @@ export const router = createRouter({
       path: '/t/:tenantSlug/support',
       name: 'support',
       component: SupportView,
+      meta: { requiresAuthenticated: true },
+    },
+    {
+      path: '/t/:tenantSlug/support/:ticketId',
+      name: 'support-conversation',
+      component: SupportConversationView,
       meta: { requiresAuthenticated: true },
     },
     {

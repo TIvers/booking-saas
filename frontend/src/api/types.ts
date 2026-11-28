@@ -157,7 +157,15 @@ export interface SupportTicket {
     sender_name: string
     body: string
     created_at: string
+    attachments?: SupportMessageAttachment[]
   }>
+}
+
+export interface SupportMessageAttachment {
+  id: number
+  name: string
+  mime_type: string
+  url: string
 }
 
 export interface PlatformUser {

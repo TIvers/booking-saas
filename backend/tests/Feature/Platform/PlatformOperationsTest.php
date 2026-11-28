@@ -9,8 +9,10 @@ use App\Models\Booking;
 use App\Models\PlatformUser;
 use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
@@ -210,5 +212,49 @@ it('keeps tenant support conversations private to their requester and tenant', f
     $this->actingAs($otherTenantCustomer)
         ->withHeader('X-Tenant', (string) $otherTenant->getKey())
         ->getJson('/api/v1/support/tickets/'.$ticketId)
+        ->assertNotFound();
+});
+
+it('allows authorized organization members to view private support image attachments', function () {
+    Storage::fake('local');
+    $fixtures = BookingFixtures::bookable();
+    $headers = [
+        'X-Tenant' => (string) $fixtures['tenant']->getKey(),
+        'Accept' => 'application/json',
+    ];
+    $image = UploadedFile::fake()->createWithContent(
+        'evidence.png',
+        (string) base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
+        ),
+    );
+
+    $ticket = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->post('/api/v1/support/tickets', [
+            'topic' => 'organization',
+            'subject' => 'Вопрос с изображением',
+            'message' => 'Посмотрите приложенный снимок.',
+            'attachments' => [$image],
+        ])
+        ->assertCreated()
+        ->json('data');
+
+    $attachmentId = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/tickets/'.$ticket['id'])
+        ->assertOk()
+        ->json('data.messages.0.attachments.0.id');
+
+    $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->get('/api/v1/support/attachments/'.$attachmentId)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/support/attachments/'.$attachmentId)
         ->assertNotFound();
 });

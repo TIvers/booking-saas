@@ -88,6 +88,9 @@ class SetPostgresTenantContext
         }
 
         $slug = $request->header('X-Tenant-Slug');
+        if ($slug === null && $request->is('api/v1/support/attachments/*')) {
+            $slug = $request->query('tenant');
+        }
 
         if (! is_string($slug) || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug) !== 1) {
             abort(400, 'A valid X-Tenant-Slug header is required.');

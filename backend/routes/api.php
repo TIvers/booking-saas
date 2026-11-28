@@ -59,6 +59,8 @@ Route::prefix('v1')
                     Route::patch('/payment-accounts/{paymentAccountId}/status', [PlatformPaymentController::class, 'update'])
                         ->whereNumber('paymentAccountId');
                     Route::get('/support/tickets', [PlatformSupportController::class, 'index']);
+                    Route::get('/support/attachments/{attachmentId}', [PlatformSupportController::class, 'attachment'])
+                        ->whereNumber('attachmentId');
                     Route::get('/support/tickets/{ticketId}', [PlatformSupportController::class, 'show'])
                         ->whereNumber('ticketId');
                     Route::post('/support/tickets/{ticketId}/claim', [PlatformSupportController::class, 'claim'])
@@ -131,6 +133,8 @@ Route::prefix('v1')
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);
             Route::get('/support/tickets', [SupportTicketController::class, 'index']);
+            Route::get('/support/attachments/{attachmentId}', [SupportTicketController::class, 'attachment'])
+                ->whereNumber('attachmentId');
             Route::post('/support/tickets', [SupportTicketController::class, 'store']);
             Route::get('/support/tickets/{ticketId}', [SupportTicketController::class, 'show'])
                 ->whereNumber('ticketId');
