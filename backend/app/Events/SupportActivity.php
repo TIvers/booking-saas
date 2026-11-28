@@ -56,6 +56,10 @@ class SupportActivity implements ShouldBroadcastNow
             return [new PrivateChannel('support.user.'.$this->requesterId)];
         }
 
+        if ($this->activity === 'platform_read') {
+            return [new PrivateChannel('platform.support.queue')];
+        }
+
         return [
             new PrivateChannel('support.ticket.'.$this->ticketId),
             new PrivateChannel('support.user.'.$this->requesterId),

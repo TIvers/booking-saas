@@ -39,7 +39,15 @@ class PlatformSupportController
         }
 
         $tickets = $query->orderByDesc('created_at')->limit(200)->get();
-        $data = $tickets->map(function (SupportTicket $ticket): array {
+        $operatorId = (int) $request->user('platform')->getAuthIdentifier();
+        $assignedTicketIds = $tickets
+            ->filter(fn (SupportTicket $ticket): bool => in_array($ticket->status, ['open', 'assigned'], true)
+                && (int) $ticket->assigned_platform_user_id === $operatorId)
+            ->pluck('id')
+            ->all();
+        $unreadCounts = $this->unreadMessageCounts($assignedTicketIds, $operatorId);
+
+        $data = $tickets->map(function (SupportTicket $ticket) use ($unreadCounts): array {
             $tenant = $this->setTenantContext((int) $ticket->tenant_id);
             $ticket->load('booking.service');
             $latestMessage = SupportMessage::query()
@@ -50,6 +58,7 @@ class PlatformSupportController
 
             return [
                 ...$this->ticketPayload($ticket, false),
+                'unread_messages_count' => (int) ($unreadCounts[$ticket->getKey()] ?? 0),
                 'tenant' => ['id' => (int) $tenant->getKey(), 'name' => $tenant->name, 'slug' => $tenant->slug],
                 'latest_message' => $latestMessage?->body,
                 'assigned_to' => $ticket->assignedOperator?->name,
@@ -59,10 +68,41 @@ class PlatformSupportController
         return response()->json(['data' => $data]);
     }
 
-    public function show(int $ticketId): JsonResponse
+    public function unreadCount(Request $request): JsonResponse
+    {
+        $operatorId = (int) $request->user('platform')->getAuthIdentifier();
+        $assignedTicketIds = SupportTicket::query()
+            ->withoutGlobalScopes()
+            ->whereIn('status', ['open', 'assigned'])
+            ->where('assigned_platform_user_id', $operatorId)
+            ->pluck('id')
+            ->all();
+        $unreadMessageCount = array_sum($this->unreadMessageCounts($assignedTicketIds, $operatorId));
+        $newTicketCount = SupportTicket::query()
+            ->withoutGlobalScopes()
+            ->where('status', 'open')
+            ->whereNull('assigned_platform_user_id')
+            ->count();
+
+        return response()->json([
+            'data' => [
+                'unread_messages_count' => $unreadMessageCount,
+                'new_tickets_count' => $newTicketCount,
+            ],
+        ]);
+    }
+
+    public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = $this->findTicket($ticketId);
+        $operatorId = (int) $request->user('platform')->getAuthIdentifier();
         $tenant = $this->setTenantContext((int) $ticket->tenant_id);
+        if (
+            (int) $ticket->assigned_platform_user_id === $operatorId
+            && $this->markMessagesReadForOperator($ticket, $operatorId)
+        ) {
+            SupportActivity::afterCommit($ticket, 'platform_read', 'platform_user', $operatorId);
+        }
         $ticket->load(['booking.service', 'assignedOperator']);
         $childOwnerChat = SupportTicket::query()
             ->withoutGlobalScopes()
@@ -283,6 +323,62 @@ class PlatformSupportController
         });
 
         return response()->json(['data' => ['status' => $status]]);
+    }
+
+    /**
+     * @param  list<int|string>  $ticketIds
+     * @return array<int|string, int>
+     */
+    private function unreadMessageCounts(array $ticketIds, int $operatorId): array
+    {
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        return SupportMessage::query()
+            ->withoutGlobalScopes()
+            ->select('ticket_id')
+            ->selectRaw('COUNT(*) AS unread_count')
+            ->whereIn('ticket_id', $ticketIds)
+            ->where('sender_type', 'user')
+            ->whereNotExists(function ($query) use ($operatorId): void {
+                $query->selectRaw('1')
+                    ->from('support_message_platform_reads')
+                    ->whereColumn('support_message_platform_reads.support_message_id', 'support_messages.id')
+                    ->where('support_message_platform_reads.platform_user_id', $operatorId);
+            })
+            ->groupBy('ticket_id')
+            ->pluck('unread_count', 'ticket_id')
+            ->map(static fn ($count): int => (int) $count)
+            ->all();
+    }
+
+    private function markMessagesReadForOperator(SupportTicket $ticket, int $operatorId): bool
+    {
+        $messageIds = DB::table('support_messages')
+            ->where('tenant_id', $ticket->tenant_id)
+            ->where('ticket_id', $ticket->getKey())
+            ->where('sender_type', 'user')
+            ->whereNotExists(function ($query) use ($operatorId): void {
+                $query->selectRaw('1')
+                    ->from('support_message_platform_reads')
+                    ->whereColumn('support_message_platform_reads.support_message_id', 'support_messages.id')
+                    ->where('support_message_platform_reads.platform_user_id', $operatorId);
+            })
+            ->pluck('id');
+
+        if ($messageIds->isEmpty()) {
+            return false;
+        }
+
+        $receipts = $messageIds
+            ->map(static fn (int|string $messageId): array => [
+                'support_message_id' => $messageId,
+                'platform_user_id' => $operatorId,
+            ])
+            ->all();
+
+        return DB::table('support_message_platform_reads')->insertOrIgnore($receipts) > 0;
     }
 
     private function findTicket(int $ticketId): SupportTicket

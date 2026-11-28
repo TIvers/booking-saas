@@ -106,7 +106,16 @@ watch(() => supportUnread.activityVersion, () => void load())
         <h2>История обращений</h2>
         <div class="ticket-list">
           <button v-for="ticket in tickets" :key="ticket.id" type="button" class="ticket-row" @click="open(ticket.id)">
-            <strong>{{ ticket.subject }} <span v-if="ticket.unread_messages_count" class="new-activity">Новое сообщение</span></strong>
+            <strong>
+              {{ ticket.subject }}
+              <span
+                v-if="ticket.unread_messages_count"
+                class="new-activity"
+                :aria-label="`${ticket.unread_messages_count} новых сообщений`"
+              >
+                {{ ticket.unread_messages_count > 9 ? '9+' : ticket.unread_messages_count }}
+              </span>
+            </strong>
             <span>{{ ticket.booking ? `Запись №${ticket.booking.id}` : 'Без привязки к записи' }}</span>
             <small>{{ ticket.status === 'resolved' ? 'Решено' : ticket.status === 'closed' ? 'Закрыто' : 'Открыто' }}</small>
           </button>
@@ -136,7 +145,7 @@ watch(() => supportUnread.activityVersion, () => void load())
 .ticket-row { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; text-align: left; }
 .ticket-row span,.ticket-row small,.empty-note { color: #66776c; }
 .ticket-row strong { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; }
-.new-activity { background: #eaf3ec; border-radius: 999px; color: #31574e !important; font-size: .7rem; padding: .2rem .5rem; }
+.new-activity { align-items: center; background: #c94b40; border-radius: 999px; color: #fff !important; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; line-height: 1; min-height: 1.15rem; min-width: 1.15rem; padding: 0 .3rem; }
 .message--error { color: #9c3d32; }
 @media (max-width: 760px) { .support-layout { grid-template-columns: 1fr; } }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformSupportTicket } from '@/api/types'
@@ -10,8 +10,10 @@ import {
   type SupportRealtimeConnection,
   type SupportTypingPayload,
 } from '@/composables/useSupportRealtime'
+import { usePlatformSupportUnreadStore } from '@/stores/platformSupportUnread'
 
 const auth = usePlatformAuthStore()
+const supportUnread = usePlatformSupportUnreadStore()
 const tickets = ref<PlatformSupportTicket[]>([])
 const selected = ref<PlatformSupportTicket | null>(null)
 const statusFilter = ref('')
@@ -83,20 +85,7 @@ async function refreshCurrentTicket(id: number): Promise<void> {
 async function setupRealtime(ticketId?: number): Promise<void> {
   realtime?.close()
   realtime = null
-  const specs: SupportLiveChannelSpec[] = [{
-    name: 'platform.support.queue',
-    onActivity: async (activity: { ticket_id: number }) => {
-      try {
-        await loadQueueOnly()
-        await refreshCurrentTicket(activity.ticket_id)
-      } catch (requestError) {
-        error.value = getApiProblem(requestError, 'Не удалось обновить очередь обращений.').message
-      }
-    },
-    onError: () => {
-      realtimeNotice.value = 'Не удалось подключиться к онлайн-обновлениям очереди.'
-    },
-  }]
+  const specs: SupportLiveChannelSpec[] = []
   if (ticketId !== undefined) {
     specs.push({
       name: `support.ticket.${ticketId}`,
@@ -107,6 +96,8 @@ async function setupRealtime(ticketId?: number): Promise<void> {
     })
   }
 
+  if (!specs.length) return
+
   try {
     realtime = await connectSupportRealtime(true, specs)
     if (!realtime) realtimeNotice.value = 'Онлайн-обновления сейчас недоступны.'
@@ -115,6 +106,15 @@ async function setupRealtime(ticketId?: number): Promise<void> {
     realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-обновления.').message
   }
 }
+
+watch(() => supportUnread.activityVersion, () => {
+  void loadQueueOnly().catch((requestError: unknown) => {
+    error.value = getApiProblem(requestError, 'Не удалось обновить очередь обращений.').message
+  })
+  if (supportUnread.lastActivityTicketId !== null) {
+    void refreshCurrentTicket(supportUnread.lastActivityTicketId)
+  }
+})
 
 function showRemoteTyping(typing: SupportTypingPayload): void {
   if (typing.sender_id === auth.user?.id) return
@@ -281,7 +281,22 @@ onBeforeUnmount(() => {
           :class="['ticket-row', { 'ticket-row--selected': selected?.id === ticket.id }]"
           @click="openTicket(ticket.id)"
         >
-          <strong>{{ ticket.subject }}</strong>
+          <strong class="ticket-row__title">
+            {{ ticket.subject }}
+            <span
+              v-if="ticket.unread_messages_count"
+              class="support-alert-badge"
+              :aria-label="`${ticket.unread_messages_count} новых сообщений`"
+            >
+              {{ ticket.unread_messages_count > 9 ? '9+' : ticket.unread_messages_count }}
+            </span>
+            <span
+              v-else-if="ticket.status === 'open' && ticket.assigned_platform_user_id === null"
+              class="support-new-ticket-badge"
+            >
+              Новая заявка
+            </span>
+          </strong>
           <span>{{ ticket.tenant.name }} · {{ ticket.requester_name ?? 'Пользователь' }}</span>
           <small>{{ ticket.latest_message }}</small>
           <em>{{ ticket.status === 'assigned' ? `Назначено: ${ticket.assigned_to ?? 'оператор'}` : 'Открыто' }}</em>
@@ -383,6 +398,10 @@ onBeforeUnmount(() => {
 .ticket-list,.ticket-detail { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; min-width: 0; padding: .85rem; }
 .ticket-list { align-content: start; display: grid; gap: .45rem; max-height: 72vh; overflow-y: auto; }
 .ticket-row { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; color: inherit; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; text-align: left; }
+.ticket-row__title { align-items: center; display: flex; flex-wrap: wrap; gap: .45rem; }
+.ticket-row .support-alert-badge,.ticket-row .support-new-ticket-badge { border-radius: 999px; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; line-height: 1; padding: .25rem .5rem; }
+.ticket-row .support-alert-badge { background: #c94b40; color: #fff; min-height: 1.15rem; min-width: 1.15rem; padding: .25rem .35rem; }
+.ticket-row .support-new-ticket-badge { background: #c94b40; color: #fff; }
 .ticket-row--selected { border-color: #5b8773; background: #f3f7f3; }
 .ticket-row span,.ticket-row small,.ticket-row em { color: #66776c; font-size: .82rem; font-style: normal; overflow-wrap: anywhere; }
 .ticket-detail { display: grid; gap: 1rem; align-content: start; }

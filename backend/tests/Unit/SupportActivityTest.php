@@ -38,3 +38,17 @@ it('broadcasts read receipts only to the requester notification channel', functi
     expect($activity->broadcastOn())->toHaveCount(1)
         ->and($activity->broadcastOn()[0]->name)->toBe('private-support.user.23');
 });
+
+it('broadcasts operator read receipts to the platform queue only', function () {
+    $activity = new SupportActivity(
+        ticketId: 17,
+        requesterId: 23,
+        activity: 'platform_read',
+        senderType: 'platform_user',
+        senderId: 4,
+        tenantId: 8,
+    );
+
+    expect($activity->broadcastOn())->toHaveCount(1)
+        ->and($activity->broadcastOn()[0]->name)->toBe('private-platform.support.queue');
+});

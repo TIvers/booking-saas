@@ -60,6 +60,7 @@ Route::prefix('v1')
                     Route::get('/payment-accounts', [PlatformPaymentController::class, 'index']);
                     Route::patch('/payment-accounts/{paymentAccountId}/status', [PlatformPaymentController::class, 'update'])
                         ->whereNumber('paymentAccountId');
+                    Route::get('/support/unread-count', [PlatformSupportController::class, 'unreadCount']);
                     Route::get('/support/tickets', [PlatformSupportController::class, 'index']);
                     Route::get('/support/realtime-config', [SupportRealtimeConfigController::class, 'show']);
                     Route::post('/support/broadcasting/auth', SupportBroadcastAuthController::class);
