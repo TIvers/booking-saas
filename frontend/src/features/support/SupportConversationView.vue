@@ -207,14 +207,20 @@ onBeforeUnmount(() => {
 <template>
   <section class="conversation-page">
     <header class="conversation-heading">
-      <div>
-        <RouterLink :to="{ name: 'support', params: { tenantSlug: route.params.tenantSlug } }">
-          Назад к обращениям
-        </RouterLink>
+      <RouterLink
+        class="conversation-back-link"
+        :to="{ name: 'support', params: { tenantSlug: route.params.tenantSlug } }"
+      >
+        <span aria-hidden="true">←</span>
+        Назад к обращениям
+      </RouterLink>
+      <div class="conversation-title">
         <p class="eyebrow">СВЯЗЬ С ПЛАТФОРМОЙ</p>
         <h1>{{ ticket?.subject ?? 'Переписка' }}</h1>
       </div>
-      <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
+      <BaseButton class="conversation-refresh" variant="secondary" :loading="loading" @click="load">
+        Обновить
+      </BaseButton>
     </header>
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="realtimeNotice" class="live-notice" role="status">{{ realtimeNotice }}</p>
@@ -280,10 +286,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .conversation-page { display: grid; gap: .75rem; margin: 0 auto; max-width: 76rem; }
-.conversation-heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
+.conversation-heading { align-items: center; display: grid; gap: .75rem; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); justify-self: center; width: min(100%, 54rem); }
+.conversation-title { grid-column: 2; grid-row: 1; text-align: center; }
 .conversation-heading h1 { margin: .25rem 0 0; }
-.conversation-heading a { color: #31574e; font-weight: 700; text-decoration: none; }
-.eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: .8rem 0 0; }
+.conversation-back-link { align-items: center; color: #31574e; display: inline-flex; font-weight: 700; gap: .4rem; grid-column: 1; grid-row: 1; justify-self: start; text-decoration: none; }
+.conversation-back-link span { font-size: 1.15em; line-height: 1; }
+.conversation-refresh { grid-column: 3; grid-row: 1; justify-self: end; }
+.eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0; }
 .conversation-card { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; box-sizing: border-box; display: grid; gap: .7rem; justify-self: center; padding: .8rem; width: min(100%, 54rem); }
 .ticket-context,.resolution-note { margin: 0; }
 .ticket-context { color: #66776c; }
@@ -311,4 +320,9 @@ onBeforeUnmount(() => {
 .live-notice { background: #eaf3ec; border-radius: .65rem; color: #31574e; margin: 0; padding: .7rem .85rem; }
 .typing-notice { color: #66776c; font-size: .9rem; font-style: italic; margin: 0; }
 .message--error { color: #9c3d32; }
+@media (max-width: 600px) {
+  .conversation-heading { grid-template-columns: 1fr auto; }
+  .conversation-title { grid-column: 1 / -1; grid-row: 2; }
+  .conversation-refresh { grid-column: 2; grid-row: 1; }
+}
 </style>
