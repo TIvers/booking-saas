@@ -13,6 +13,15 @@ class SupportMessage extends Model
 {
     use BelongsToTenant;
 
+    protected static function booted(): void
+    {
+        static::creating(function (SupportMessage $message): void {
+            if ($message->sender_type === 'platform_user') {
+                $message->requester_read_at = null;
+            }
+        });
+    }
+
     protected $fillable = [
         'ticket_id',
         'sender_type',

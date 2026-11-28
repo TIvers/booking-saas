@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Support\CreateSupportMessageAction;
 use App\Enums\Role;
+use App\Events\SupportActivity;
 use App\Models\Booking;
 use App\Models\SupportMessage;
 use App\Models\SupportMessageAttachment;
@@ -96,10 +97,12 @@ class SupportTicketController
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = $this->visibleTicket($request, $ticketId);
-        DB::table('support_tickets')
+        DB::table('support_messages')
             ->where('tenant_id', $ticket->tenant_id)
-            ->where('id', $ticket->getKey())
-            ->update(['requester_last_read_at' => now()]);
+            ->where('ticket_id', $ticket->getKey())
+            ->where('sender_type', 'platform_user')
+            ->whereNull('requester_read_at')
+            ->update(['requester_read_at' => now()]);
         SupportActivity::afterCommit(
             $ticket,
             'read',
