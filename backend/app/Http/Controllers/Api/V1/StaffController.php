@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -120,98 +121,105 @@ class StaffController
 
     public function createAccount(Request $request, Staff $staff): JsonResponse
     {
-        $membership = Membership::query()
-            ->where('user_id', $request->user()->getAuthIdentifier())
-            ->firstOrFail();
-        abort_unless($membership->role === Role::Owner, 403);
+        $this->authorizeOwner($request);
         abort_if($staff->user_id !== null, 409, 'This specialist already has an account.');
 
-        $tenantId = (int) $request->attributes->get('tenant')->getKey();
-        $request->merge([
-            'username' => mb_strtolower(trim((string) $request->input('username'))),
-            'email' => $request->input('email') === null
-                ? null
-                : mb_strtolower(trim((string) $request->input('email'))),
-        ]);
-        $data = $request->validate([
-            'username' => [
-                'required',
-                'string',
-                'max:32',
-                'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/',
-                Rule::unique('users', 'username')
-                    ->where('account_type', AccountType::Organization->value),
-            ],
-            'email' => [
-                'nullable',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email')
-                    ->where('account_type', AccountType::Organization->value),
-            ],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
-        ]);
+        $password = Str::random(32);
+        $userId = null;
+        $username = '';
 
-        try {
-            DB::transaction(function () use ($data, $staff): void {
-                $userId = (int) DB::selectOne(
-                    "SELECT nextval(pg_get_serial_sequence('users', 'id')) AS id"
-                )->id;
-                $now = now();
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $username = $this->generatedUsername($staff->display_name);
 
-                DB::table('users')->insert([
-                    'id' => $userId,
-                    'name' => $staff->display_name,
-                    'account_type' => AccountType::Organization->value,
-                    'username' => $data['username'],
-                    'email' => $data['email'] ?? null,
-                    'password' => Hash::make($data['password']),
-                    'password_set_at' => $now,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-                Membership::query()->create([
-                    'user_id' => $userId,
-                    'role' => Role::Staff,
-                    'username' => $data['username'],
-                ]);
-                $staff->update(['user_id' => $userId]);
-            });
-        } catch (QueryException $exception) {
-            $sqlState = $exception->errorInfo[0] ?? (string) $exception->getCode();
-            $constraint = $exception->errorInfo[2] ?? '';
+            try {
+                $userId = DB::transaction(function () use ($staff, $username, $password): int {
+                    $lockedStaff = Staff::query()->lockForUpdate()->findOrFail($staff->getKey());
+                    abort_if($lockedStaff->user_id !== null, 409, 'This specialist already has an account.');
 
-            if (
-                $sqlState === '23505'
-                && (
-                    str_contains($constraint, 'users_email')
-                    || str_contains($constraint, 'email_lower_unique')
-                )
-            ) {
-                throw ValidationException::withMessages([
-                    'email' => ['The email address is already registered.'],
-                ]);
+                    $userId = (int) DB::selectOne(
+                        "SELECT nextval(pg_get_serial_sequence('users', 'id')) AS id"
+                    )->id;
+                    $now = now();
+
+                    DB::table('users')->insert([
+                        'id' => $userId,
+                        'name' => $lockedStaff->display_name,
+                        'account_type' => AccountType::Organization->value,
+                        'username' => $username,
+                        'email' => null,
+                        'password' => Hash::make($password),
+                        'password_set_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    Membership::query()->create([
+                        'user_id' => $userId,
+                        'role' => Role::Staff,
+                        'username' => $username,
+                    ]);
+                    $lockedStaff->update(['user_id' => $userId]);
+
+                    return $userId;
+                });
+
+                break;
+            } catch (QueryException $exception) {
+                $sqlState = $exception->errorInfo[0] ?? (string) $exception->getCode();
+                $constraint = $exception->errorInfo[2] ?? '';
+                if ($sqlState !== '23505' || ! str_contains($constraint, 'username')) {
+                    throw $exception;
+                }
+
+                if ($attempt === 4) {
+                    throw ValidationException::withMessages([
+                        'account' => ['Could not generate a unique specialist login. Please try again.'],
+                    ]);
+                }
             }
+        }
 
-            if (
-                $sqlState === '23505'
-                && str_contains($constraint, 'username_lower_unique')
-            ) {
-                throw ValidationException::withMessages([
-                    'username' => ['This login is already in use.'],
-                ]);
-            }
-
-            throw $exception;
+        if ($userId === null) {
+            throw new \LogicException('The specialist account was not created.');
         }
 
         return response()->json([
             'data' => [
                 'staff_id' => $staff->getKey(),
                 'account_linked' => true,
-                'account_username' => $data['username'],
+                'account_username' => $username,
+                'password' => $password,
             ],
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function regenerateAccountPassword(Request $request, Staff $staff): JsonResponse
+    {
+        $this->authorizeOwner($request);
+
+        $credentials = DB::transaction(function () use ($staff): array {
+            $lockedStaff = Staff::query()->lockForUpdate()->findOrFail($staff->getKey());
+            abort_if($lockedStaff->user_id === null, 409, 'This specialist does not have an account.');
+
+            $user = User::query()
+                ->whereKey($lockedStaff->user_id)
+                ->where('account_type', AccountType::Organization->value)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $password = Str::random(32);
+            $user->password = Hash::make($password);
+            $user->password_set_at = now();
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+
+            return [
+                'staff_id' => (int) $lockedStaff->getKey(),
+                'account_username' => $user->username,
+                'password' => $password,
+            ];
+        });
+
+        return response()->json(['data' => $credentials])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     private function publicStaffQuery(): Builder
@@ -234,6 +242,23 @@ class StaffController
                 ->where('is_active', true)
                 ->orderBy('name'),
         ]);
+    }
+
+    private function authorizeOwner(Request $request): void
+    {
+        $membership = Membership::query()
+            ->where('user_id', $request->user()->getAuthIdentifier())
+            ->firstOrFail();
+        abort_unless($membership->role === Role::Owner, 403);
+    }
+
+    private function generatedUsername(string $displayName): string
+    {
+        $base = Str::slug($displayName);
+        $base = $base === '' ? 'specialist' : substr($base, 0, 25);
+        $base = rtrim($base, '-._') ?: 'specialist';
+
+        return $base.'-'.Str::lower(Str::random(6));
     }
 
     /**

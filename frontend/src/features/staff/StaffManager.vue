@@ -21,6 +21,12 @@ interface StaffDraft {
   service_ids: number[]
 }
 
+interface StaffAccountCredentials {
+  staff_id: number
+  account_username: string
+  password: string
+}
+
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
 const tenant = useTenantStore()
@@ -33,13 +39,12 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const showLocationForm = ref(false)
-const accountTarget = ref<StaffMember | null>(null)
-const accountDraft = reactive({
-  username: '',
-  email: '',
-  password: '',
-  password_confirmation: '',
-})
+const accountBusyId = ref<number | null>(null)
+const generatedCredentials = ref<{
+  staffId: number
+  username: string
+  password: string
+} | null>(null)
 const locationDraft = reactive({
   name: '',
   address: '',
@@ -166,37 +171,76 @@ async function createLocation(): Promise<void> {
   }
 }
 
-function openAccountForm(member: StaffMember): void {
-  accountTarget.value = member
-  accountDraft.username = ''
-  accountDraft.email = ''
-  accountDraft.password = ''
-  accountDraft.password_confirmation = ''
-  error.value = ''
-  notice.value = ''
+function clearGeneratedCredentials(): void {
+  generatedCredentials.value = null
+  passwordVisibility.reset()
 }
 
-async function createStaffAccount(): Promise<void> {
-  if (!accountTarget.value) return
+function showGeneratedCredentials(credentials: StaffAccountCredentials): void {
+  passwordVisibility.reset()
+  generatedCredentials.value = {
+    staffId: credentials.staff_id,
+    username: credentials.account_username,
+    password: credentials.password,
+  }
+}
 
-  saving.value = true
+async function copyCredential(value: string, label: string): Promise<void> {
   error.value = ''
   notice.value = ''
 
   try {
-    await api.put(`/staff/${accountTarget.value.id}/account`, {
-      username: accountDraft.username,
-      email: accountDraft.email.trim() || null,
-      password: accountDraft.password,
-      password_confirmation: accountDraft.password_confirmation,
-    })
-    accountTarget.value = null
-    notice.value = 'Аккаунт специалиста создан и привязан к карточке команды.'
+    if (!navigator.clipboard?.writeText) {
+      throw new Error('Clipboard access is unavailable.')
+    }
+
+    await navigator.clipboard.writeText(value)
+    notice.value = `${label} скопирован.`
+  } catch {
+    error.value = `Не удалось скопировать ${label.toLowerCase()}. Разрешите доступ к буферу обмена и повторите.`
+  }
+}
+
+async function createStaffAccount(member: StaffMember): Promise<void> {
+  accountBusyId.value = member.id
+  error.value = ''
+  notice.value = ''
+  clearGeneratedCredentials()
+
+  try {
+    const response = await api.put<ApiResponse<StaffAccountCredentials>>(
+      `/staff/${member.id}/account`,
+      {},
+    )
+    showGeneratedCredentials(response.data.data)
+    notice.value = 'Аккаунт создан. Сохраните пароль сейчас — позже он не будет показан.'
     await load()
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось создать аккаунт специалиста.').message
   } finally {
-    saving.value = false
+    accountBusyId.value = null
+  }
+}
+
+async function regenerateStaffPassword(member: StaffMember): Promise<void> {
+  if (!window.confirm('Текущий пароль специалиста перестанет работать. Сгенерировать новый?')) {
+    return
+  }
+
+  accountBusyId.value = member.id
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const response = await api.post<ApiResponse<StaffAccountCredentials>>(
+      `/staff/${member.id}/account/password`,
+    )
+    showGeneratedCredentials(response.data.data)
+    notice.value = 'Пароль заменён. Сохраните его сейчас — позже он не будет показан.'
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось создать новый пароль.').message
+  } finally {
+    accountBusyId.value = null
   }
 }
 
@@ -291,7 +335,7 @@ onMounted(load)
           <h3>{{ member.display_name }}</h3>
           <p>{{ member.location.name }} · {{ member.location.timezone }}</p>
           <p v-if="member.account_linked" class="account-status">
-            Аккаунт: <strong>{{ member.account_username }}</strong>
+            Логин: <strong>{{ member.account_username }}</strong>
           </p>
         </div>
         <div class="staff-card__services">
@@ -305,9 +349,20 @@ onMounted(load)
           <BaseButton
             v-if="auth.role === 'owner' && !member.account_linked"
             variant="secondary"
-            @click="openAccountForm(member)"
+            :loading="accountBusyId === member.id"
+            :disabled="accountBusyId !== null"
+            @click="createStaffAccount(member)"
           >
             Создать аккаунт
+          </BaseButton>
+          <BaseButton
+            v-else-if="auth.role === 'owner' && member.account_linked"
+            variant="secondary"
+            :loading="accountBusyId === member.id"
+            :disabled="accountBusyId !== null"
+            @click="regenerateStaffPassword(member)"
+          >
+            Перегенерировать пароль
           </BaseButton>
           <BaseButton
             variant="ghost"
@@ -316,70 +371,59 @@ onMounted(load)
             {{ member.is_active ? 'Отключить' : 'Включить' }}
           </BaseButton>
         </div>
-        <form
-          v-if="auth.role === 'owner' && accountTarget?.id === member.id"
-          class="account-form"
-          @submit.prevent="createStaffAccount"
+        <section
+          v-if="generatedCredentials?.staffId === member.id"
+          class="account-credentials"
+          aria-live="polite"
         >
-          <h4>Доступ специалиста</h4>
-          <p>Логин будет работать только на странице этой организации.</p>
-          <label class="field">
-            <span>Логин</span>
-            <input
-              v-model.trim="accountDraft.username"
-              required
-              minlength="3"
-              maxlength="32"
-              pattern="[a-z0-9][a-z0-9_.-]{2,31}"
-              autocapitalize="off"
-              autocomplete="username"
-            />
-          </label>
-          <label class="field">
-            <span>Email для будущего подтверждения (необязательно)</span>
-            <input v-model.trim="accountDraft.email" type="email" maxlength="255" autocomplete="email" />
-          </label>
-          <label class="field">
-            <span>Пароль (не менее 12 символов)</span>
-            <div class="password-input-wrap">
-              <input
-                v-model="accountDraft.password"
-                :type="passwordVisibility.inputType('staff-password')"
-                required
-                minlength="12"
-                autocomplete="new-password"
-                style="padding-right: 3rem"
-              />
-              <PasswordVisibilityButton
-                :visible="passwordVisibility.isVisible('staff-password')"
-                @toggle="passwordVisibility.toggle('staff-password')"
-              />
-            </div>
-          </label>
-          <label class="field">
-            <span>Повторите пароль</span>
-            <div class="password-input-wrap">
-              <input
-                v-model="accountDraft.password_confirmation"
-                :type="passwordVisibility.inputType('staff-confirmation')"
-                required
-                minlength="12"
-                autocomplete="new-password"
-                style="padding-right: 3rem"
-              />
-              <PasswordVisibilityButton
-                :visible="passwordVisibility.isVisible('staff-confirmation')"
-                @toggle="passwordVisibility.toggle('staff-confirmation')"
-              />
-            </div>
-          </label>
-          <div class="account-form__actions">
-            <BaseButton type="button" variant="ghost" :disabled="saving" @click="accountTarget = null">
-              Отмена
-            </BaseButton>
-            <BaseButton type="submit" :loading="saving">Создать аккаунт</BaseButton>
+          <div class="account-credentials__heading">
+            <h4>Данные для входа</h4>
+            <button type="button" class="text-button" @click="clearGeneratedCredentials">
+              Скрыть
+            </button>
           </div>
-        </form>
+          <p>
+            Для входа специалисту нужны только логин и пароль — почта не требуется.
+            Пароль больше не будет показан.
+          </p>
+          <div class="credential-row">
+            <div>
+              <span>Логин</span>
+              <strong>{{ generatedCredentials.username }}</strong>
+            </div>
+            <BaseButton
+              variant="secondary"
+              @click="copyCredential(generatedCredentials.username, 'Логин')"
+            >
+              Скопировать логин
+            </BaseButton>
+          </div>
+          <div class="credential-row">
+            <label class="field">
+              <span>Пароль</span>
+              <div class="password-input-wrap">
+                <input
+                  :value="generatedCredentials.password"
+                  :type="passwordVisibility.inputType('generated-staff-password')"
+                  readonly
+                  autocomplete="off"
+                  aria-label="Сгенерированный пароль специалиста"
+                  style="padding-right: 3rem"
+                />
+                <PasswordVisibilityButton
+                  :visible="passwordVisibility.isVisible('generated-staff-password')"
+                  @toggle="passwordVisibility.toggle('generated-staff-password')"
+                />
+              </div>
+            </label>
+            <BaseButton
+              variant="secondary"
+              @click="copyCredential(generatedCredentials.password, 'Пароль')"
+            >
+              Скопировать пароль
+            </BaseButton>
+          </div>
+        </section>
       </article>
     </div>
   </section>
@@ -533,7 +577,7 @@ onMounted(load)
   color: #31574e;
 }
 
-.account-form {
+.account-credentials {
   background: #f7f9f6;
   border: 1px solid #e1e9e2;
   border-radius: 0.8rem;
@@ -543,26 +587,54 @@ onMounted(load)
   padding: 0.9rem;
 }
 
-.account-form h4 {
+.account-credentials h4 {
   color: #30493b;
   margin: 0;
 }
 
-.account-form > p {
+.account-credentials > p {
   color: #758078;
   font-size: 0.78rem;
   margin: 0;
 }
 
-.account-form .field {
+.account-credentials__heading,
+.credential-row {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.account-credentials__heading {
+  align-items: center;
+}
+
+.credential-row > div:first-child {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.credential-row > div:first-child span {
+  color: #65756b;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.credential-row > div:first-child strong {
+  color: #23392d;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.account-credentials .field {
+  flex: 1 1 16rem;
   max-width: 32rem;
 }
 
-.account-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: flex-end;
+.account-credentials .field input {
+  background: #fff;
 }
 
 .staff-card__status {

@@ -170,6 +170,7 @@ Route::prefix('v1')
             Route::patch('/staff/{staff}', [StaffController::class, 'update']);
             Route::delete('/staff/{staff}', [StaffController::class, 'destroy']);
             Route::put('/staff/{staff}/account', [StaffController::class, 'createAccount']);
+            Route::post('/staff/{staff}/account/password', [StaffController::class, 'regenerateAccountPassword']);
 
             Route::get('/staff/{staff}/schedule', [ScheduleController::class, 'show']);
             Route::put('/staff/{staff}/schedule', [ScheduleController::class, 'update']);

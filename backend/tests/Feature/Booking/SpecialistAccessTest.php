@@ -8,6 +8,7 @@ use App\Models\Membership;
 use App\Models\Staff;
 use App\Models\WorkSchedule;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Hash;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
 
@@ -24,11 +25,7 @@ it('allows only the organization owner to create a specialist account', function
 
     $this->actingAs($manager)
         ->withHeaders(['X-Tenant' => (string) $tenant->getKey()])
-        ->putJson("/api/v1/staff/{$fixtures['staff']->getKey()}/account", [
-            'username' => 'alex.staff',
-            'password' => 'specialist-password-123',
-            'password_confirmation' => 'specialist-password-123',
-        ])
+        ->putJson("/api/v1/staff/{$fixtures['staff']->getKey()}/account")
         ->assertForbidden();
 });
 
@@ -39,17 +36,25 @@ it('limits specialists to their own bookings and gives them read-only schedule a
         'X-Tenant' => (string) $tenant->getKey(),
         'Origin' => 'http://localhost',
     ];
-    $specialistCredentials = [
-        'username' => 'alex.staff',
-        'password' => 'specialist-password-123',
-        'password_confirmation' => 'specialist-password-123',
-    ];
-
-    $this->actingAs($fixtures['owner'])
+    $accountResponse = $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)
-        ->putJson("/api/v1/staff/{$fixtures['staff']->getKey()}/account", $specialistCredentials)
+        ->putJson("/api/v1/staff/{$fixtures['staff']->getKey()}/account")
         ->assertCreated()
-        ->assertJsonPath('data.account_username', 'alex.staff');
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $specialistCredentials = [
+        'username' => $accountResponse->json('data.account_username'),
+        'password' => $accountResponse->json('data.password'),
+    ];
+    expect($specialistCredentials['username'])->toMatch('/^alex-[a-z0-9]{6}$/')
+        ->and(strlen($specialistCredentials['password']))->toBe(32);
+
+    TenantFixtures::activate($tenant);
+    $specialistAccount = Membership::query()
+        ->where('username', $specialistCredentials['username'])
+        ->firstOrFail()
+        ->user;
+    expect($specialistAccount->email)->toBeNull()
+        ->and(Hash::check($specialistCredentials['password'], $specialistAccount->password))->toBeTrue();
 
     TenantFixtures::activate($tenant);
     $otherStaff = Staff::query()->create([
@@ -83,6 +88,22 @@ it('limits specialists to their own bookings and gives them read-only schedule a
         ])
         ->assertCreated()
         ->json('data.id');
+
+    $oldPassword = $specialistCredentials['password'];
+    $rotatedPasswordResponse = $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->postJson("/api/v1/staff/{$fixtures['staff']->getKey()}/account/password")
+        ->assertOk()
+        ->assertJsonPath('data.account_username', $specialistCredentials['username'])
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $specialistCredentials['password'] = $rotatedPasswordResponse->json('data.password');
+
+    $this->withHeaders($headers)
+        ->postJson('/api/v1/auth/organization/login', [
+            'login' => $specialistCredentials['username'],
+            'password' => $oldPassword,
+        ])
+        ->assertUnprocessable();
 
     $this->withHeaders($headers)
         ->postJson('/api/v1/auth/organization/login', [
