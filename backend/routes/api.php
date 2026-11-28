@@ -5,18 +5,28 @@ use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\BookingSettingsController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DemoPaymentController;
+use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
+use App\Http\Controllers\Api\V1\ManagePaymentController;
+use App\Http\Controllers\Api\V1\PaymentAccountController;
+use App\Http\Controllers\Api\V1\PaymentController;
+use App\Http\Controllers\Api\V1\RefundPaymentController;
+use App\Http\Controllers\Api\V1\ResolveDisputeController;
+use App\Http\Controllers\Api\V1\ReviewPaymentAccountController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SlotController;
 use App\Http\Controllers\Api\V1\StaffController;
 use App\Http\Controllers\Api\V1\TelegramController;
 use App\Http\Controllers\Api\V1\TenantOnboardingController;
+use App\Http\Controllers\Api\V1\YooKassaWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
     ->group(function (): void {
+        Route::post('/webhooks/yookassa', YooKassaWebhookController::class)
+            ->middleware('throttle:60,1');
         Route::post('/onboarding', [TenantOnboardingController::class, 'store'])
             ->middleware('throttle:3,1');
         Route::get('/tenant', [AuthController::class, 'tenant']);
@@ -77,6 +87,9 @@ Route::prefix('v1')
 
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
             Route::get('/manage/dashboard', DashboardController::class);
+            Route::get('/manage/payments', ManagePaymentController::class);
+            Route::get('/manage/payments/account', [PaymentAccountController::class, 'show']);
+            Route::put('/manage/payments/account', [PaymentAccountController::class, 'update']);
             Route::get('/manage/booking-settings', [BookingSettingsController::class, 'show']);
             Route::put('/manage/booking-settings', [BookingSettingsController::class, 'update']);
             Route::get('/manage/locations/{location}/business-schedule', [LocationScheduleController::class, 'show']);
@@ -111,7 +124,13 @@ Route::prefix('v1')
             Route::put('/manage/telegram-bot/profile', [TelegramController::class, 'updateBotProfile']);
             Route::delete('/manage/telegram-bot', [TelegramController::class, 'disconnectBot']);
             Route::post('/manage/telegram-broadcasts', [TelegramController::class, 'broadcast']);
+            Route::post('/manage/payments/{payment}/refund', [RefundPaymentController::class, 'store']);
         });
+
+        Route::patch('/platform/payments/accounts/{paymentAccount}/status', [ReviewPaymentAccountController::class, 'update'])
+            ->middleware(['auth:sanctum', 'payments.platform_admin']);
+        Route::patch('/platform/payments/disputes/{dispute}/resolve', [ResolveDisputeController::class, 'update'])
+            ->middleware(['auth:sanctum', 'payments.platform_admin']);
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/bookings', [BookingController::class, 'index']);
@@ -122,6 +141,8 @@ Route::prefix('v1')
             Route::post('/bookings/{booking}/reschedule', [BookingController::class, 'reschedule']);
             Route::post('/bookings/{booking}/demo-payment', [DemoPaymentController::class, 'store']);
             Route::post('/bookings/{booking}/demo-payment/result', [DemoPaymentController::class, 'complete']);
+            Route::post('/bookings/{booking}/payment', [PaymentController::class, 'store']);
+            Route::post('/payments/{payment}/disputes', [DisputeController::class, 'store']);
             Route::get('/telegram/subscription', [TelegramController::class, 'subscription']);
             Route::post('/telegram/subscription', [TelegramController::class, 'connectNotifications']);
             Route::put('/telegram/subscription', [TelegramController::class, 'updateSubscription']);

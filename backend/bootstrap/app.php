@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureTenantManager;
 use App\Http\Middleware\EnsureTenantMembership;
 use App\Http\Middleware\EnsureTenantStaff;
+use App\Http\Middleware\EnsurePlatformPaymentAdministrator;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SetPostgresTenantContext;
 use Illuminate\Foundation\Application;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.member' => EnsureTenantMembership::class,
             'tenant.manager' => EnsureTenantManager::class,
             'tenant.staff' => EnsureTenantStaff::class,
+            'payments.platform_admin' => EnsurePlatformPaymentAdministrator::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -13,7 +13,7 @@ class ResolveTenant
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->is('api/v1/onboarding')) {
+        if ($request->is('api/v1/onboarding') || $request->is('api/v1/webhooks/yookassa')) {
             return $next($request);
         }
 

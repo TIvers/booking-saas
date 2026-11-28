@@ -108,6 +108,33 @@ Telegram» и подтверждает запуск бота. После сог�
 оплату; перед подключением реального провайдера задайте
 `PAYMENTS_DEMO_ENABLED=false`.
 
+## Платежи ЮKassa
+
+Реальный провайдер включается отдельно: `PAYMENTS_DRIVER=yookassa`,
+`YOOKASSA_SHOP_ID` и `YOOKASSA_SECRET_KEY` задаются только в backend `.env`,
+GitHub Secrets или production-окружении. В демо-режиме `PAYMENTS_DRIVER=demo`
+реальные запросы и списания не выполняются. Ключи магазина не передавайте в
+репозиторий, чат или frontend.
+
+Для тестового магазина создайте webhook:
+`https://booking.iversdev.ru/api/v1/webhooks/yookassa`. Подключите события
+платежей, сделок, возвратов и выплат. Backend сверяет источник по списку IP
+ЮKassa из официальной документации и после webhook обязательно запрашивает
+актуальный статус объекта через API SDK.
+
+Дополнительные переменные: `PAYMENTS_PLATFORM_COMMISSION_BPS=500`
+(комиссия платформы в базисных пунктах), `PAYMENTS_HOLD_HOURS=24`,
+`PAYMENTS_FREE_CANCELLATION_HOURS=24`,
+`PAYMENTS_ALLOW_PARTIAL_REFUNDS=true`,
+`PAYMENTS_PLATFORM_ADMIN_EMAILS` (список email администраторов решений споров,
+через запятую) и `PAYMENTS_RETURN_URL`.
+
+Для выплаты в кабинете организации владелец вводит полученный безопасным
+официальным способом ЮKassa `payout_token`; в ответ API и frontend он не
+возвращается. `payout_token` шифруется через `APP_KEY`. Не вводите здесь номер
+карты: без подтверждённого hosted/onboarding-флоу реквизиты не принимаются
+приложением напрямую.
+
 ## Production-домен
 
 - Основной домен: `https://booking.iversdev.ru`

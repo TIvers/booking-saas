@@ -43,6 +43,9 @@ const telegramSettings = ref({
 const telegramLoading = ref(false)
 const telegramError = ref('')
 const telegramNotice = ref('')
+const disputeTarget = ref<BookingRecord | null>(null)
+const disputeReason = ref('')
+const disputeLoading = ref(false)
 const telegramWebAppAvailable = computed(() => Boolean(window.Telegram?.WebApp?.initData))
 
 const lastPage = computed(() => meta.value?.last_page ?? 1)
@@ -179,6 +182,34 @@ async function saveReschedule(): Promise<void> {
     actionError.value = getApiProblem(requestError, 'Не удалось перенести запись.').message
   } finally {
     actionLoading.value = false
+  }
+}
+
+function canOpenDispute(booking: BookingRecord): boolean {
+  const payment = booking.payment
+  if (!payment || payment.status !== 'held' || !payment.hold_until) return false
+  if (payment.disputes?.some((dispute) => dispute.status === 'open')) return false
+  return new Date(payment.hold_until).getTime() > Date.now()
+}
+
+async function openDispute(): Promise<void> {
+  if (!disputeTarget.value?.payment || disputeReason.value.trim().length < 10) return
+
+  disputeLoading.value = true
+  actionError.value = ''
+
+  try {
+    await api.post(`/payments/${disputeTarget.value.payment.id}/disputes`, {
+      reason: disputeReason.value.trim(),
+    })
+    disputeTarget.value = null
+    disputeReason.value = ''
+    actionNotice.value = 'Спор открыт.'
+    await load(page.value)
+  } catch (requestError) {
+    actionError.value = getApiProblem(requestError, 'Не удалось открыть спор.').message
+  } finally {
+    disputeLoading.value = false
   }
 }
 
@@ -394,6 +425,12 @@ onBeforeUnmount(() => {
         <div class="booking-card__price">
           {{ formatMoney(booking.service.price_cents, tenant.tenant?.currency ?? 'USD') }}
         </div>
+        <div v-if="booking.payment" class="payment-status">
+          Предоплата: <strong>{{ booking.payment.status }}</strong>
+          <span v-if="booking.payment.refund_pending_cents > 0">
+            · возврат в обработке
+          </span>
+        </div>
         <div v-if="canReschedule(booking) || canCancel(booking)" class="booking-card__actions">
           <BaseButton
             v-if="canReschedule(booking)"
@@ -410,6 +447,14 @@ onBeforeUnmount(() => {
             @click="cancelTarget = booking; cancelReason = ''; actionError = ''"
           >
             Отменить
+          </BaseButton>
+          <BaseButton
+            v-if="canOpenDispute(booking)"
+            variant="secondary"
+            :disabled="disputeLoading"
+            @click="disputeTarget = booking; disputeReason = ''; actionError = ''"
+          >
+            Оспорить
           </BaseButton>
         </div>
       </article>
@@ -494,6 +539,25 @@ onBeforeUnmount(() => {
           </BaseButton>
           <BaseButton :disabled="!selectedSlot" :loading="actionLoading" @click="saveReschedule">
             Перенести
+          </BaseButton>
+        </div>
+      </section>
+    </div>
+    <div v-if="disputeTarget" class="modal-backdrop" @click.self="disputeTarget = null">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dispute-title">
+        <h2 id="dispute-title">Оспорить предоплату</h2>
+        <p>{{ disputeTarget.service.name }}</p>
+        <label class="field">
+          <span>Причина спора</span>
+          <textarea v-model.trim="disputeReason" minlength="10" maxlength="2000" rows="4" />
+        </label>
+        <p v-if="actionError" class="message message--error" role="alert">{{ actionError }}</p>
+        <div class="modal-actions">
+          <BaseButton variant="secondary" :disabled="disputeLoading" @click="disputeTarget = null">
+            Закрыть
+          </BaseButton>
+          <BaseButton :disabled="disputeReason.length < 10" :loading="disputeLoading" @click="openDispute">
+            Открыть спор
           </BaseButton>
         </div>
       </section>

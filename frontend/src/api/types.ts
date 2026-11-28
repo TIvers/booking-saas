@@ -50,6 +50,52 @@ export interface DemoPayment {
   currency: string
 }
 
+export interface PaymentAccount {
+  id: number
+  legal_entity_type: 'individual' | 'self_employed' | 'legal_entity'
+  recipient_id_masked: string | null
+  has_payout_token: boolean
+  status: 'pending' | 'active' | 'rejected'
+  rejection_reason: string | null
+}
+
+export interface PaymentHistoryItem {
+  id: number
+  status: 'pending' | 'held' | 'disputed' | 'released' | 'paid_out' | 'refunded' | 'failed'
+  amount_cents: number
+  currency: string
+  created_at: string | null
+  booking: {
+    id: number
+    starts_at: string | null
+    service_name: string
+  }
+  payouts: Array<{
+    id: number
+    amount_cents: number
+    status: 'pending' | 'succeeded' | 'failed'
+    created_at: string | null
+  }>
+  disputes: Array<{
+    id: number
+    reason: string
+    status: 'open' | 'resolved'
+    decision: 'refund' | 'payout' | null
+    created_at: string | null
+  }>
+}
+
+export interface ManagePaymentsData {
+  payments: PaymentHistoryItem[]
+  open_disputes: Array<{
+    id: number
+    payment_id: number
+    reason: string
+    created_at: string | null
+    service_name: string
+  }>
+}
+
 export interface BookingRecord extends Booking {
   service: Service
   staff: Pick<StaffMember, 'id' | 'display_name' | 'location'>
@@ -59,6 +105,19 @@ export interface BookingRecord extends Booking {
     email: string | null
   }
   changes?: BookingChange[]
+  payment?: {
+    id: number
+    status: 'pending' | 'held' | 'disputed' | 'released' | 'paid_out' | 'refunded' | 'failed'
+    amount_cents: number
+    refunded_cents: number
+    refund_pending_cents: number
+    hold_until: string | null
+    disputes?: Array<{
+      id: number
+      status: 'open' | 'resolved'
+      reason: string
+    }>
+  } | null
 }
 
 export interface BookingChange {

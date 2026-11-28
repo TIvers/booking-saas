@@ -20,6 +20,7 @@ import LoginView from '@/views/LoginView.vue'
 import EmailVerificationView from '@/views/EmailVerificationView.vue'
 import UsernameSetupView from '@/views/UsernameSetupView.vue'
 import TenantLandingView from '@/views/TenantLandingView.vue'
+import PaymentManagementView from '@/features/payments/PaymentManagementView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -121,6 +122,12 @@ export const router = createRouter({
           path: 'telegram',
           name: 'manage-telegram',
           component: TelegramManager,
+          meta: { requiresOwner: true },
+        },
+        {
+          path: 'payments',
+          name: 'manage-payments',
+          component: PaymentManagementView,
           meta: { requiresOwner: true },
         },
       ],

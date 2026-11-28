@@ -9,6 +9,7 @@ use App\Actions\Booking\CompleteBookingAction;
 use App\Actions\Booking\ConfirmBookingAction;
 use App\Actions\Booking\CreateBookingAction;
 use App\Actions\Booking\RescheduleBookingAction;
+use App\Actions\Payment\RefundPaymentAction;
 use App\Enums\BookingStatus;
 use App\Enums\Role;
 use App\Models\Booking;
@@ -168,6 +169,7 @@ class BookingController
         Request $request,
         Booking $booking,
         CancelBookingAction $action,
+        RefundPaymentAction $refundAction,
     ): JsonResponse {
         $membership = $this->authorizeBooking($request, $booking);
         $data = $request->validate([
@@ -179,6 +181,23 @@ class BookingController
             (int) $request->user()->getAuthIdentifier(),
             $data['reason'] ?? null,
         );
+        $refundStarted = false;
+
+        if (
+            config('payments.driver') === 'yookassa'
+            && $result['refund_due_cents'] > 0
+        ) {
+            $payment = $result['booking']->payment()->where('provider', 'yookassa')->first();
+
+            if ($payment !== null) {
+                $refundAction->execute(
+                    $payment,
+                    $result['refund_due_cents'],
+                    (int) $request->user()->getAuthIdentifier(),
+                );
+                $refundStarted = true;
+            }
+        }
 
         return response()->json([
             'data' => [
@@ -186,6 +205,7 @@ class BookingController
                 'cancellation' => [
                     'retained_deposit_cents' => $result['retained_deposit_cents'],
                     'refund_due_cents' => $result['refund_due_cents'],
+                    'refund_started' => $refundStarted,
                 ],
             ],
         ]);
@@ -268,6 +288,7 @@ class BookingController
     private function withRelations(Booking $booking, Role $viewerRole): Booking
     {
         $relations = ['service', 'staff.location', 'customer'];
+        $relations[] = 'payment.disputes';
         if ($viewerRole !== Role::Staff) {
             $relations[] = 'changes.actor:id,name';
         }

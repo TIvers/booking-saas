@@ -38,6 +38,12 @@ const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_ena
       >
         Telegram
       </RouterLink>
+      <RouterLink
+        v-if="auth.role === 'owner'"
+        :to="{ name: 'manage-payments', params: { tenantSlug: tenantStore.slug ?? '' } }"
+      >
+        Платежи
+      </RouterLink>
     </nav>
 
     <p v-if="demoPaymentsEnabled" class="demo-payment-notice" role="note">

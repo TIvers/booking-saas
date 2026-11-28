@@ -29,6 +29,10 @@ jobs:
           TELEGRAM_MAIN_BOT_TOKEN: ${{ secrets.TELEGRAM_MAIN_BOT_TOKEN }}
           TELEGRAM_LOGIN_CLIENT_ID: ${{ vars.TELEGRAM_LOGIN_CLIENT_ID }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          PAYMENTS_DRIVER: ${{ vars.PAYMENTS_DRIVER }}
+          YOOKASSA_SHOP_ID: ${{ secrets.YOOKASSA_SHOP_ID }}
+          YOOKASSA_SECRET_KEY: ${{ secrets.YOOKASSA_SECRET_KEY }}
+          PAYMENTS_PLATFORM_ADMIN_EMAILS: ${{ vars.PAYMENTS_PLATFORM_ADMIN_EMAILS }}
           MAIL_HOST: ${{ secrets.MAIL_HOST }}
           MAIL_PORT: ${{ vars.MAIL_PORT }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
@@ -59,6 +63,10 @@ jobs:
           sed -i "s|^TELEGRAM_MAIN_BOT_TOKEN=.*|TELEGRAM_MAIN_BOT_TOKEN=${TELEGRAM_MAIN_BOT_TOKEN}|" backend/.env
           sed -i "s|^TELEGRAM_LOGIN_CLIENT_ID=.*|TELEGRAM_LOGIN_CLIENT_ID=${TELEGRAM_LOGIN_CLIENT_ID}|" backend/.env
           sed -i "s|^GOOGLE_CLIENT_ID=.*|GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}|" backend/.env
+          if [[ -n "${PAYMENTS_DRIVER:-}" ]]; then sed -i "s|^PAYMENTS_DRIVER=.*|PAYMENTS_DRIVER=${PAYMENTS_DRIVER}|" backend/.env; fi
+          if [[ -n "${YOOKASSA_SHOP_ID:-}" ]]; then sed -i "s|^YOOKASSA_SHOP_ID=.*|YOOKASSA_SHOP_ID=${YOOKASSA_SHOP_ID}|" backend/.env; fi
+          if [[ -n "${YOOKASSA_SECRET_KEY:-}" ]]; then sed -i "s|^YOOKASSA_SECRET_KEY=.*|YOOKASSA_SECRET_KEY=${YOOKASSA_SECRET_KEY}|" backend/.env; fi
+          if [[ -n "${PAYMENTS_PLATFORM_ADMIN_EMAILS:-}" ]]; then sed -i "s|^PAYMENTS_PLATFORM_ADMIN_EMAILS=.*|PAYMENTS_PLATFORM_ADMIN_EMAILS=${PAYMENTS_PLATFORM_ADMIN_EMAILS}|" backend/.env; fi
           dotenv_quote() {
             local value=${1//\\/\\\\}
             value=${value//\"/\\\"}
