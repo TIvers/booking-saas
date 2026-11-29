@@ -223,7 +223,7 @@ async function createOrganization(): Promise<void> {
   display: grid;
   gap: 1.4rem;
   margin: 1.5rem auto;
-  max-width: 62rem;
+  width: 100%;
 }
 
 .tenant-home__intro {
@@ -255,9 +255,8 @@ async function createOrganization(): Promise<void> {
 }
 
 .tenant-home__columns {
-  justify-items: center;
   display: grid;
-  grid-template-columns: minmax(0, 40rem);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .tenant-card {
@@ -266,6 +265,7 @@ async function createOrganization(): Promise<void> {
   border-radius: 1rem;
   box-shadow: 0 18px 55px #20372a0d;
   padding: clamp(1rem, 3vw, 1.5rem);
+  width: 100%;
 }
 
 .tenant-card h2 {
@@ -276,6 +276,7 @@ async function createOrganization(): Promise<void> {
 
 .tenant-form {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
 }
 
@@ -342,6 +343,13 @@ async function createOrganization(): Promise<void> {
   grid-template-columns: 1fr 0.7fr;
 }
 
+.tenant-form > .field-row,
+.form-divider,
+.form-message,
+.tenant-form__submit {
+  grid-column: 1 / -1;
+}
+
 .form-divider {
   align-items: center;
   color: #718078;
@@ -392,6 +400,17 @@ async function createOrganization(): Promise<void> {
 }
 
 @media (max-width: 420px) {
+  .tenant-form {
+    grid-template-columns: 1fr;
+  }
+
+  .tenant-form > .field-row,
+  .form-divider,
+  .form-message,
+  .tenant-form__submit {
+    grid-column: auto;
+  }
+
   .field-row {
     grid-template-columns: 1fr;
   }
