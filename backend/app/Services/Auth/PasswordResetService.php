@@ -23,7 +23,7 @@ class PasswordResetService
         if ($accountType === AccountType::Customer) {
             $membershipQuery->where('role', Role::Customer->value);
         } else {
-            $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value]);
+            $membershipQuery->where('role', Role::Owner->value);
         }
 
         $membership = $membershipQuery
@@ -123,13 +123,12 @@ class PasswordResetService
                 return false;
             }
 
-            $role = $accountType === AccountType::Customer ? Role::Customer : null;
-            $membershipQuery = Membership::query()
+            $role = $accountType === AccountType::Customer ? Role::Customer : Role::Owner;
+            $membershipExists = Membership::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('user_id', $challenge->user_id);
-            $membershipExists = $role !== null
-                ? $membershipQuery->where('role', $role->value)->exists()
-                : $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value])->exists();
+                ->where('user_id', $challenge->user_id)
+                ->where('role', $role->value)
+                ->exists();
 
             if (! $membershipExists) {
                 return false;

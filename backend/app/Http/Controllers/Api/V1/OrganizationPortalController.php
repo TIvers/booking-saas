@@ -42,7 +42,7 @@ class OrganizationPortalController
             );
             $membership = DB::table('memberships')
                 ->where('user_id', $user->getKey())
-                ->whereIn('role', [Role::Owner->value, Role::Manager->value])
+                ->where('role', Role::Owner->value)
                 ->orderBy('tenant_id')
                 ->first(['tenant_id']);
 
