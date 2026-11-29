@@ -42,7 +42,7 @@ class OrganizationPortalController
             );
             $membership = DB::table('memberships')
                 ->where('user_id', $user->getKey())
-                ->where('role', Role::Owner->value)
+                ->whereIn('role', [Role::Owner->value, Role::Manager->value])
                 ->orderBy('tenant_id')
                 ->first(['tenant_id']);
 
@@ -57,6 +57,7 @@ class OrganizationPortalController
                         $user->email,
                         AccountType::Organization,
                         $tenant,
+                        allowOrganizationManager: true,
                     );
                 }
             }

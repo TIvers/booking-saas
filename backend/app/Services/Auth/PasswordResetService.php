@@ -17,11 +17,17 @@ use Illuminate\Support\Str;
 
 class PasswordResetService
 {
-    public function request(string $email, AccountType $accountType, Tenant $tenant): void
-    {
+    public function request(
+        string $email,
+        AccountType $accountType,
+        Tenant $tenant,
+        bool $allowOrganizationManager = false,
+    ): void {
         $membershipQuery = Membership::query()->with('user');
         if ($accountType === AccountType::Customer) {
             $membershipQuery->where('role', Role::Customer->value);
+        } elseif ($allowOrganizationManager) {
+            $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value]);
         } else {
             $membershipQuery->where('role', Role::Owner->value);
         }
@@ -123,12 +129,15 @@ class PasswordResetService
                 return false;
             }
 
-            $role = $accountType === AccountType::Customer ? Role::Customer : Role::Owner;
-            $membershipExists = Membership::query()
+            $membershipQuery = Membership::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('user_id', $challenge->user_id)
-                ->where('role', $role->value)
-                ->exists();
+                ->where('user_id', $challenge->user_id);
+            if ($accountType === AccountType::Customer) {
+                $membershipQuery->where('role', Role::Customer->value);
+            } else {
+                $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value]);
+            }
+            $membershipExists = $membershipQuery->exists();
 
             if (! $membershipExists) {
                 return false;

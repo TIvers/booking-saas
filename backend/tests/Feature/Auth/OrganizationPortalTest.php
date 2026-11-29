@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Mail\ResetAccountPassword;
 use App\Models\Membership;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\TenantFixtures;
 
@@ -56,7 +57,7 @@ it('returns every organization an account can manage', function () {
 it('sends an organization password reset without requiring organization selection', function () {
     Mail::fake();
     $tenant = TenantFixtures::createTenant('global-manager-reset');
-    TenantFixtures::createMember($tenant, [
+    $manager = TenantFixtures::createMember($tenant, [
         'email' => 'global-manager-reset@example.test',
         'password' => 'correct-horse-battery',
     ], Role::Manager);
@@ -71,4 +72,17 @@ it('sends an organization password reset without requiring organization selectio
     expect($message)->not->toBeNull();
     parse_str((string) parse_url($message->resetUrl, PHP_URL_QUERY), $query);
     expect($query)->toHaveKeys(['tenant', 'account', 'challenge', 'token']);
+
+    $this->withHeaders([
+        'Origin' => 'http://localhost',
+        'X-Tenant' => (string) $tenant->getKey(),
+    ])->postJson('/api/v1/auth/password/reset', [
+        'challenge_id' => $query['challenge'],
+        'token' => $query['token'],
+        'account_type' => 'organization',
+        'password' => 'new-manager-password',
+        'password_confirmation' => 'new-manager-password',
+    ])->assertOk();
+
+    expect(Hash::check('new-manager-password', $manager->fresh()->password))->toBeTrue();
 });
