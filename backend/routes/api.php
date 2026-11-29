@@ -95,12 +95,20 @@ Route::prefix('v1')
         Route::get('/directory', [DirectoryController::class, 'index']);
         Route::get('/news', [PlatformNewsController::class, 'index']);
         Route::middleware('portal.context:customer')->prefix('customer')->group(function (): void {
+            Route::post('/auth/register', [CustomerPortalController::class, 'register'])
+                ->middleware('throttle:6,1');
             Route::post('/auth/login', [CustomerPortalController::class, 'login'])
                 ->middleware('throttle:6,1');
             Route::get('/auth/me', [CustomerPortalController::class, 'me']);
             Route::post('/auth/logout', [CustomerPortalController::class, 'logout']);
             Route::post('/auth/ensure-tenant', [CustomerPortalController::class, 'ensureTenant']);
             Route::get('/bookings', [CustomerPortalController::class, 'bookings']);
+            Route::post('/auth/email/verification/code', [CustomerPortalController::class, 'verifyEmailCode'])
+                ->middleware('throttle:6,1');
+            Route::post('/auth/email/verification/link', [CustomerPortalController::class, 'verifyEmailLink'])
+                ->middleware('throttle:10,1');
+            Route::post('/auth/email/verification/resend', [CustomerPortalController::class, 'resendEmailVerification'])
+                ->middleware('throttle:3,1');
         });
         Route::post('/organization/auth/login', [OrganizationPortalController::class, 'login'])
             ->middleware(['portal.context:organization', 'throttle:6,1']);

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { getApiProblem } from '@/api/client'
@@ -73,9 +72,6 @@ async function submit(): Promise<void> {
     <BaseButton type="submit" :loading="busy" class="customer-portal-login__submit">
       Войти
     </BaseButton>
-    <RouterLink class="customer-portal-login__signup" :to="{ name: 'home', hash: '#services' }">
-      Создать аккаунт при выборе организации
-    </RouterLink>
   </form>
 </template>
 
@@ -132,9 +128,4 @@ async function submit(): Promise<void> {
   width: 100%;
 }
 
-.customer-portal-login__signup {
-  color: #31574e;
-  font-size: 0.9rem;
-  text-align: center;
-}
 </style>

@@ -108,6 +108,11 @@ export const router = createRouter({
       component: LoginView,
     },
     {
+      path: '/verify-email',
+      name: 'customer-email-verification',
+      component: EmailVerificationView,
+    },
+    {
       path: '/t/:tenantSlug/login',
       redirect: (to) => ({
         name: 'login',

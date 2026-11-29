@@ -19,7 +19,7 @@ class EmailVerificationService
      */
     public function issue(
         User $user,
-        Tenant $tenant,
+        ?Tenant $tenant,
         string $email,
         string $purpose,
         string $channel,
@@ -31,16 +31,21 @@ class EmailVerificationService
         $expiresAt = now()->addMinutes(15);
 
         DB::transaction(function () use ($id, $user, $tenant, $email, $purpose, $channel, $secret, $expiresAt): void {
-            DB::select("SELECT set_config('app.tenant_id', ?, true)", [(string) $tenant->getKey()]);
+            if ($tenant !== null) {
+                DB::select("SELECT set_config('app.tenant_id', ?, true)", [(string) $tenant->getKey()]);
+            } else {
+                DB::select("SELECT set_config('app.tenant_id', '', true)");
+            }
             DB::table('email_verification_challenges')
-                ->where('tenant_id', $tenant->getKey())
+                ->when($tenant !== null, fn ($query) => $query->where('tenant_id', $tenant->getKey()))
+                ->when($tenant === null, fn ($query) => $query->whereNull('tenant_id'))
                 ->where('user_id', $user->getKey())
                 ->where('purpose', $purpose)
                 ->whereNull('consumed_at')
                 ->update(['consumed_at' => now(), 'updated_at' => now()]);
             DB::table('email_verification_challenges')->insert([
                 'id' => $id,
-                'tenant_id' => $tenant->getKey(),
+                'tenant_id' => $tenant?->getKey(),
                 'user_id' => $user->getKey(),
                 'email' => $email,
                 'purpose' => $purpose,
@@ -53,8 +58,11 @@ class EmailVerificationService
             ]);
         });
 
-        $verificationUrl = url('/t/'.$tenant->slug.'/account/verify-email?challenge='
-            .rawurlencode($id).'&token='.rawurlencode($secret));
+        $verificationUrl = $tenant !== null
+            ? url('/t/'.$tenant->slug.'/account/verify-email?challenge='
+                .rawurlencode($id).'&token='.rawurlencode($secret))
+            : url('/verify-email?account=customer&challenge='
+                .rawurlencode($id).'&token='.rawurlencode($secret));
 
         Mail::to($email)->send(new VerifyAccountEmail(
             $channel,
@@ -70,7 +78,7 @@ class EmailVerificationService
         ];
     }
 
-    public function verifyCode(string $challengeId, string $code, int $tenantId): User
+    public function verifyCode(string $challengeId, string $code, ?int $tenantId = null): User
     {
         $result = DB::transaction(function () use ($challengeId, $code, $tenantId): ?User {
             $challenge = $this->challenge($challengeId, $tenantId);
@@ -98,7 +106,7 @@ class EmailVerificationService
         return $result;
     }
 
-    public function verifyLink(string $challengeId, string $token, int $tenantId): User
+    public function verifyLink(string $challengeId, string $token, ?int $tenantId = null): User
     {
         return DB::transaction(function () use ($challengeId, $token, $tenantId): User {
             $challenge = $this->challenge($challengeId, $tenantId);
@@ -115,11 +123,12 @@ class EmailVerificationService
         });
     }
 
-    public function resend(string $challengeId, int $tenantId, string $channel): array
+    public function resend(string $challengeId, ?int $tenantId, string $channel): array
     {
         $challenge = DB::table('email_verification_challenges')
             ->where('id', $challengeId)
-            ->where('tenant_id', $tenantId)
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($tenantId === null, fn ($query) => $query->whereNull('tenant_id'))
             ->whereNull('consumed_at')
             ->first();
 
@@ -128,7 +137,7 @@ class EmailVerificationService
         }
 
         $user = User::query()->findOrFail($challenge->user_id);
-        $tenant = Tenant::query()->findOrFail($tenantId);
+        $tenant = $tenantId !== null ? Tenant::query()->findOrFail($tenantId) : null;
 
         return $this->issue(
             $user,
@@ -139,11 +148,12 @@ class EmailVerificationService
         );
     }
 
-    private function challenge(string $challengeId, int $tenantId): object
+    private function challenge(string $challengeId, ?int $tenantId): object
     {
         return DB::table('email_verification_challenges')
             ->where('id', $challengeId)
-            ->where('tenant_id', $tenantId)
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($tenantId === null, fn ($query) => $query->whereNull('tenant_id'))
             ->lockForUpdate()
             ->first() ?? $this->reject('This email verification request is no longer available.');
     }
@@ -162,6 +172,9 @@ class EmailVerificationService
 
     private function consume(object $challenge): User
     {
+        if ($challenge->tenant_id === null) {
+            DB::select("SELECT set_config('app.auth_user_id', ?, true)", [(string) $challenge->user_id]);
+        }
         $user = User::query()->lockForUpdate()->findOrFail($challenge->user_id);
 
         if ($challenge->purpose === 'registration' && $user->email !== $challenge->email) {

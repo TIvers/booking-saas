@@ -206,9 +206,10 @@ export const useAuthStore = defineStore('auth', () => {
     verification_channel: 'code' | 'link'
   }): Promise<EmailVerificationChallenge> {
     await ensureCsrfCookie()
+    const endpoint = useTenantStore().slug ? '/auth/register' : '/customer/auth/register'
     const response = await api.post<
       ApiResponse<{ status: 'verification_required'; verification: EmailVerificationChallenge }>
-    >('/auth/register', credentials)
+    >(endpoint, credentials)
     return response.data.data.verification
   }
 
@@ -349,7 +350,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function verifyEmailCode(challengeId: string, code: string): Promise<void> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<AuthPayload>>('/auth/email/verification/code', {
+    const endpoint = useTenantStore().slug
+      ? '/auth/email/verification/code'
+      : '/customer/auth/email/verification/code'
+    const response = await api.post<ApiResponse<AuthPayload>>(endpoint, {
       challenge_id: challengeId,
       code,
     })
@@ -360,7 +364,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function verifyEmailLink(challengeId: string, token: string): Promise<void> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<AuthPayload>>('/auth/email/verification/link', {
+    const endpoint = useTenantStore().slug
+      ? '/auth/email/verification/link'
+      : '/customer/auth/email/verification/link'
+    const response = await api.post<ApiResponse<AuthPayload>>(endpoint, {
       challenge_id: challengeId,
       token,
     })
@@ -374,13 +381,13 @@ export const useAuthStore = defineStore('auth', () => {
     verificationChannel: 'code' | 'link',
   ): Promise<EmailVerificationChallenge> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<EmailVerificationChallenge>>(
-      '/auth/email/verification/resend',
-      {
-        challenge_id: challengeId,
-        verification_channel: verificationChannel,
-      },
-    )
+    const endpoint = useTenantStore().slug
+      ? '/auth/email/verification/resend'
+      : '/customer/auth/email/verification/resend'
+    const response = await api.post<ApiResponse<EmailVerificationChallenge>>(endpoint, {
+      challenge_id: challengeId,
+      verification_channel: verificationChannel,
+    })
     return response.data.data
   }
 

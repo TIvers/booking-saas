@@ -9,7 +9,6 @@ import type { ApiResponse } from '@/api/types'
 import AuthForm from '@/features/auth/AuthForm.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
 import { useAuthStore, type OrganizationLoginChoice } from '@/stores/auth'
-import CustomerPortalLoginForm from '@/features/auth/CustomerPortalLoginForm.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -573,10 +572,6 @@ onMounted(() => {
         Создать новую организацию
       </RouterLink>
     </form>
-    <CustomerPortalLoginForm
-      v-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && !tenantSlug && isAccountChoiceMade && !isOrganizationLogin"
-      @authenticated="afterAuthentication"
-    />
     <AuthForm
       v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isAccountChoiceMade && !isOrganizationLogin"
       initial-mode="login"

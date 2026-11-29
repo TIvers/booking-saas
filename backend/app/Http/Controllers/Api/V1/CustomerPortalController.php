@@ -10,17 +10,125 @@ use App\Models\Booking;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\EmailVerificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class CustomerPortalController
 {
+    public function register(Request $request, EmailVerificationService $emailVerification): JsonResponse
+    {
+        $request->merge([
+            'username' => mb_strtolower(trim((string) $request->input('username'))),
+            'email' => mb_strtolower(trim((string) $request->input('email'))),
+        ]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'username' => [
+                'required',
+                'string',
+                'max:32',
+                'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/',
+                Rule::unique('users', 'username')
+                    ->where('account_type', AccountType::Customer->value),
+            ],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')
+                    ->where('account_type', AccountType::Customer->value),
+            ],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'verification_channel' => ['sometimes', Rule::in(['code', 'link'])],
+        ]);
+
+        $userId = (int) DB::selectOne(
+            "SELECT nextval(pg_get_serial_sequence('users', 'id')) AS id"
+        )->id;
+        $now = now();
+
+        DB::table('users')->insert([
+            'id' => $userId,
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'account_type' => AccountType::Customer->value,
+            'password' => Hash::make($data['password']),
+            'username' => $data['username'],
+            'password_set_at' => $now,
+            'email_verification_pending' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $user = User::query()->findOrFail($userId);
+        $verification = $emailVerification->issue(
+            $user,
+            null,
+            $data['email'],
+            'registration',
+            $data['verification_channel'] ?? 'link',
+        );
+
+        return response()->json([
+            'data' => [
+                'status' => 'verification_required',
+                'verification' => $verification,
+            ],
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    public function verifyEmailCode(Request $request, EmailVerificationService $emailVerification): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge_id' => ['required', 'uuid'],
+            'code' => ['required', 'digits:6'],
+        ]);
+        $user = $emailVerification->verifyCode($data['challenge_id'], $data['code']);
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return response()->json(['data' => $this->userPayload($user)]);
+    }
+
+    public function verifyEmailLink(Request $request, EmailVerificationService $emailVerification): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge_id' => ['required', 'uuid'],
+            'token' => ['required', 'string', 'max:128'],
+        ]);
+        $user = $emailVerification->verifyLink($data['challenge_id'], $data['token']);
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return response()->json(['data' => $this->userPayload($user)]);
+    }
+
+    public function resendEmailVerification(Request $request, EmailVerificationService $emailVerification): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge_id' => ['required', 'uuid'],
+            'verification_channel' => ['required', Rule::in(['code', 'link'])],
+        ]);
+
+        return response()->json([
+            'data' => $emailVerification->resend(
+                $data['challenge_id'],
+                null,
+                $data['verification_channel'],
+            ),
+        ], Response::HTTP_ACCEPTED);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([

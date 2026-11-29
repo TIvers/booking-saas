@@ -32,6 +32,8 @@ async function completeVerification(): Promise<void> {
     const tenantSlug = route.params.tenantSlug
     if (typeof tenantSlug === 'string') {
       await router.replace({ name: 'account', params: { tenantSlug } })
+    } else {
+      await router.replace({ name: 'customer-bookings' })
     }
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось подтвердить email.').message
@@ -62,6 +64,8 @@ function onVerified(): void {
   const tenantSlug = route.params.tenantSlug
   if (typeof tenantSlug === 'string') {
     void router.replace({ name: 'account', params: { tenantSlug } })
+  } else {
+    void router.replace({ name: 'customer-bookings' })
   }
 }
 
