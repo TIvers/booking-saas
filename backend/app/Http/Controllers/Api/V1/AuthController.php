@@ -31,7 +31,7 @@ class AuthController
 {
     public function tenant(Request $request): JsonResponse
     {
-        /** @var Tenant|null $tenant */
+        /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
 
         return response()->json([
@@ -52,7 +52,7 @@ class AuthController
 
     private function loginVerifiedEmailUser(Request $request, User $user): JsonResponse
     {
-        /** @var Tenant|null $tenant */
+        /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
         $membership = Membership::query()
             ->where('user_id', $user->getKey())

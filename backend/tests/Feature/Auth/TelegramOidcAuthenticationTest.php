@@ -17,6 +17,16 @@ beforeEach(function (): void {
     config()->set('services.telegram.login_client_id', '123456789');
 });
 
+it('loads Telegram sign-in configuration from the platform login page', function () {
+    $response = $this->withHeader('Origin', 'http://localhost')
+        ->postJson('/api/v1/auth/telegram/oidc/config')
+        ->assertOk()
+        ->assertJsonPath('data.enabled', true)
+        ->assertJsonPath('data.client_id', '123456789');
+
+    expect($response->json('data.nonce'))->toBeString()->not->toBeEmpty();
+});
+
 it('creates a Telegram customer account after an unlinked browser sign-in', function () {
     $tenant = TenantFixtures::createTenant('telegram-oidc-registration');
     $headers = [

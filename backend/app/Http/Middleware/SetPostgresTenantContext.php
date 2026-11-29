@@ -23,6 +23,8 @@ class SetPostgresTenantContext
             || $request->is('api/v1/platform/news*')
             || $request->is('api/v1/customer/*')
             || $request->is('api/v1/organization/auth/*')
+            || $request->is('api/v1/auth/google/config')
+            || $request->is('api/v1/auth/telegram/oidc/config')
             || $this->isGlobalPlatformEndpoint($request)
         ) {
             return $next($request);

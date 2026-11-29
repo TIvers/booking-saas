@@ -14,6 +14,16 @@ use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
 
+it('loads Google sign-in configuration from the platform login page', function () {
+    config()->set('services.google.client_id', 'google-client-id');
+
+    $this->withHeader('Origin', 'http://localhost')
+        ->getJson('/api/v1/auth/google/config')
+        ->assertOk()
+        ->assertJsonPath('data.enabled', true)
+        ->assertJsonPath('data.client_id', 'google-client-id');
+});
+
 it('creates a Google customer account and reuses it on later sign-ins', function () {
     $tenant = TenantFixtures::createTenant('google-auth-tenant');
     config()->set('services.google.client_id', 'google-client-id');
