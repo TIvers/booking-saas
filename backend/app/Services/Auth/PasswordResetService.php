@@ -19,10 +19,14 @@ class PasswordResetService
 {
     public function request(string $email, AccountType $accountType, Tenant $tenant): void
     {
-        $role = $accountType === AccountType::Customer ? Role::Customer : Role::Owner;
-        $membership = Membership::query()
-            ->with('user')
-            ->where('role', $role->value)
+        $membershipQuery = Membership::query()->with('user');
+        if ($accountType === AccountType::Customer) {
+            $membershipQuery->where('role', Role::Customer->value);
+        } else {
+            $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value]);
+        }
+
+        $membership = $membershipQuery
             ->whereHas('user', fn ($query) => $query
                 ->where('account_type', $accountType->value)
                 ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])
