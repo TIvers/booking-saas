@@ -15,11 +15,12 @@ uses(DatabaseMigrations::class);
 it('allows a customer to sign in from the platform without a tenant context', function () {
     $fixtures = BookingFixtures::bookable();
 
-    $this->postJson('/api/v1/customer/auth/login', [
-        'login' => $fixtures['customer']->email,
-        'password' => 'test-password',
-        'remember' => true,
-    ])
+    $this->withHeader('Origin', 'http://localhost')
+        ->postJson('/api/v1/customer/auth/login', [
+            'login' => $fixtures['customer']->email,
+            'password' => 'test-password',
+            'remember' => true,
+        ])
         ->assertOk()
         ->assertJsonPath('data.user.id', $fixtures['customer']->getKey())
         ->assertJsonPath('data.user.account_type', 'customer')
@@ -33,6 +34,7 @@ it('shows customer bookings across organizations and provisions each membership'
     $session = [Auth::guard('web')->getName() => $customer->getAuthIdentifier()];
 
     $this->actingAs($customer)
+        ->withHeader('Origin', 'http://localhost')
         ->withSession($session)
         ->postJson('/api/v1/customer/auth/ensure-tenant', [
             'tenant_slug' => $second['tenant']->slug,
@@ -61,6 +63,7 @@ it('shows customer bookings across organizations and provisions each membership'
     ]);
 
     $response = $this->actingAs($customer)
+        ->withHeader('Origin', 'http://localhost')
         ->withSession($session)
         ->getJson('/api/v1/customer/bookings')
         ->assertOk()
