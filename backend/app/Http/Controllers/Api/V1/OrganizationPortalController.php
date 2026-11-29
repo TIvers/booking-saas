@@ -26,7 +26,41 @@ class OrganizationPortalController
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255'],
         ]);
-        $passwordReset->requestOrganizationFromPlatform($data['email']);
+
+        $login = mb_strtolower(trim($data['email']));
+        $user = User::query()
+            ->where('account_type', AccountType::Organization->value)
+            ->whereRaw('LOWER(email) = ?', [$login])
+            ->whereNotNull('email_verified_at')
+            ->where('email_verification_pending', false)
+            ->first();
+
+        if ($user !== null) {
+            DB::select(
+                "select set_config('app.auth_user_id', ?, true)",
+                [(string) $user->getKey()],
+            );
+            $membership = DB::table('memberships')
+                ->where('user_id', $user->getKey())
+                ->whereIn('role', [Role::Owner->value, Role::Manager->value])
+                ->orderBy('tenant_id')
+                ->first(['tenant_id']);
+
+            if ($membership !== null) {
+                DB::select(
+                    "select set_config('app.tenant_id', ?, true)",
+                    [(string) $membership->tenant_id],
+                );
+                $tenant = Tenant::query()->find((int) $membership->tenant_id);
+                if ($tenant !== null) {
+                    $passwordReset->request(
+                        $user->email,
+                        AccountType::Organization,
+                        $tenant,
+                    );
+                }
+            }
+        }
 
         return response()->json([
             'data' => [
