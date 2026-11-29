@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
 use App\Http\Controllers\Api\V1\ManagePaymentController;
+use App\Http\Controllers\Api\V1\OrganizationPortalController;
 use App\Http\Controllers\Api\V1\OrganizationReviewController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentAccountController;
@@ -93,7 +94,7 @@ Route::prefix('v1')
 
         Route::get('/directory', [DirectoryController::class, 'index']);
         Route::get('/news', [PlatformNewsController::class, 'index']);
-        Route::middleware('customer.portal.context')->prefix('customer')->group(function (): void {
+        Route::middleware('portal.context:customer')->prefix('customer')->group(function (): void {
             Route::post('/auth/login', [CustomerPortalController::class, 'login'])
                 ->middleware('throttle:6,1');
             Route::get('/auth/me', [CustomerPortalController::class, 'me']);
@@ -101,6 +102,8 @@ Route::prefix('v1')
             Route::post('/auth/ensure-tenant', [CustomerPortalController::class, 'ensureTenant']);
             Route::get('/bookings', [CustomerPortalController::class, 'bookings']);
         });
+        Route::post('/organization/auth/login', [OrganizationPortalController::class, 'login'])
+            ->middleware(['portal.context:organization', 'throttle:6,1']);
         Route::middleware('platform.review.identity')->group(function (): void {
             Route::get('/platform-reviews', [PlatformReviewController::class, 'index']);
             Route::get('/platform-reviews/{reviewId}/images/{imageIndex}', [PlatformReviewController::class, 'image'])

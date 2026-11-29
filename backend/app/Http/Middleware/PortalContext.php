@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
-class CustomerPortalContext
+class PortalContext
 {
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $portal): Response
     {
         $connection = DB::connection();
         $initialTransactionLevel = $connection->transactionLevel();
@@ -28,7 +28,13 @@ class CustomerPortalContext
                 "select set_config('app.auth_user_id', ?, true)",
                 [is_numeric($userId) && (int) $userId > 0 ? (string) $userId : ''],
             );
-            $connection->select("select set_config('app.customer_portal', 'true', true)");
+            if ($portal === 'customer') {
+                $connection->select("select set_config('app.customer_portal', 'true', true)");
+            } elseif ($portal === 'organization') {
+                $connection->select("select set_config('app.organization_portal', 'true', true)");
+            } else {
+                throw new \LogicException('A supported portal context is required.');
+            }
 
             $response = $next($request);
 

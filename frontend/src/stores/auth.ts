@@ -44,6 +44,20 @@ export interface EmailVerificationChallenge {
   expires_at: string
 }
 
+export interface OrganizationLoginChoice {
+  name: string
+  slug: string
+  role: TenantRole
+}
+
+type OrganizationPortalLoginResponse =
+  | { organizations: OrganizationLoginChoice[] }
+  | {
+    status: 'verification_required'
+    verification: EmailVerificationChallenge
+    tenant_slug: string
+  }
+
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
   const role = ref<TenantRole | null>(null)
@@ -163,6 +177,24 @@ export const useAuthStore = defineStore('auth', () => {
     initializedTenantSlug = useTenantStore().slug
     initialized.value = true
     return null
+  }
+
+  async function loginOrganizationFromPlatform(credentials: {
+    login: string
+    password: string
+    verification_channel: 'code' | 'link'
+  }): Promise<OrganizationPortalLoginResponse> {
+    await ensureCsrfCookie()
+    const response = await api.post<ApiResponse<OrganizationPortalLoginResponse>>(
+      '/organization/auth/login',
+      credentials,
+    )
+    const data = response.data.data
+    if (!('status' in data)) {
+      reset()
+    }
+
+    return data
   }
 
   async function register(credentials: {
@@ -387,6 +419,7 @@ export const useAuthStore = defineStore('auth', () => {
     loadCurrentUser,
     login,
     loginOrganization,
+    loginOrganizationFromPlatform,
     register,
     loginWithTelegram,
     loginWithTelegramOidc,

@@ -285,6 +285,7 @@ router.beforeEach(async (to) => {
     && !tenantSlug
     && to.query.account !== undefined
     && to.query.account !== 'customer'
+    && to.query.account !== 'organization'
   ) {
     return { name: 'home' }
   }

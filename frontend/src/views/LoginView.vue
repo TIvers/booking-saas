@@ -8,7 +8,7 @@ import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse } from '@/api/types'
 import AuthForm from '@/features/auth/AuthForm.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
-import { useAuthStore } from '@/stores/auth'
+import { useAuthStore, type OrganizationLoginChoice } from '@/stores/auth'
 import CustomerPortalLoginForm from '@/features/auth/CustomerPortalLoginForm.vue'
 
 const route = useRoute()
@@ -24,6 +24,7 @@ const canLinkTelegram = computed(
 )
 const organizationLogin = ref('')
 const organizationPassword = ref('')
+const organizationChoices = ref<OrganizationLoginChoice[]>([])
 const organizationResetEmail = ref('')
 const organizationBusy = ref(false)
 const organizationError = ref('')
@@ -85,11 +86,6 @@ function afterAuthentication(): void {
 }
 
 function selectAccountType(accountType: 'customer' | 'organization'): void {
-  if (accountType === 'organization' && !tenantSlug.value) {
-    void router.replace({ name: 'home', hash: '#services' })
-    return
-  }
-
   const query: LocationQueryRaw = { ...route.query }
   if (tenantSlug.value) {
     query.tenant = tenantSlug.value
@@ -106,6 +102,14 @@ function selectAccountType(accountType: 'customer' | 'organization'): void {
   void router.replace({ name: 'login', query })
 }
 
+function enterOrganization(organization: OrganizationLoginChoice): void {
+  const routeName = organization.role === 'staff' ? 'specialist-calendar' : 'manage-dashboard'
+  void router.replace({
+    name: routeName,
+    params: { tenantSlug: organization.slug },
+  })
+}
+
 function backToAccountChoice(): void {
   const query: LocationQueryRaw = { ...route.query }
   delete query.account
@@ -117,8 +121,36 @@ function backToAccountChoice(): void {
 async function submitOrganizationLogin(): Promise<void> {
   organizationBusy.value = true
   organizationError.value = ''
+  organizationChoices.value = []
 
   try {
+    if (!tenantSlug.value) {
+      const result = await auth.loginOrganizationFromPlatform({
+        login: organizationLogin.value,
+        password: organizationPassword.value,
+        verification_channel: preferredEmailVerificationChannel(),
+      })
+
+      if ('status' in result) {
+        await router.push({
+          name: 'account-email-verification',
+          params: { tenantSlug: result.tenant_slug },
+          query: {
+            challenge: result.verification.challenge_id,
+            email: result.verification.email,
+            channel: result.verification.channel,
+          },
+        })
+        return
+      }
+
+      organizationChoices.value = result.organizations
+      if (result.organizations.length === 1) {
+        enterOrganization(result.organizations[0])
+      }
+      return
+    }
+
     const verification = await auth.loginOrganization({
       login: organizationLogin.value,
       password: organizationPassword.value,
@@ -416,7 +448,7 @@ onMounted(() => {
         <span class="account-type-chooser__icon" aria-hidden="true">О</span>
         <span>
           <strong>Организация</strong>
-          <small>{{ tenantSlug ? 'Вход в кабинет компании' : 'Выберите организацию для входа' }}</small>
+          <small>Вход в кабинет компании</small>
         </span>
       </button>
     </div>
@@ -478,6 +510,22 @@ onMounted(() => {
         Вернуться ко входу
       </button>
     </form>
+    <div
+      v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isOrganizationLogin && organizationChoices.length"
+      class="organization-login organization-login__choices"
+    >
+      <p>Выберите организацию для входа:</p>
+      <button
+        v-for="organization in organizationChoices"
+        :key="organization.slug"
+        type="button"
+        class="organization-choice"
+        @click="enterOrganization(organization)"
+      >
+        <strong>{{ organization.name }}</strong>
+        <span>{{ organization.role === 'staff' ? 'Специалист' : organization.role === 'manager' ? 'Менеджер' : 'Владелец' }}</span>
+      </button>
+    </div>
     <form
       v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isOrganizationLogin && !organizationResetMode"
       class="organization-login"
@@ -516,12 +564,20 @@ onMounted(() => {
         Войти
       </BaseButton>
       <button
+        v-if="tenantSlug"
         type="button"
         class="login-view__text-button"
         @click="organizationResetMode = true; organizationResetEmail = organizationLogin.includes('@') ? organizationLogin : ''"
       >
         Забыли пароль?
       </button>
+      <RouterLink
+        v-else
+        class="organization-login__register"
+        :to="{ name: 'home', hash: '#services' }"
+      >
+        Для сброса пароля сначала выберите организацию
+      </RouterLink>
       <RouterLink class="organization-login__register" :to="{ name: 'home', query: { audience: 'organization' } }">
         Создать новую организацию
       </RouterLink>
@@ -691,6 +747,37 @@ onMounted(() => {
 .organization-login {
   display: grid;
   gap: 1rem;
+}
+
+.organization-login__choices > p {
+  color: #68776e;
+  margin: 0;
+}
+
+.organization-choice {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe7e1;
+  border-radius: 0.75rem;
+  color: #23352b;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  justify-content: space-between;
+  min-height: 3.25rem;
+  padding: 0.7rem 0.85rem;
+  text-align: left;
+}
+
+.organization-choice:hover,
+.organization-choice:focus-visible {
+  background: #f8faf8;
+  border-color: #568073;
+}
+
+.organization-choice span {
+  color: #718078;
+  font-size: 0.82rem;
 }
 
 .password-reset-success {

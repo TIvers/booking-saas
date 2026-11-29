@@ -1,12 +1,12 @@
 <?php
 
-use App\Http\Middleware\CustomerPortalContext;
 use App\Http\Middleware\EnsurePlatformPaymentAdministrator;
 use App\Http\Middleware\EnsureTenantManager;
 use App\Http\Middleware\EnsureTenantMembership;
 use App\Http\Middleware\EnsureTenantStaff;
 use App\Http\Middleware\PlatformDatabaseContext;
 use App\Http\Middleware\PlatformReviewIdentityContext;
+use App\Http\Middleware\PortalContext;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SetPostgresTenantContext;
 use Illuminate\Foundation\Application;
@@ -34,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.staff' => EnsureTenantStaff::class,
             'payments.platform_admin' => EnsurePlatformPaymentAdministrator::class,
             'platform.context' => PlatformDatabaseContext::class,
-            'customer.portal.context' => CustomerPortalContext::class,
+            'portal.context' => PortalContext::class,
             'platform.review.identity' => PlatformReviewIdentityContext::class,
         ]);
     })
