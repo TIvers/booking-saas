@@ -187,9 +187,8 @@ async function requestOrganizationPasswordReset(): Promise<void> {
 
   try {
     await ensureCsrfCookie()
-    await api.post('/auth/password/forgot', {
+    await api.post('/organization/auth/password/forgot', {
       email: organizationResetEmail.value.trim(),
-      account_type: 'organization',
     })
     organizationResetSent.value = true
   } catch (error) {
@@ -564,20 +563,12 @@ onMounted(() => {
         Войти
       </BaseButton>
       <button
-        v-if="tenantSlug"
         type="button"
         class="login-view__text-button"
         @click="organizationResetMode = true; organizationResetEmail = organizationLogin.includes('@') ? organizationLogin : ''"
       >
         Забыли пароль?
       </button>
-      <RouterLink
-        v-else
-        class="organization-login__register"
-        :to="{ name: 'home', hash: '#services' }"
-      >
-        Для сброса пароля сначала выберите организацию
-      </RouterLink>
       <RouterLink class="organization-login__register" :to="{ name: 'home', query: { audience: 'organization' } }">
         Создать новую организацию
       </RouterLink>

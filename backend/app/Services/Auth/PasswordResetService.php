@@ -17,6 +17,39 @@ use Illuminate\Support\Str;
 
 class PasswordResetService
 {
+    public function requestOrganizationFromPlatform(string $email): void
+    {
+        $membership = Membership::query()
+            ->with('user')
+            ->whereIn('role', [Role::Owner->value, Role::Manager->value])
+            ->whereHas('user', fn ($query) => $query
+                ->where('account_type', AccountType::Organization->value)
+                ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])
+                ->whereNotNull('email_verified_at')
+                ->where('email_verification_pending', false))
+            ->orderBy('tenant_id')
+            ->first();
+
+        if ($membership?->user === null) {
+            return;
+        }
+
+        DB::select(
+            "select set_config('app.tenant_id', ?, true)",
+            [(string) $membership->tenant_id],
+        );
+        $tenant = Tenant::query()->find($membership->tenant_id);
+        if ($tenant === null) {
+            return;
+        }
+
+        $this->request(
+            $membership->user->email,
+            AccountType::Organization,
+            $tenant,
+        );
+    }
+
     public function request(string $email, AccountType $accountType, Tenant $tenant): void
     {
         $role = $accountType === AccountType::Customer ? Role::Customer : Role::Owner;
@@ -119,12 +152,13 @@ class PasswordResetService
                 return false;
             }
 
-            $role = $accountType === AccountType::Customer ? Role::Customer : Role::Owner;
-            $membershipExists = Membership::query()
+            $role = $accountType === AccountType::Customer ? Role::Customer : null;
+            $membershipQuery = Membership::query()
                 ->where('tenant_id', $tenant->getKey())
-                ->where('user_id', $challenge->user_id)
-                ->where('role', $role->value)
-                ->exists();
+                ->where('user_id', $challenge->user_id);
+            $membershipExists = $role !== null
+                ? $membershipQuery->where('role', $role->value)->exists()
+                : $membershipQuery->whereIn('role', [Role::Owner->value, Role::Manager->value])->exists();
 
             if (! $membershipExists) {
                 return false;

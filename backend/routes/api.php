@@ -104,6 +104,8 @@ Route::prefix('v1')
         });
         Route::post('/organization/auth/login', [OrganizationPortalController::class, 'login'])
             ->middleware(['portal.context:organization', 'throttle:6,1']);
+        Route::post('/organization/auth/password/forgot', [OrganizationPortalController::class, 'requestPasswordReset'])
+            ->middleware(['portal.context:organization', 'throttle:3,1']);
         Route::middleware('platform.review.identity')->group(function (): void {
             Route::get('/platform-reviews', [PlatformReviewController::class, 'index']);
             Route::get('/platform-reviews/{reviewId}/images/{imageIndex}', [PlatformReviewController::class, 'image'])

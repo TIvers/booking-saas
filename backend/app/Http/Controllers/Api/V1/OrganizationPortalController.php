@@ -9,6 +9,7 @@ use App\Enums\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Auth\EmailVerificationService;
+use App\Services\Auth\PasswordResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +21,20 @@ use Symfony\Component\HttpFoundation\Response;
 
 class OrganizationPortalController
 {
+    public function requestPasswordReset(Request $request, PasswordResetService $passwordReset): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+        $passwordReset->requestOrganizationFromPlatform($data['email']);
+
+        return response()->json([
+            'data' => [
+                'message' => 'Если аккаунт с таким email может восстановить пароль, мы отправили ссылку на почту.',
+            ],
+        ]);
+    }
+
     public function login(Request $request, EmailVerificationService $emailVerification): JsonResponse
     {
         $credentials = $request->validate([
