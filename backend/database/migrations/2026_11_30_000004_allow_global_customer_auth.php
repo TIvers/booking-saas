@@ -9,6 +9,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        DB::statement('DROP POLICY IF EXISTS customer_portal_user_insert ON users');
+        DB::statement('DROP POLICY IF EXISTS customer_portal_identity_insert ON user_identities');
+        DB::statement('DROP POLICY IF EXISTS tenant_isolation_email_verification_challenges ON email_verification_challenges');
         DB::statement(
             "CREATE POLICY customer_portal_user_insert ON users
              FOR INSERT
