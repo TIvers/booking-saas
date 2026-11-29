@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
+import { useAuthStore } from '@/stores/auth'
 import type {
   ApiResponse,
   MarketplaceOrganization,
@@ -23,6 +24,10 @@ const reviewRating = ref(0)
 const reviewBody = ref('')
 const reviewImages = ref<File[]>([])
 const successMessage = ref('')
+const auth = useAuthStore()
+const isGlobalCustomer = computed(
+  () => auth.user?.account_type === 'customer' && auth.role === 'customer',
+)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -132,7 +137,7 @@ onMounted(load)
           Находите организации, изучайте отзывы и записывайтесь на услуги онлайн.
         </p>
       </div>
-      <RouterLink class="connect-link" :to="{ name: 'organization-onboarding' }">
+      <RouterLink v-if="!isGlobalCustomer" class="connect-link" :to="{ name: 'organization-onboarding' }">
         Подключить организацию
         <span aria-hidden="true">→</span>
       </RouterLink>
@@ -290,7 +295,9 @@ onMounted(load)
         <a href="mailto:wlad2000vita@gmail.com">wlad2000vita@gmail.com</a>
         <a href="https://github.com/TIvers" target="_blank" rel="noopener noreferrer">github.com/TIvers</a>
       </div>
-      <RouterLink :to="{ name: 'organization-onboarding' }">Подключить организацию →</RouterLink>
+      <RouterLink v-if="!isGlobalCustomer" :to="{ name: 'organization-onboarding' }">
+        Подключить организацию →
+      </RouterLink>
     </footer>
   </div>
 </template>

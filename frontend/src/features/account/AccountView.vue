@@ -11,6 +11,12 @@ import { preferredEmailVerificationChannel } from '@/features/auth/emailVerifica
 import { useAuthStore } from '@/stores/auth'
 import type { EmailVerificationChallenge } from '@/stores/auth'
 
+const props = withDefaults(defineProps<{
+  section?: 'all' | 'personal' | 'security'
+}>(), {
+  section: 'all',
+})
+
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
 const route = useRoute()
@@ -42,6 +48,9 @@ const googleMessage = ref('')
 const telegramMessage = ref('')
 const telegramError = ref('')
 const telegramInitData = computed(() => window.Telegram?.WebApp?.initData ?? '')
+const showPersonal = computed(() => props.section === 'all' || props.section === 'personal')
+const showSecurity = computed(() => props.section === 'all' || props.section === 'security')
+const showConnections = computed(() => props.section === 'all')
 const canLinkProviders = computed(() => auth.user?.account_type === 'customer')
 const canLinkTelegram = computed(
   () => canLinkProviders.value && auth.role === 'customer',
@@ -293,13 +302,15 @@ async function loadGoogleButton(): Promise<void> {
 }
 
 onMounted(() => {
-  if (canLinkProviders.value && !auth.user?.google_linked) void loadGoogleButton()
+  if (showConnections.value && canLinkProviders.value && !auth.user?.google_linked) {
+    void loadGoogleButton()
+  }
 })
 </script>
 
 <template>
   <section class="account-page">
-    <header class="page-heading">
+    <header v-if="showConnections" class="page-heading">
       <div>
         <p class="eyebrow">ВАШ ПРОФИЛЬ</p>
         <h1>Профиль</h1>
@@ -307,7 +318,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="account-card" aria-labelledby="profile-title">
+    <section v-if="showPersonal" class="account-card" aria-labelledby="profile-title">
       <h2 id="profile-title">Личные данные</h2>
       <form class="account-form" @submit.prevent="saveProfile">
         <label class="field">
@@ -337,9 +348,7 @@ onMounted(() => {
     <section class="account-card" aria-labelledby="email-title">
       <div>
         <h2 id="email-title">Контактный email</h2>
-        <p class="help-text">
-          Автоматическое восстановление доступа по email пока не настроено.
-        </p>
+        <p class="help-text">Подтверждённый адрес можно использовать для входа и восстановления доступа.</p>
       </div>
       <form class="account-form" @submit.prevent="saveEmail">
         <label class="field">
@@ -368,7 +377,7 @@ onMounted(() => {
       />
     </section>
 
-    <section class="account-card" aria-labelledby="credentials-title">
+    <section v-if="showSecurity" class="account-card" aria-labelledby="credentials-title">
       <h2 id="credentials-title">Парольный вход</h2>
       <p class="help-text">
         Логин уникален для всей платформы. Для входа можно использовать его или подтверждённый email.
@@ -443,7 +452,7 @@ onMounted(() => {
     </section>
 
     <section
-      v-if="canLinkProviders"
+      v-if="showConnections && canLinkProviders"
       class="account-card"
       aria-labelledby="connections-title"
     >

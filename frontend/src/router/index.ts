@@ -5,6 +5,7 @@ import { usePlatformAuthStore } from '@/stores/platformAuth'
 import BookingWizard from '@/features/booking/BookingWizard.vue'
 import BookingSettingsView from '@/features/settings/BookingSettingsView.vue'
 import AccountView from '@/features/account/AccountView.vue'
+import CustomerProfileLayout from '@/features/account/CustomerProfileLayout.vue'
 import BusinessScheduleView from '@/features/schedule/BusinessScheduleView.vue'
 import BookingsCalendar from '@/features/bookings/BookingsCalendar.vue'
 import BookingsList from '@/features/bookings/BookingsList.vue'
@@ -83,9 +84,35 @@ export const router = createRouter({
       component: TenantLandingView,
     },
     {
+      path: '/profile',
+      component: CustomerProfileLayout,
+      meta: { requiresCustomer: true },
+      children: [
+        { path: '', redirect: { name: 'customer-profile-personal' } },
+        {
+          path: 'personal',
+          name: 'customer-profile-personal',
+          component: AccountView,
+          props: { section: 'personal' },
+        },
+        {
+          path: 'security',
+          name: 'customer-profile-security',
+          component: AccountView,
+          props: { section: 'security' },
+        },
+        {
+          path: 'orders',
+          name: 'customer-profile-orders',
+          component: CustomerBookingsView,
+        },
+      ],
+    },
+    {
       path: '/my-bookings',
       name: 'customer-bookings',
-      component: CustomerBookingsView,
+      redirect: { name: 'customer-profile-orders' },
+      meta: { requiresCustomer: true },
     },
     {
       path: '/organizations/new',
@@ -304,10 +331,19 @@ router.beforeEach(async (to) => {
   if (!tenantSlug) {
     await auth.loadCurrentUser()
 
-    if (to.name === 'customer-bookings') {
-      return auth.user?.account_type === 'customer' && auth.role === 'customer'
-        ? true
-        : { name: 'login', query: { account: 'customer' } }
+    if (
+      to.name === 'organization-onboarding'
+      && auth.user?.account_type === 'customer'
+      && auth.role === 'customer'
+    ) {
+      return { name: 'home' }
+    }
+
+    if (
+      requiresCustomer
+      && !(auth.user?.account_type === 'customer' && auth.role === 'customer')
+    ) {
+      return { name: 'login', query: { account: 'customer', redirect: to.fullPath } }
     }
 
     if (
@@ -315,7 +351,7 @@ router.beforeEach(async (to) => {
       && auth.user?.account_type === 'customer'
       && auth.role === 'customer'
     ) {
-      return { name: 'customer-bookings' }
+      return { name: 'customer-profile-orders' }
     }
 
     return true

@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Auth\EmailVerificationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -174,6 +175,133 @@ class CustomerPortalController
     public function me(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->userPayload($this->customer($request))]);
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $this->customer($request);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
+        ]);
+
+        $user->name = trim($data['name']);
+        $user->phone = isset($data['phone']) ? trim($data['phone']) : null;
+        $user->save();
+
+        return response()->json([
+            'data' => [
+                'name' => $user->name,
+                'phone' => $user->phone,
+            ],
+        ]);
+    }
+
+    public function updateUsername(Request $request): JsonResponse
+    {
+        $user = $this->customer($request);
+        $request->merge(['username' => mb_strtolower(trim((string) $request->input('username')))]);
+        DB::select("SELECT set_config('app.google_email_lookup', 'on', true)");
+        $data = $request->validate([
+            'username' => [
+                'required',
+                'string',
+                'max:32',
+                'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/',
+                Rule::unique('users', 'username')
+                    ->where('account_type', AccountType::Customer->value)
+                    ->ignore($user->getKey()),
+            ],
+        ]);
+
+        $user->username = $data['username'];
+
+        try {
+            $user->save();
+        } catch (QueryException $exception) {
+            if (($exception->errorInfo[0] ?? (string) $exception->getCode()) !== '23505') {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages([
+                'username' => ['This login is already in use.'],
+            ]);
+        }
+
+        return response()->json(['data' => ['username' => $user->username]]);
+    }
+
+    public function updateEmail(
+        Request $request,
+        EmailVerificationService $emailVerification,
+    ): JsonResponse {
+        $user = $this->customer($request);
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'verification_channel' => ['sometimes', Rule::in(['code', 'link'])],
+        ]);
+
+        if ($user->email === $data['email'] && $user->email_verified_at !== null) {
+            return response()->json([
+                'data' => [
+                    'email' => $user->email,
+                    'email_verified' => true,
+                    'verification_required' => false,
+                ],
+            ]);
+        }
+
+        DB::select("SELECT set_config('app.google_email_lookup', 'on', true)");
+        $emailOwner = User::query()
+            ->where('account_type', AccountType::Customer->value)
+            ->whereRaw('LOWER(email) = ?', [$data['email']])
+            ->where('id', '<>', $user->getKey())
+            ->exists();
+
+        if ($emailOwner) {
+            throw ValidationException::withMessages([
+                'email' => ['The email address is already registered.'],
+            ]);
+        }
+
+        $verification = $emailVerification->issue(
+            $user,
+            null,
+            $data['email'],
+            'email_update',
+            $data['verification_channel'] ?? 'link',
+        );
+
+        return response()->json([
+            'data' => [
+                'email' => $data['email'],
+                'email_verified' => false,
+                'verification_required' => true,
+                'verification' => $verification,
+            ],
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    public function setPassword(Request $request): JsonResponse
+    {
+        $user = $this->customer($request);
+        $data = $request->validate([
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+        ]);
+
+        if ($user->email === null || $user->email_verified_at === null) {
+            throw ValidationException::withMessages([
+                'email' => ['Verify an email address before setting a password.'],
+            ]);
+        }
+
+        $user->password = $data['password'];
+        $user->password_set_at = now();
+        $user->save();
+        Auth::guard('web')->setUser($user);
+
+        return response()->json(['data' => ['has_password' => true]]);
     }
 
     public function logout(Request $request): Response

@@ -333,12 +333,13 @@ export const useAuthStore = defineStore('auth', () => {
     email: string,
     verificationChannel: 'code' | 'link',
   ): Promise<EmailVerificationChallenge | null> {
+    const endpoint = useTenantStore().slug ? '/auth/email' : '/customer/auth/email'
     const response = await api.put<ApiResponse<{
       email: string
       email_verified: boolean
       verification_required: boolean
       verification?: EmailVerificationChallenge
-    }>>('/auth/email', {
+    }>>(endpoint, {
       email,
       verification_channel: verificationChannel,
     })
@@ -352,7 +353,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function setPassword(password: string, passwordConfirmation: string): Promise<void> {
     await ensureCsrfCookie()
-    await api.put('/auth/password', {
+    const endpoint = useTenantStore().slug ? '/auth/password' : '/customer/auth/password'
+    await api.put(endpoint, {
       password,
       password_confirmation: passwordConfirmation,
     })
@@ -403,8 +405,9 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateProfile(name: string, phone: string | null): Promise<void> {
+    const endpoint = useTenantStore().slug ? '/auth/profile' : '/customer/auth/profile'
     const response = await api.put<ApiResponse<{ name: string; phone: string | null }>>(
-      '/auth/profile',
+      endpoint,
       { name, phone },
     )
     if (user.value) {
@@ -414,7 +417,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateUsername(username: string): Promise<void> {
-    const response = await api.put<ApiResponse<{ username: string }>>('/auth/username', {
+    const endpoint = useTenantStore().slug ? '/auth/username' : '/customer/auth/username'
+    const response = await api.put<ApiResponse<{ username: string }>>(endpoint, {
       username,
     })
     if (user.value) user.value.username = response.data.data.username

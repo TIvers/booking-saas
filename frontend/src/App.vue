@@ -26,6 +26,12 @@ const bookingLocation = computed(() =>
     ? { name: 'booking', params: { tenantSlug: tenant.slug } }
     : { name: 'home' },
 )
+const brandLocation = computed(() => isGlobalCustomer.value ? { name: 'home' } : bookingLocation.value)
+const brandName = computed(() =>
+  !isGlobalCustomer.value && tenant.tenant?.name
+    ? tenant.tenant.name
+    : 'Онлайн-запись',
+)
 const loginLocation = computed(() => tenant.slug
   ? { name: 'login', query: { tenant: tenant.slug } }
   : { name: 'login' })
@@ -150,16 +156,25 @@ onBeforeUnmount(() => supportRealtime?.close())
 <template>
   <div class="app-shell" :class="{ 'app-shell--telegram': isTelegramWebApp }">
     <header class="site-header">
-      <RouterLink class="brand" :to="bookingLocation" aria-label="На главную">
+      <RouterLink class="brand" :to="brandLocation" aria-label="На главную">
         <span class="brand__mark" aria-hidden="true">b</span>
         <span class="brand__text">
-          <strong>{{ tenant.tenant?.name ?? 'Онлайн-запись' }}</strong>
+          <strong>{{ brandName }}</strong>
           <small>Забота начинается со времени</small>
         </span>
       </RouterLink>
 
       <nav class="site-nav" aria-label="Главная навигация">
-        <template v-if="tenant.tenant">
+        <template v-if="isGlobalCustomer">
+          <RouterLink :to="bookingLocation">Записаться</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
+          <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
+          <RouterLink :to="{ name: 'customer-profile-personal' }">Профиль</RouterLink>
+          <span class="site-nav__user">{{ auth.user?.name }}</span>
+          <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>
+        </template>
+        <template v-else-if="tenant.tenant">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
@@ -195,18 +210,8 @@ onBeforeUnmount(() => supportRealtime?.close())
           <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#platform-reviews' }">О платформе</RouterLink>
-          <RouterLink v-if="isGlobalCustomer" :to="{ name: 'customer-bookings' }">Мои заказы</RouterLink>
-          <RouterLink v-else :to="loginLocation">Войти</RouterLink>
+          <RouterLink :to="loginLocation">Войти</RouterLink>
           <RouterLink :to="{ name: 'organization-onboarding' }">Подключить организацию</RouterLink>
-          <span v-if="isGlobalCustomer" class="site-nav__user">{{ auth.user?.name }}</span>
-          <BaseButton
-            v-if="isGlobalCustomer"
-            class="site-nav__logout"
-            variant="ghost"
-            @click="logout"
-          >
-            Выйти
-          </BaseButton>
         </template>
       </nav>
     </header>

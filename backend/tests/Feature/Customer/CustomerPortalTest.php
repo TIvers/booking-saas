@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\Membership;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
@@ -57,6 +58,47 @@ it('allows a customer to sign in from the platform without a tenant context', fu
         ->assertJsonPath('data.user.id', $fixtures['customer']->getKey())
         ->assertJsonPath('data.user.account_type', 'customer')
         ->assertJsonPath('data.role', 'customer');
+});
+
+it('allows a customer to manage their global profile and credentials', function () {
+    Mail::fake();
+    $fixtures = BookingFixtures::bookable();
+    $customer = $fixtures['customer'];
+    $session = [Auth::guard('web')->getName() => $customer->getAuthIdentifier()];
+
+    $this->actingAs($customer)
+        ->withHeader('Origin', 'http://localhost')
+        ->withSession($session)
+        ->putJson('/api/v1/customer/auth/profile', [
+            'name' => 'Updated Customer',
+            'phone' => '+7 (900) 123-45-67',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Updated Customer')
+        ->assertJsonPath('data.phone', '+7 (900) 123-45-67');
+
+    $this->putJson('/api/v1/customer/auth/username', [
+        'username' => 'updated-global-customer',
+    ])->assertOk()
+        ->assertJsonPath('data.username', 'updated-global-customer');
+
+    $this->putJson('/api/v1/customer/auth/email', [
+        'email' => 'updated-customer@example.test',
+        'verification_channel' => 'code',
+    ])->assertAccepted()
+        ->assertJsonPath('data.verification_required', true);
+
+    expect(DB::table('email_verification_challenges')
+        ->where('user_id', $customer->getKey())
+        ->whereNull('tenant_id')
+        ->where('purpose', 'email_update')
+        ->exists())->toBeTrue();
+
+    $this->putJson('/api/v1/customer/auth/password', [
+        'password' => 'new-customer-password',
+        'password_confirmation' => 'new-customer-password',
+    ])->assertOk()
+        ->assertJsonPath('data.has_password', true);
 });
 
 it('shows customer bookings across organizations and provisions each membership', function () {

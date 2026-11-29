@@ -109,6 +109,14 @@ Route::prefix('v1')
                 ->middleware('throttle:10,1');
             Route::post('/auth/email/verification/resend', [CustomerPortalController::class, 'resendEmailVerification'])
                 ->middleware('throttle:3,1');
+            Route::put('/auth/profile', [CustomerPortalController::class, 'updateProfile'])
+                ->middleware('auth:sanctum');
+            Route::put('/auth/username', [CustomerPortalController::class, 'updateUsername'])
+                ->middleware('auth:sanctum');
+            Route::put('/auth/email', [CustomerPortalController::class, 'updateEmail'])
+                ->middleware(['auth:sanctum', 'throttle:3,1']);
+            Route::put('/auth/password', [CustomerPortalController::class, 'setPassword'])
+                ->middleware(['auth:sanctum', 'throttle:6,1']);
             Route::post('/auth/google', [AuthController::class, 'google'])
                 ->middleware('throttle:10,1');
             Route::post('/auth/telegram/oidc', [AuthController::class, 'telegramOidc'])

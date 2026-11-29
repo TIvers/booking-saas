@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import { RouterLink, RouterView } from 'vue-router'
+</script>
+
+<template>
+  <section class="customer-profile">
+    <header class="customer-profile__heading">
+      <h1>Профиль</h1>
+      <p>Управляйте личными данными и заказами.</p>
+    </header>
+
+    <div class="customer-profile__layout">
+      <nav class="customer-profile__menu" aria-label="Меню профиля">
+        <RouterLink :to="{ name: 'customer-profile-personal' }">Личные данные</RouterLink>
+        <RouterLink :to="{ name: 'customer-profile-security' }">Логин и пароль</RouterLink>
+        <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
+      </nav>
+
+      <div class="customer-profile__content">
+        <RouterView />
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.customer-profile {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0 auto;
+  max-width: 76rem;
+}
+
+.customer-profile__heading h1 {
+  color: #23392d;
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  margin: 0;
+}
+
+.customer-profile__heading p {
+  color: #758078;
+  margin: 0.35rem 0 0;
+}
+
+.customer-profile__layout {
+  align-items: start;
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+}
+
+.customer-profile__menu {
+  background: #fff;
+  border: 1px solid #e6ece6;
+  border-radius: 0.95rem;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.55rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.customer-profile__menu a {
+  border-radius: 0.65rem;
+  color: #40564a;
+  font-weight: 650;
+  padding: 0.75rem 0.85rem;
+  text-decoration: none;
+}
+
+.customer-profile__menu a.router-link-active {
+  background: #edf3ef;
+  color: #204c43;
+}
+
+.customer-profile__content {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .customer-profile__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-profile__menu {
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    position: static;
+  }
+
+  .customer-profile__menu a {
+    text-align: center;
+  }
+}
+</style>
