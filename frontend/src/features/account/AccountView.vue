@@ -309,7 +309,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="account-page">
+  <section
+    class="account-page"
+    :class="{ 'account-page--profile-section': props.section !== 'all' }"
+  >
     <header v-if="showConnections" class="page-heading">
       <div>
         <p class="eyebrow">ВАШ ПРОФИЛЬ</p>
@@ -532,6 +535,11 @@ onMounted(() => {
   gap: 1rem;
   margin: 0 auto;
   max-width: 46rem;
+}
+
+.account-page--profile-section {
+  margin: 0;
+  max-width: none;
 }
 
 .page-heading h1 {
