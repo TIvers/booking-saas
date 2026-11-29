@@ -302,29 +302,32 @@ onMounted(() => {
 <template>
   <section class="login-view">
     <div class="login-view__intro">
-      <button
-        v-if="typeof route.query.account === 'string' && !isPasswordReset"
-        type="button"
-        class="login-view__back"
-        @click="backToAccountChoice"
-        aria-label="Назад к выбору типа аккаунта"
-      >
-        ←
-      </button>
-      <p class="eyebrow">АККАУНТ</p>
-      <h1>
-        {{
-          isTelegramLinkFlow
-            ? 'Привязка Telegram'
-            : isPasswordReset
-              ? 'Сброс пароля'
-              : isManagementRedirect
-              ? 'Вход в кабинет бизнеса'
-              : isOrganizationLogin
-                ? 'Вход в организацию'
-                : 'Войдите или зарегистрируйтесь'
-        }}
-      </h1>
+      <div class="login-view__heading-row">
+        <button
+          v-if="typeof route.query.account === 'string' && !isPasswordReset"
+          type="button"
+          class="login-view__back"
+          @click="backToAccountChoice"
+          aria-label="Назад к выбору типа аккаунта"
+        >
+          ←
+        </button>
+        <span v-else class="login-view__heading-spacer" aria-hidden="true"></span>
+        <h1>
+          {{
+            isTelegramLinkFlow
+              ? 'Привязка Telegram'
+              : isPasswordReset
+                ? 'Сброс пароля'
+                : isManagementRedirect
+                  ? 'Вход в кабинет бизнеса'
+                  : isOrganizationLogin
+                    ? 'Вход в организацию'
+                    : 'Войдите или зарегистрируйтесь'
+          }}
+        </h1>
+        <span class="login-view__heading-spacer" aria-hidden="true"></span>
+      </div>
       <p v-if="isTelegramLinkFlow">
         Подтвердите Telegram, чтобы привязать его к текущему аккаунту.
       </p>
@@ -557,6 +560,16 @@ onMounted(() => {
   margin-bottom: 1.6rem;
 }
 
+.login-view__heading-row {
+  align-items: start;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+}
+
+.login-view__heading-spacer {
+  height: 2.25rem;
+}
+
 .login-view__back {
   align-items: center;
   background: #f0f3ef;
@@ -568,7 +581,7 @@ onMounted(() => {
   font-size: 1.35rem;
   height: 2.25rem;
   justify-content: center;
-  margin-bottom: 0.75rem;
+  margin-top: -0.15rem;
   width: 2.25rem;
 }
 
@@ -718,9 +731,11 @@ onMounted(() => {
 .login-view h1 {
   color: #1b3026;
   font-size: clamp(1.55rem, 4vw, 2rem);
+  grid-column: 2;
   letter-spacing: -0.035em;
   line-height: 1.15;
-  margin: 0.6rem 0;
+  margin: 0;
+  text-align: center;
 }
 
 .login-view__intro > p:last-child {
