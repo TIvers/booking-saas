@@ -555,23 +555,25 @@ onMounted(() => {
 
 .login-view__intro {
   margin-bottom: 1.6rem;
-  position: relative;
 }
 
 .login-view__back {
   align-items: center;
-  background: transparent;
-  border: 0;
+  background: #f0f3ef;
+  border: 1px solid #dfe7e1;
+  border-radius: 50%;
   color: #23352b;
   cursor: pointer;
   display: inline-flex;
   font-size: 1.35rem;
   height: 2.25rem;
   justify-content: center;
-  left: -0.5rem;
-  position: absolute;
-  top: -0.75rem;
+  margin-bottom: 0.75rem;
   width: 2.25rem;
+}
+
+.login-view__back:hover {
+  background: #e6ede8;
 }
 
 .account-type-chooser {
