@@ -31,7 +31,7 @@ class AuthController
 {
     public function tenant(Request $request): JsonResponse
     {
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $request->attributes->get('tenant');
 
         return response()->json([
@@ -52,7 +52,7 @@ class AuthController
 
     private function loginVerifiedEmailUser(Request $request, User $user): JsonResponse
     {
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $request->attributes->get('tenant');
         $membership = Membership::query()
             ->where('user_id', $user->getKey())
@@ -526,10 +526,10 @@ class AuthController
             'credential' => ['required', 'string', 'max:8192'],
         ]);
         $google = $verifier->verify($data['credential']);
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $request->attributes->get('tenant');
 
-        [$user, $membership] = DB::transaction(function () use ($google): array {
+        [$user, $membership] = DB::transaction(function () use ($google, $tenant): array {
             DB::select("SELECT set_config('app.google_identity_lookup', 'on', true)");
             DB::select("SELECT set_config('app.google_email_lookup', 'on', true)");
 
@@ -585,15 +585,20 @@ class AuthController
                     ]);
             }
 
-            $membership = Membership::query()
-                ->where('user_id', $userId)
-                ->first();
+            $membership = null;
+            if ($tenant !== null) {
+                $membership = Membership::query()
+                    ->where('user_id', $userId)
+                    ->first();
 
-            if ($membership === null) {
-                $membership = Membership::query()->create([
-                    'user_id' => $userId,
-                    'role' => Role::Customer,
-                ]);
+                if ($membership === null) {
+                    $membership = $tenant !== null
+                        ? Membership::query()->create([
+                            'user_id' => $userId,
+                            'role' => Role::Customer,
+                        ])
+                        : null;
+                }
             }
 
             if ($identity === null) {
@@ -779,7 +784,13 @@ class AuthController
             Response::HTTP_FORBIDDEN,
             'Telegram sign-in is only available to client accounts.',
         );
-        $membership = DB::transaction(function () use ($userId): Membership {
+        /** @var Tenant|null $tenant */
+        $tenant = $request->attributes->get('tenant');
+        $membership = DB::transaction(function () use ($userId, $tenant): ?Membership {
+            if ($tenant === null) {
+                return null;
+            }
+
             return Membership::query()
                 ->where('user_id', $userId)
                 ->first() ?? Membership::query()->create([
@@ -789,7 +800,7 @@ class AuthController
         });
 
         abort_unless(
-            $membership->role === Role::Customer,
+            $membership === null || $membership->role === Role::Customer,
             Response::HTTP_FORBIDDEN,
             'Telegram sign-in is only available to client accounts.',
         );
@@ -820,11 +831,11 @@ class AuthController
             ]);
         }
 
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $request->attributes->get('tenant');
 
         try {
-            [$user, $membership] = DB::transaction(function () use ($telegram): array {
+            [$user, $membership] = DB::transaction(function () use ($telegram, $tenant): array {
                 $userId = (int) DB::selectOne(
                     "SELECT nextval(pg_get_serial_sequence('users', 'id')) AS id"
                 )->id;
@@ -840,10 +851,12 @@ class AuthController
                     'updated_at' => $now,
                 ]);
 
-                $membership = Membership::query()->create([
-                    'user_id' => $userId,
-                    'role' => Role::Customer,
-                ]);
+                $membership = $tenant !== null
+                    ? Membership::query()->create([
+                        'user_id' => $userId,
+                        'role' => Role::Customer,
+                    ])
+                    : null;
                 UserIdentity::query()->create([
                     'user_id' => $userId,
                     'provider' => 'telegram',
@@ -984,7 +997,12 @@ class AuthController
             Response::HTTP_FORBIDDEN,
             'Telegram sign-in is only available to client accounts.',
         );
-        $membership = DB::transaction(function () use ($identity): Membership {
+        /** @var Tenant|null $tenant */
+        $tenant = $request->attributes->get('tenant');
+        $membership = DB::transaction(function () use ($identity, $tenant): ?Membership {
+            if ($tenant === null) {
+                return null;
+            }
             $membership = Membership::query()
                 ->where('user_id', $identity->user_id)
                 ->first();
@@ -1000,7 +1018,7 @@ class AuthController
         });
 
         abort_unless(
-            $membership->role === Role::Customer,
+            $membership === null || $membership->role === Role::Customer,
             Response::HTTP_FORBIDDEN,
             'Telegram sign-in is only available to client accounts.',
         );
@@ -1035,11 +1053,11 @@ class AuthController
             ]);
         }
 
-        /** @var Tenant $tenant */
+        /** @var Tenant|null $tenant */
         $tenant = $request->attributes->get('tenant');
 
         try {
-            $user = DB::transaction(function () use ($telegram): User {
+            $user = DB::transaction(function () use ($telegram, $tenant): User {
                 $userId = (int) DB::selectOne(
                     "SELECT nextval(pg_get_serial_sequence('users', 'id')) AS id"
                 )->id;
@@ -1055,10 +1073,12 @@ class AuthController
                     'updated_at' => $now,
                 ]);
 
-                Membership::query()->create([
-                    'user_id' => $userId,
-                    'role' => Role::Customer,
-                ]);
+                if ($tenant !== null) {
+                    Membership::query()->create([
+                        'user_id' => $userId,
+                        'role' => Role::Customer,
+                    ]);
+                }
                 UserIdentity::query()->create([
                     'user_id' => $userId,
                     'provider' => 'telegram',
@@ -1167,13 +1187,17 @@ class AuthController
 
     private function userPayload(
         User $user,
-        Tenant $tenant,
+        ?Tenant $tenant,
         ?Membership $membership = null,
     ): array {
         $this->allowTelegramIdentityLookup();
-        $membership ??= Membership::query()
-            ->where('user_id', $user->getAuthIdentifier())
-            ->firstOrFail();
+        $membership ??= $tenant !== null
+            ? Membership::query()
+                ->where('user_id', $user->getAuthIdentifier())
+                ->firstOrFail()
+            : null;
+        $role = $membership?->role->value ?? Role::Customer->value;
+        $username = $membership?->username ?? $user->username;
 
         return [
             'user' => [
@@ -1183,7 +1207,7 @@ class AuthController
                 'email' => $user->email,
                 'email_verified' => $user->email_verified_at !== null,
                 'phone' => $user->phone,
-                'username' => $user->username ?? $membership->username,
+                'username' => $username,
                 'has_password' => $user->password_set_at !== null,
                 'telegram_linked' => $user->identities()
                     ->where('provider', 'telegram')
@@ -1192,14 +1216,14 @@ class AuthController
                     ->where('provider', 'google')
                     ->exists(),
             ],
-            'tenant' => [
+            'tenant' => $tenant !== null ? [
                 'id' => $tenant->getKey(),
                 'name' => $tenant->name,
                 'slug' => $tenant->slug,
                 'timezone' => $tenant->timezone,
                 'currency' => $tenant->currency,
-            ],
-            'role' => $membership->role->value,
+            ] : null,
+            'role' => $role,
         ];
     }
 

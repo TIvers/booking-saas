@@ -215,8 +215,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loginWithTelegram(initData: string, bot: 'main' | 'tenant'): Promise<boolean> {
     await ensureCsrfCookie()
+    const endpoint = useTenantStore().slug ? '/auth/telegram' : '/customer/auth/telegram'
     const response = await api.post<ApiResponse<AuthPayload | { status: 'unlinked'; name: string }>>(
-      '/auth/telegram',
+      endpoint,
       { init_data: initData, bot },
     )
     const payload = response.data.data
@@ -231,9 +232,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loginWithTelegramOidc(idToken: string): Promise<boolean> {
     await ensureCsrfCookie()
+    const endpoint = useTenantStore().slug
+      ? '/auth/telegram/oidc'
+      : '/customer/auth/telegram/oidc'
     const response = await api.post<
       ApiResponse<AuthPayload | { status: 'unlinked'; name: string }>
-    >('/auth/telegram/oidc', { id_token: idToken })
+    >(endpoint, { id_token: idToken })
     const payload = response.data.data
 
     if (!('user' in payload)) return false
@@ -246,7 +250,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loginWithGoogle(credential: string): Promise<void> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<AuthPayload>>('/auth/google', { credential })
+    const endpoint = useTenantStore().slug ? '/auth/google' : '/customer/auth/google'
+    const response = await api.post<ApiResponse<AuthPayload>>(endpoint, { credential })
     setAuth(response.data.data)
     initializedTenantSlug = useTenantStore().slug
     initialized.value = true
@@ -254,7 +259,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function registerWithTelegram(initData: string, bot: 'main' | 'tenant'): Promise<void> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<AuthPayload>>('/auth/telegram/register', {
+    const endpoint = useTenantStore().slug
+      ? '/auth/telegram/register'
+      : '/customer/auth/telegram/register'
+    const response = await api.post<ApiResponse<AuthPayload>>(endpoint, {
       init_data: initData,
       bot,
     })
@@ -265,7 +273,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function registerWithTelegramOidc(): Promise<void> {
     await ensureCsrfCookie()
-    const response = await api.post<ApiResponse<AuthPayload>>('/auth/telegram/oidc/register')
+    const endpoint = useTenantStore().slug
+      ? '/auth/telegram/oidc/register'
+      : '/customer/auth/telegram/oidc/register'
+    const response = await api.post<ApiResponse<AuthPayload>>(endpoint)
     setAuth(response.data.data)
     initializedTenantSlug = useTenantStore().slug
     initialized.value = true

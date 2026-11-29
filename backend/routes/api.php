@@ -109,6 +109,16 @@ Route::prefix('v1')
                 ->middleware('throttle:10,1');
             Route::post('/auth/email/verification/resend', [CustomerPortalController::class, 'resendEmailVerification'])
                 ->middleware('throttle:3,1');
+            Route::post('/auth/google', [AuthController::class, 'google'])
+                ->middleware('throttle:10,1');
+            Route::post('/auth/telegram/oidc', [AuthController::class, 'telegramOidc'])
+                ->middleware('throttle:10,1');
+            Route::post('/auth/telegram/oidc/register', [AuthController::class, 'registerTelegramOidc'])
+                ->middleware('throttle:5,1');
+            Route::post('/auth/telegram', [AuthController::class, 'telegram'])
+                ->middleware('throttle:10,1');
+            Route::post('/auth/telegram/register', [AuthController::class, 'registerTelegram'])
+                ->middleware('throttle:5,1');
         });
         Route::post('/organization/auth/login', [OrganizationPortalController::class, 'login'])
             ->middleware(['portal.context:organization', 'throttle:6,1']);

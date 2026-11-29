@@ -22,6 +22,11 @@ class ResolveTenant
             || $request->is('api/v1/platform/news*')
             || $request->is('api/v1/customer/*')
             || $request->is('api/v1/organization/auth/*')
+            || $request->is('api/v1/auth/google/config')
+            || $request->is('api/v1/auth/telegram/oidc/config')
+            || $request->is('api/v1/customer/auth/google')
+            || $request->is('api/v1/customer/auth/telegram')
+            || $request->is('api/v1/customer/auth/telegram/*')
             || $this->isGlobalPlatformEndpoint($request)
         ) {
             return $next($request);

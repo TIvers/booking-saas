@@ -17,6 +17,18 @@ return new class extends Migration
                 AND account_type = 'customer'
              )"
         );
+        DB::statement(
+            "CREATE POLICY customer_portal_identity_insert ON user_identities
+             FOR INSERT
+             WITH CHECK (
+                current_setting('app.customer_portal', true) = 'true'
+                AND EXISTS (
+                    SELECT 1 FROM users
+                    WHERE users.id = user_identities.user_id
+                      AND users.account_type = 'customer'
+                )
+             )"
+        );
         DB::statement('ALTER TABLE email_verification_challenges ALTER COLUMN tenant_id DROP NOT NULL');
         DB::statement('DROP POLICY IF EXISTS tenant_isolation_email_verification_challenges ON email_verification_challenges');
         DB::statement(
@@ -41,6 +53,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        DB::statement('DROP POLICY IF EXISTS customer_portal_identity_insert ON user_identities');
         DB::statement('DROP POLICY IF EXISTS customer_portal_user_insert ON users');
         DB::table('email_verification_challenges')
             ->whereNull('tenant_id')
