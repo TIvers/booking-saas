@@ -331,10 +331,6 @@ onMounted(() => {
       <p v-if="isTelegramLinkFlow">
         Подтвердите Telegram, чтобы привязать его к текущему аккаунту.
       </p>
-      <p v-else-if="isOrganizationLogin">
-        Владелец входит по email или логину и паролю. Менеджеры и специалисты используют свои данные входа.
-      </p>
-      <p v-else>Аккаунт нужен, чтобы сохранить запись и управлять ею.</p>
     </div>
     <div v-if="resetSuccess" class="password-reset-success">
       <p class="telegram-link__success" role="status">{{ resetSuccess }}</p>
