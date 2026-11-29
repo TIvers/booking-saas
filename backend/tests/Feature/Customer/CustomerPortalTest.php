@@ -88,11 +88,18 @@ it('allows a customer to manage their global profile and credentials', function 
     ])->assertAccepted()
         ->assertJsonPath('data.verification_required', true);
 
-    expect(DB::table('email_verification_challenges')
-        ->where('user_id', $customer->getKey())
-        ->whereNull('tenant_id')
-        ->where('purpose', 'email_update')
-        ->exists())->toBeTrue();
+    $challengeExists = DB::transaction(function () use ($customer): bool {
+        DB::select("select set_config('app.tenant_id', '', true)");
+        DB::select("select set_config('app.customer_portal', 'true', true)");
+
+        return DB::table('email_verification_challenges')
+            ->where('user_id', $customer->getKey())
+            ->whereNull('tenant_id')
+            ->where('purpose', 'email_update')
+            ->exists();
+    });
+
+    expect($challengeExists)->toBeTrue();
 
     $this->putJson('/api/v1/customer/auth/password', [
         'password' => 'new-customer-password',
