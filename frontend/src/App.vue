@@ -28,7 +28,7 @@ const bookingLocation = computed(() =>
 )
 const loginLocation = computed(() => tenant.slug
   ? { name: 'login', query: { tenant: tenant.slug } }
-  : { name: 'login', query: { account: 'customer' } })
+  : { name: 'login' })
 const bookingsLocation = computed(() => ({
   name: 'my-bookings',
   params: { tenantSlug: tenant.slug ?? '' },

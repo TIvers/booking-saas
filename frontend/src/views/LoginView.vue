@@ -85,7 +85,17 @@ function afterAuthentication(): void {
 }
 
 function selectAccountType(accountType: 'customer' | 'organization'): void {
-  const query: LocationQueryRaw = { ...route.query, tenant: tenantSlug.value }
+  if (accountType === 'organization' && !tenantSlug.value) {
+    void router.replace({ name: 'home', hash: '#services' })
+    return
+  }
+
+  const query: LocationQueryRaw = { ...route.query }
+  if (tenantSlug.value) {
+    query.tenant = tenantSlug.value
+  } else {
+    delete query.tenant
+  }
 
   if (accountType === 'organization') {
     query.account = 'organization'
@@ -310,7 +320,7 @@ onMounted(() => {
     <div class="login-view__intro">
       <div class="login-view__heading-row">
         <button
-          v-if="tenantSlug && typeof route.query.account === 'string' && !isPasswordReset"
+          v-if="typeof route.query.account === 'string' && !isPasswordReset"
           type="button"
           class="login-view__back"
           @click="backToAccountChoice"
@@ -328,7 +338,7 @@ onMounted(() => {
                 : isManagementRedirect
                   ? 'Вход в кабинет бизнеса'
                   : !tenantSlug && route.query.account === 'customer'
-                    ? 'Вход в аккаунт'
+                    ? 'Вход в аккаунт клиента'
                   : isOrganizationLogin
                     ? 'Вход в организацию'
                     : 'Войдите или зарегистрируйтесь'
@@ -406,7 +416,7 @@ onMounted(() => {
         <span class="account-type-chooser__icon" aria-hidden="true">О</span>
         <span>
           <strong>Организация</strong>
-          <small>Вход в кабинет компании</small>
+          <small>{{ tenantSlug ? 'Вход в кабинет компании' : 'Выберите организацию для входа' }}</small>
         </span>
       </button>
     </div>

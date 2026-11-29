@@ -280,7 +280,12 @@ router.beforeEach(async (to) => {
     ? to.query.tenant
     : null
   const tenantSlug = routeTenantSlug ?? loginTenantSlug
-  if (to.name === 'login' && !tenantSlug && to.query.account !== 'customer') {
+  if (
+    to.name === 'login'
+    && !tenantSlug
+    && to.query.account !== undefined
+    && to.query.account !== 'customer'
+  ) {
     return { name: 'home' }
   }
 
