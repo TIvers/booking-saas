@@ -210,6 +210,44 @@ export interface PlatformSupportTicket extends SupportTicket {
   owner_chat_id?: number | null
 }
 
+export interface MarketplaceOrganization {
+  id: number
+  name: string
+  slug: string
+  description: string | null
+  rating: number | null
+  reviews_count: number
+}
+
+export interface PublicNewsArticle {
+  id: number
+  title: string
+  body: string
+  published_at: string | null
+  created_at: string | null
+}
+
+export interface PublicReview {
+  id: number
+  author_name: string
+  rating: number
+  body: string
+  created_at: string | null
+  images: string[]
+}
+
+export interface ReviewListing {
+  rating: number | null
+  reviews_count: number
+  authenticated?: boolean
+  user_review?: PublicReview | null
+  reviews: PublicReview[]
+  pagination?: {
+    current_page: number
+    has_more: boolean
+  }
+}
+
 export interface PaginatedMeta {
   current_page: number
   last_page: number

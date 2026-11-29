@@ -28,9 +28,12 @@ import PlatformOrganizationsView from '@/features/platform/PlatformOrganizations
 import PlatformSupportView from '@/features/platform/PlatformSupportView.vue'
 import PlatformOperatorsView from '@/features/platform/PlatformOperatorsView.vue'
 import PlatformPaymentAccountsView from '@/features/platform/PlatformPaymentAccountsView.vue'
+import PlatformNewsView from '@/features/platform/PlatformNewsView.vue'
 import UserNotificationsView from '@/features/notifications/UserNotificationsView.vue'
 import SupportView from '@/features/support/SupportView.vue'
 import SupportConversationView from '@/features/support/SupportConversationView.vue'
+import OrganizationReviewsView from '@/features/reviews/OrganizationReviewsView.vue'
+import OrganizationOnboardingView from '@/views/OrganizationOnboardingView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -66,6 +69,11 @@ export const router = createRouter({
           name: 'platform-operators',
           component: PlatformOperatorsView,
         },
+        {
+          path: 'news',
+          name: 'platform-news',
+          component: PlatformNewsView,
+        },
       ],
     },
     {
@@ -74,9 +82,19 @@ export const router = createRouter({
       component: TenantLandingView,
     },
     {
+      path: '/organizations/new',
+      name: 'organization-onboarding',
+      component: OrganizationOnboardingView,
+    },
+    {
       path: '/t/:tenantSlug',
       name: 'booking',
       component: BookingWizard,
+    },
+    {
+      path: '/t/:tenantSlug/reviews',
+      name: 'organization-reviews',
+      component: OrganizationReviewsView,
     },
     {
       path: '/login',

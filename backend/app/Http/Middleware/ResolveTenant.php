@@ -16,6 +16,10 @@ class ResolveTenant
         if (
             $request->is('api/v1/onboarding')
             || $request->is('api/v1/webhooks/yookassa')
+            || $request->is('api/v1/directory')
+            || $request->is('api/v1/news')
+            || $request->is('api/v1/platform-reviews*')
+            || $request->is('api/v1/platform/news*')
             || $this->isGlobalPlatformEndpoint($request)
         ) {
             return $next($request);

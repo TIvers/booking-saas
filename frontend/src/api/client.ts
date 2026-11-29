@@ -26,6 +26,14 @@ api.interceptors.request.use((config) => {
     return config
   }
 
+  if (
+    config.url === '/directory'
+    || config.url === '/news'
+    || config.url?.startsWith('/platform-reviews')
+  ) {
+    return config
+  }
+
   if (!activeTenantSlug) {
     return Promise.reject(new Error(tenantConfigurationMessage))
   }

@@ -185,6 +185,12 @@ onBeforeUnmount(() => supportRealtime?.close())
             <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>
           </template>
         </template>
+        <template v-else>
+          <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#platform-reviews' }">О платформе</RouterLink>
+          <RouterLink :to="{ name: 'organization-onboarding' }">Подключить организацию</RouterLink>
+        </template>
       </nav>
     </header>
 
@@ -211,7 +217,7 @@ onBeforeUnmount(() => supportRealtime?.close())
       <p v-if="authError" class="site-alert" role="alert">{{ authError }}</p>
     </main>
 
-    <footer class="site-footer">
+    <footer v-if="tenant.tenant" class="site-footer">
       <span>{{ tenant.tenant?.name ?? 'Онлайн-запись' }}</span>
       <span>Время отображается в часовом поясе филиала</span>
     </footer>

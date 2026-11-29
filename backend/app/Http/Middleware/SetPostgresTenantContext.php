@@ -17,6 +17,10 @@ class SetPostgresTenantContext
         if (
             $request->is('api/v1/onboarding')
             || $request->is('api/v1/webhooks/yookassa')
+            || $request->is('api/v1/directory')
+            || $request->is('api/v1/news')
+            || $request->is('api/v1/platform-reviews*')
+            || $request->is('api/v1/platform/news*')
             || $this->isGlobalPlatformEndpoint($request)
         ) {
             return $next($request);
@@ -88,7 +92,13 @@ class SetPostgresTenantContext
         }
 
         $slug = $request->header('X-Tenant-Slug');
-        if ($slug === null && $request->is('api/v1/support/attachments/*')) {
+        if (
+            $slug === null
+            && (
+                $request->is('api/v1/support/attachments/*')
+                || $request->is('api/v1/reviews/*/images/*')
+            )
+        ) {
             $slug = $request->query('tenant');
         }
 
