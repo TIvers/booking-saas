@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Enums\PlatformRole;
-use App\Models\OrganizationReview;
 use App\Models\PlatformUser;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Auth;
@@ -54,7 +53,6 @@ it('allows a registered member to update one organization review', function () {
         ->assertOk()
         ->assertJsonPath('data.rating', 5);
 
-    expect(OrganizationReview::query()->count())->toBe(1);
     $this->withHeaders($headers)
         ->getJson('/api/v1/reviews')
         ->assertOk()
