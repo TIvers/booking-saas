@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -19,7 +20,11 @@ class PlatformReviewIdentityContext
         $connection->beginTransaction();
 
         try {
-            $userId = $request->user()?->getAuthIdentifier();
+            $sessionKey = Auth::guard('web')->getName();
+            $userId = $request->hasSession() ? $request->session()->get($sessionKey) : null;
+            if (! is_numeric($userId) || (int) $userId < 1) {
+                $userId = $request->user()?->getAuthIdentifier();
+            }
 
             $connection->select(
                 "select set_config('app.auth_user_id', ?, true)",

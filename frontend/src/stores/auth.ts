@@ -86,11 +86,25 @@ export const useAuthStore = defineStore('auth', () => {
     clear()
 
     if (!slug) {
-      initialized.value = true
+      try {
+        const response = await api.get<ApiResponse<AuthPayload>>('/customer/auth/me')
+        setAuth(response.data.data)
+      } catch (error) {
+        const problem = getApiProblem(error)
+        clear()
+
+        if (problem.status !== 401 && problem.status !== 403) {
+          console.error('Unable to restore the customer portal session:', problem.message)
+        }
+      } finally {
+        initialized.value = true
+      }
+
       return
     }
 
     try {
+      await api.post('/customer/auth/ensure-tenant', { tenant_slug: slug })
       const response = await api.get<ApiResponse<AuthPayload>>('/auth/me')
       setAuth(response.data.data)
     } catch (error) {
@@ -112,12 +126,13 @@ export const useAuthStore = defineStore('auth', () => {
     verification_channel: 'code' | 'link'
   }): Promise<EmailVerificationChallenge | null> {
     await ensureCsrfCookie()
+    const endpoint = useTenantStore().slug ? '/auth/login' : '/customer/auth/login'
     const response = await api.post<ApiResponse<
       AuthPayload | {
         status: 'verification_required'
         verification: EmailVerificationChallenge
       }
-    >>('/auth/login', credentials)
+    >>(endpoint, credentials)
     if ('status' in response.data.data) {
       return response.data.data.verification
     }
@@ -356,7 +371,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(): Promise<void> {
-    await api.post('/auth/logout')
+    await api.post(useTenantStore().slug ? '/auth/logout' : '/customer/auth/logout')
     clear()
   }
 

@@ -9,6 +9,7 @@ import type { ApiResponse } from '@/api/types'
 import AuthForm from '@/features/auth/AuthForm.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
 import { useAuthStore } from '@/stores/auth'
+import CustomerPortalLoginForm from '@/features/auth/CustomerPortalLoginForm.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,6 +65,11 @@ const resetAccountType = computed(
 )
 
 function afterAuthentication(): void {
+  if (!tenantSlug.value) {
+    void router.replace({ name: 'customer-bookings' })
+    return
+  }
+
   const redirect = route.query.redirect
   const slug = tenantSlug.value
   const safeRedirect = typeof redirect === 'string' ? tenantRedirect(redirect, slug) : null
@@ -304,7 +310,7 @@ onMounted(() => {
     <div class="login-view__intro">
       <div class="login-view__heading-row">
         <button
-          v-if="typeof route.query.account === 'string' && !isPasswordReset"
+          v-if="tenantSlug && typeof route.query.account === 'string' && !isPasswordReset"
           type="button"
           class="login-view__back"
           @click="backToAccountChoice"
@@ -321,6 +327,8 @@ onMounted(() => {
                 ? 'Сброс пароля'
                 : isManagementRedirect
                   ? 'Вход в кабинет бизнеса'
+                  : !tenantSlug && route.query.account === 'customer'
+                    ? 'Вход в аккаунт'
                   : isOrganizationLogin
                     ? 'Вход в организацию'
                     : 'Войдите или зарегистрируйтесь'
@@ -508,6 +516,10 @@ onMounted(() => {
         Создать новую организацию
       </RouterLink>
     </form>
+    <CustomerPortalLoginForm
+      v-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && !tenantSlug && isAccountChoiceMade && !isOrganizationLogin"
+      @authenticated="afterAuthentication"
+    />
     <AuthForm
       v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isAccountChoiceMade && !isOrganizationLogin"
       initial-mode="login"

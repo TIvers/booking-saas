@@ -15,6 +15,9 @@ const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
 const router = useRouter()
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
+const isGlobalCustomer = computed(
+  () => auth.user?.account_type === 'customer' && auth.role === 'customer',
+)
 const ready = computed(() => !tenant.loading)
 const authError = ref('')
 let supportRealtime: SupportRealtimeConnection | null = null
@@ -25,7 +28,7 @@ const bookingLocation = computed(() =>
 )
 const loginLocation = computed(() => tenant.slug
   ? { name: 'login', query: { tenant: tenant.slug } }
-  : { name: 'home' })
+  : { name: 'login', query: { account: 'customer' } })
 const bookingsLocation = computed(() => ({
   name: 'my-bookings',
   params: { tenantSlug: tenant.slug ?? '' },
@@ -161,6 +164,9 @@ onBeforeUnmount(() => supportRealtime?.close())
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
+          <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'customer-bookings' }">
+            Все заказы
+          </RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
             Уведомления
           </RouterLink>
@@ -189,7 +195,18 @@ onBeforeUnmount(() => supportRealtime?.close())
           <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#platform-reviews' }">О платформе</RouterLink>
+          <RouterLink v-if="isGlobalCustomer" :to="{ name: 'customer-bookings' }">Мои заказы</RouterLink>
+          <RouterLink v-else :to="loginLocation">Войти</RouterLink>
           <RouterLink :to="{ name: 'organization-onboarding' }">Подключить организацию</RouterLink>
+          <span v-if="isGlobalCustomer" class="site-nav__user">{{ auth.user?.name }}</span>
+          <BaseButton
+            v-if="isGlobalCustomer"
+            class="site-nav__logout"
+            variant="ghost"
+            @click="logout"
+          >
+            Выйти
+          </BaseButton>
         </template>
       </nav>
     </header>

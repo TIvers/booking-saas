@@ -9,6 +9,7 @@ import BusinessScheduleView from '@/features/schedule/BusinessScheduleView.vue'
 import BookingsCalendar from '@/features/bookings/BookingsCalendar.vue'
 import BookingsList from '@/features/bookings/BookingsList.vue'
 import MyBookingsView from '@/features/bookings/MyBookingsView.vue'
+import CustomerBookingsView from '@/features/bookings/CustomerBookingsView.vue'
 import DashboardView from '@/features/dashboard/DashboardView.vue'
 import ScheduleEditor from '@/features/schedule/ScheduleEditor.vue'
 import MyScheduleView from '@/features/schedule/MyScheduleView.vue'
@@ -80,6 +81,11 @@ export const router = createRouter({
       path: '/',
       name: 'home',
       component: TenantLandingView,
+    },
+    {
+      path: '/my-bookings',
+      name: 'customer-bookings',
+      component: CustomerBookingsView,
     },
     {
       path: '/organizations/new',
@@ -274,7 +280,7 @@ router.beforeEach(async (to) => {
     ? to.query.tenant
     : null
   const tenantSlug = routeTenantSlug ?? loginTenantSlug
-  if (to.name === 'login' && !tenantSlug) {
+  if (to.name === 'login' && !tenantSlug && to.query.account !== 'customer') {
     return { name: 'home' }
   }
 
@@ -286,6 +292,21 @@ router.beforeEach(async (to) => {
 
   if (!tenantSlug) {
     await auth.loadCurrentUser()
+
+    if (to.name === 'customer-bookings') {
+      return auth.user?.account_type === 'customer' && auth.role === 'customer'
+        ? true
+        : { name: 'login', query: { account: 'customer' } }
+    }
+
+    if (
+      to.name === 'login'
+      && auth.user?.account_type === 'customer'
+      && auth.role === 'customer'
+    ) {
+      return { name: 'customer-bookings' }
+    }
+
     return true
   }
 

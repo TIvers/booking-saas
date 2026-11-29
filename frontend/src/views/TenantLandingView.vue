@@ -256,11 +256,8 @@ onMounted(load)
         </BaseButton>
       </form>
       <p v-else class="login-hint">
-        Чтобы оставить отзыв, войдите в аккаунт клиента на странице любой организации и вернитесь сюда.
-        <RouterLink
-          v-if="organizations[0]"
-          :to="{ name: 'login', query: { tenant: organizations[0].slug, account: 'customer' } }"
-        >
+        Войдите в аккаунт клиента, чтобы оставить отзыв.
+        <RouterLink :to="{ name: 'login', query: { account: 'customer' } }">
           Войти
         </RouterLink>
       </p>

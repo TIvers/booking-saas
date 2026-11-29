@@ -605,10 +605,6 @@ onMounted(() => {
         <small v-if="fieldErrors.email">{{ fieldErrors.email[0] }}</small>
       </label>
 
-      <p v-if="mode === 'register'" class="form-message form-message--info">
-        Email нужно подтвердить. Для входа можно использовать email или логин.
-      </p>
-
       <label v-else class="field">
         <span>Логин или email</span>
         <input
@@ -618,7 +614,6 @@ onMounted(() => {
           autocapitalize="off"
           autocomplete="username"
         />
-        <small>Введите логин или email, указанный при регистрации.</small>
       </label>
 
       <label class="field">

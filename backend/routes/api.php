@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\BookingSettingsController;
+use App\Http\Controllers\Api\V1\CustomerPortalController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DemoPaymentController;
 use App\Http\Controllers\Api\V1\DirectoryController;
@@ -92,6 +93,14 @@ Route::prefix('v1')
 
         Route::get('/directory', [DirectoryController::class, 'index']);
         Route::get('/news', [PlatformNewsController::class, 'index']);
+        Route::middleware('customer.portal.context')->prefix('customer')->group(function (): void {
+            Route::post('/auth/login', [CustomerPortalController::class, 'login'])
+                ->middleware('throttle:6,1');
+            Route::get('/auth/me', [CustomerPortalController::class, 'me']);
+            Route::post('/auth/logout', [CustomerPortalController::class, 'logout']);
+            Route::post('/auth/ensure-tenant', [CustomerPortalController::class, 'ensureTenant']);
+            Route::get('/bookings', [CustomerPortalController::class, 'bookings']);
+        });
         Route::middleware('platform.review.identity')->group(function (): void {
             Route::get('/platform-reviews', [PlatformReviewController::class, 'index']);
             Route::get('/platform-reviews/{reviewId}/images/{imageIndex}', [PlatformReviewController::class, 'image'])

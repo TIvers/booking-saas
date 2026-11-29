@@ -120,6 +120,19 @@ export interface BookingRecord extends Booking {
   } | null
 }
 
+export interface CustomerPortalBooking {
+  id: number
+  organization_name: string
+  organization_slug: string
+  service_name: string | null
+  staff_name: string | null
+  location_name: string | null
+  timezone: string
+  starts_at: string
+  ends_at: string
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
+}
+
 export interface BookingChange {
   id: number
   action: 'cancelled' | 'rescheduled' | 'frozen'

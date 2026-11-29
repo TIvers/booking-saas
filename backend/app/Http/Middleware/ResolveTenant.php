@@ -20,6 +20,7 @@ class ResolveTenant
             || $request->is('api/v1/news')
             || $request->is('api/v1/platform-reviews*')
             || $request->is('api/v1/platform/news*')
+            || $request->is('api/v1/customer/*')
             || $this->isGlobalPlatformEndpoint($request)
         ) {
             return $next($request);

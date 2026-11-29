@@ -29,6 +29,7 @@ api.interceptors.request.use((config) => {
   if (
     config.url === '/directory'
     || config.url === '/news'
+    || config.url?.startsWith('/customer/')
     || config.url?.startsWith('/platform-reviews')
   ) {
     return config
