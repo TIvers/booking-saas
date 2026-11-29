@@ -55,9 +55,9 @@ return new class extends Migration
     {
         DB::statement('DROP POLICY IF EXISTS customer_portal_identity_insert ON user_identities');
         DB::statement('DROP POLICY IF EXISTS customer_portal_user_insert ON users');
-        DB::table('email_verification_challenges')
-            ->whereNull('tenant_id')
-            ->delete();
+        DB::statement("SELECT set_config('app.tenant_id', '', true)");
+        DB::statement("SELECT set_config('app.customer_portal', 'true', true)");
+        DB::statement('DELETE FROM email_verification_challenges WHERE tenant_id IS NULL');
         DB::statement('ALTER TABLE email_verification_challenges ALTER COLUMN tenant_id SET NOT NULL');
         DB::statement('DROP POLICY IF EXISTS tenant_isolation_email_verification_challenges ON email_verification_challenges');
         DB::statement(
