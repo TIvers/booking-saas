@@ -54,6 +54,11 @@ const isOrganizationLogin = computed(
     || (route.query.account !== 'customer' && isManagementRedirect.value),
 )
 const isPasswordReset = computed(() => route.query.reset === '1')
+const isAccountChoiceMade = computed(
+  () => route.query.account === 'customer'
+    || route.query.account === 'organization'
+    || isManagementRedirect.value,
+)
 const resetAccountType = computed(
   () => route.query.account === 'organization' ? 'organization' : 'customer',
 )
@@ -81,6 +86,14 @@ function selectAccountType(accountType: 'customer' | 'organization'): void {
   } else {
     query.account = 'customer'
   }
+
+  void router.replace({ name: 'login', query })
+}
+
+function backToAccountChoice(): void {
+  const query: LocationQueryRaw = { ...route.query }
+  delete query.account
+  delete query.redirect
 
   void router.replace({ name: 'login', query })
 }
@@ -289,6 +302,15 @@ onMounted(() => {
 <template>
   <section class="login-view">
     <div class="login-view__intro">
+      <button
+        v-if="typeof route.query.account === 'string' && !isPasswordReset"
+        type="button"
+        class="login-view__back"
+        @click="backToAccountChoice"
+        aria-label="Назад к выбору типа аккаунта"
+      >
+        ←
+      </button>
       <p class="eyebrow">АККАУНТ</p>
       <h1>
         {{
@@ -361,24 +383,24 @@ onMounted(() => {
         Сохранить новый пароль
       </BaseButton>
     </form>
-    <div v-else-if="!isTelegramLinkFlow" class="account-type-tabs" role="tablist" aria-label="Тип аккаунта">
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="!isOrganizationLogin"
-        :class="{ 'is-active': !isOrganizationLogin }"
-        @click="selectAccountType('customer')"
-      >
-        Клиент
+    <div
+      v-else-if="!isTelegramLinkFlow && !isPasswordReset && !isAccountChoiceMade"
+      class="account-type-chooser"
+      aria-label="Тип аккаунта"
+    >
+      <button type="button" @click="selectAccountType('customer')">
+        <span class="account-type-chooser__icon" aria-hidden="true">К</span>
+        <span>
+          <strong>Клиент</strong>
+          <small>Записи и личный кабинет</small>
+        </span>
       </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="isOrganizationLogin"
-        :class="{ 'is-active': isOrganizationLogin }"
-        @click="selectAccountType('organization')"
-      >
-        Организация
+      <button type="button" @click="selectAccountType('organization')">
+        <span class="account-type-chooser__icon" aria-hidden="true">О</span>
+        <span>
+          <strong>Организация</strong>
+          <small>Вход в кабинет компании</small>
+        </span>
       </button>
     </div>
     <div v-if="isTelegramLinkFlow" class="telegram-link">
@@ -488,7 +510,7 @@ onMounted(() => {
       </RouterLink>
     </form>
     <AuthForm
-      v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && !isOrganizationLogin"
+      v-else-if="!isPasswordReset && !resetSuccess && !isTelegramLinkFlow && isAccountChoiceMade && !isOrganizationLogin"
       initial-mode="login"
       @authenticated="afterAuthentication"
     />
@@ -533,6 +555,76 @@ onMounted(() => {
 
 .login-view__intro {
   margin-bottom: 1.6rem;
+  position: relative;
+}
+
+.login-view__back {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: #23352b;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 1.35rem;
+  height: 2.25rem;
+  justify-content: center;
+  left: -0.5rem;
+  position: absolute;
+  top: -0.75rem;
+  width: 2.25rem;
+}
+
+.account-type-chooser {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.account-type-chooser button {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe7e1;
+  border-radius: 0.85rem;
+  color: #23352b;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 0.85rem;
+  min-height: 4.5rem;
+  padding: 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+
+.account-type-chooser button:hover,
+.account-type-chooser button:focus-visible {
+  border-color: #568073;
+  background: #f8faf8;
+}
+
+.account-type-chooser button > span:last-child {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.account-type-chooser strong {
+  font-size: 1rem;
+}
+
+.account-type-chooser small {
+  color: #718078;
+  font-size: 0.82rem;
+}
+
+.account-type-chooser__icon {
+  align-items: center;
+  background: #edf3ef;
+  border-radius: 0.65rem;
+  display: inline-flex;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  justify-content: center;
+  color: #31574e;
+  font-weight: 800;
 }
 
 .account-type-tabs {
