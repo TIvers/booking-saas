@@ -20,7 +20,7 @@ async function load(): Promise<void> {
     const response = await api.get<CustomerBookingsResponse>('/customer/bookings')
     bookings.value = response.data.data
   } catch (requestError) {
-    error.value = getApiProblem(requestError, 'Не удалось загрузить заказы.').message
+    error.value = getApiProblem(requestError, 'Не удалось загрузить записи.').message
   } finally {
     loading.value = false
   }
@@ -54,12 +54,12 @@ onMounted(load)
     <header class="customer-bookings__header">
       <div>
         <p class="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
-        <h1>Мои заказы</h1>
+        <h1>Мои записи</h1>
       </div>
       <RouterLink :to="{ name: 'home', hash: '#services' }">Найти организацию</RouterLink>
     </header>
 
-    <p v-if="loading" class="state-card" role="status">Загружаем заказы…</p>
+    <p v-if="loading" class="state-card" role="status">Загружаем записи…</p>
     <p v-else-if="error" class="page-error" role="alert">{{ error }}</p>
     <div v-else-if="bookings.length" class="customer-bookings__list">
       <article v-for="booking in bookings" :key="`${booking.organization_slug}-${booking.id}`" class="booking-card">
@@ -81,7 +81,7 @@ onMounted(load)
       </article>
     </div>
     <div v-else class="state-card">
-      <p>Пока нет заказов ни в одной организации.</p>
+      <p>Пока нет записей ни в одной организации.</p>
       <RouterLink :to="{ name: 'home', hash: '#services' }">Выбрать организацию</RouterLink>
     </div>
   </section>

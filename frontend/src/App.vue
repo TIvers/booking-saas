@@ -257,12 +257,6 @@ onMounted(loadMainTelegramBot)
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
-          <RouterLink
-            v-if="auth.role === 'customer' && !isTenantTelegramApp"
-            :to="{ name: 'customer-bookings' }"
-          >
-            Все заказы
-          </RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
             Уведомления
           </RouterLink>
@@ -291,7 +285,7 @@ onMounted(loadMainTelegramBot)
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
-          <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
+          <RouterLink :to="{ name: 'customer-profile-orders' }">Записи</RouterLink>
           <RouterLink :to="{ name: 'customer-profile-personal' }">Профиль</RouterLink>
           <span class="site-nav__user">{{ auth.user?.name }}</span>
           <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>

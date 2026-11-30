@@ -24,14 +24,14 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
   <section class="customer-profile">
     <header class="customer-profile__heading">
       <h1>Профиль</h1>
-      <p>Управляйте личными данными и заказами.</p>
+      <p>Управляйте личными данными и записями.</p>
     </header>
 
     <div class="customer-profile__layout">
       <nav class="customer-profile__menu" aria-label="Меню профиля">
         <RouterLink :to="tenantProfileLocation('personal')">Личные данные</RouterLink>
         <RouterLink :to="tenantProfileLocation('security')">Логин и пароль</RouterLink>
-        <RouterLink :to="tenantProfileLocation('orders')">Заказы</RouterLink>
+        <RouterLink :to="tenantProfileLocation('orders')">Записи</RouterLink>
       </nav>
 
       <div class="customer-profile__content">

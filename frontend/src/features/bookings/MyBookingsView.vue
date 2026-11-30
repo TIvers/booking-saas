@@ -314,7 +314,17 @@ onBeforeUnmount(() => {
       <div>
         <p class="eyebrow">ВАШИ ЗАПИСИ</p>
         <h1>Мои записи</h1>
-        <p>Просматривайте записи, меняйте время или отменяйте планы.</p>
+        <p>
+          Это записи внутри организации «{{ tenant.tenant?.name ?? 'текущая организация' }}».
+          Просматривайте записи, меняйте время или отменяйте планы.
+          <RouterLink
+            v-if="tenant.slug"
+            class="full-bookings-link"
+            :to="{ name: 'customer-tenant-profile-orders', params: { tenantSlug: tenant.slug } }"
+          >
+            Полный список записей организации
+          </RouterLink>
+        </p>
       </div>
       <span v-if="meta" class="result-count">{{ meta.total }} всего</span>
     </header>
@@ -593,6 +603,15 @@ onBeforeUnmount(() => {
   color: #758078;
   font-size: 0.88rem;
   margin: 0.35rem 0 0;
+}
+
+.full-bookings-link {
+  color: #31574e;
+  display: inline-block;
+  font-weight: 750;
+  margin-left: 0.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .eyebrow {
