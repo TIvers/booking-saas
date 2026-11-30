@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, getApiProblem } from '@/api/client'
@@ -50,6 +52,51 @@ const locationDraft = reactive({
   address: '',
   timezone: tenant.tenant?.timezone ?? 'UTC',
 })
+const locationMapElement = ref<HTMLDivElement | null>(null)
+let locationMap: L.Map | null = null
+let locationMarker: L.Marker | null = null
+const reverseGeocoding = ref(false)
+
+const timezoneOptions = [
+  { value: 'UTC', label: 'UTC+00:00 — Всемирное время' },
+  { value: 'Europe/Kaliningrad', label: 'UTC+02:00 — Калининград' },
+  { value: 'Europe/Moscow', label: 'UTC+03:00 — Москва' },
+  { value: 'Europe/Samara', label: 'UTC+04:00 — Самара' },
+  { value: 'Asia/Yekaterinburg', label: 'UTC+05:00 — Екатеринбург' },
+  { value: 'Asia/Omsk', label: 'UTC+06:00 — Омск' },
+  { value: 'Asia/Novosibirsk', label: 'UTC+07:00 — Новосибирск' },
+  { value: 'Asia/Barnaul', label: 'UTC+07:00 — Барнаул' },
+  { value: 'Asia/Tomsk', label: 'UTC+07:00 — Томск' },
+  { value: 'Asia/Krasnoyarsk', label: 'UTC+07:00 — Красноярск' },
+  { value: 'Asia/Irkutsk', label: 'UTC+08:00 — Иркутск' },
+  { value: 'Asia/Chita', label: 'UTC+09:00 — Чита' },
+  { value: 'Asia/Yakutsk', label: 'UTC+09:00 — Якутск' },
+  { value: 'Asia/Vladivostok', label: 'UTC+10:00 — Владивосток' },
+  { value: 'Asia/Magadan', label: 'UTC+11:00 — Магадан' },
+  { value: 'Asia/Sakhalin', label: 'UTC+11:00 — Южно-Сахалинск' },
+  { value: 'Asia/Kamchatka', label: 'UTC+12:00 — Петропавловск-Камчатский' },
+  { value: 'Asia/Almaty', label: 'UTC+05:00 — Алматы' },
+  { value: 'Asia/Bishkek', label: 'UTC+06:00 — Бишкек' },
+  { value: 'Asia/Tashkent', label: 'UTC+05:00 — Ташкент' },
+  { value: 'Asia/Dushanbe', label: 'UTC+05:00 — Душанбе' },
+  { value: 'Asia/Baku', label: 'UTC+04:00 — Баку' },
+  { value: 'Asia/Tbilisi', label: 'UTC+04:00 — Тбилиси' },
+  { value: 'Asia/Yerevan', label: 'UTC+04:00 — Ереван' },
+  { value: 'Asia/Ashgabat', label: 'UTC+05:00 — Ашхабад' },
+  { value: 'Europe/Minsk', label: 'UTC+03:00 — Минск' },
+  { value: 'Europe/Kiev', label: 'UTC+02:00 — Киев' },
+  { value: 'Europe/Istanbul', label: 'UTC+03:00 — Стамбул' },
+  { value: 'Europe/London', label: 'UTC+00:00 — Лондон' },
+  { value: 'Europe/Berlin', label: 'UTC+01:00 — Берлин' },
+  { value: 'America/New_York', label: 'UTC-05:00 — Нью-Йорк' },
+  { value: 'America/Chicago', label: 'UTC-06:00 — Чикаго' },
+  { value: 'America/Denver', label: 'UTC-07:00 — Денвер' },
+  { value: 'America/Los_Angeles', label: 'UTC-08:00 — Лос-Анджелес' },
+  { value: 'Asia/Dubai', label: 'UTC+04:00 — Дубай' },
+  { value: 'Asia/Shanghai', label: 'UTC+08:00 — Шанхай' },
+  { value: 'Asia/Tokyo', label: 'UTC+09:00 — Токио' },
+  { value: 'Australia/Sydney', label: 'UTC+10:00 — Сидней' },
+]
 const draft = reactive<StaffDraft>({
   display_name: '',
   location_id: null,
@@ -147,6 +194,71 @@ async function setActive(member: StaffMember, active: boolean): Promise<void> {
     error.value = getApiProblem(requestError, 'Не удалось изменить специалиста.').message
   }
 }
+
+async function reverseGeocode(latitude: number, longitude: number): Promise<void> {
+  reverseGeocoding.value = true
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=ru`,
+      { headers: { Accept: 'application/json' } },
+    )
+    if (!response.ok) return
+
+    const result = await response.json() as { display_name?: string }
+    if (typeof result.display_name === 'string' && result.display_name) {
+      locationDraft.address = result.display_name
+    }
+  } catch {
+    // Coordinates remain available even if reverse geocoding is temporarily unavailable.
+  } finally {
+    reverseGeocoding.value = false
+  }
+}
+
+async function initLocationMap(): Promise<void> {
+  await nextTick()
+  if (!locationMapElement.value || locationMap) return
+
+  locationMap = L.map(locationMapElement.value, {
+    scrollWheelZoom: false,
+  }).setView([55.7558, 37.6173], 4)
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19,
+  }).addTo(locationMap)
+
+  locationMap.on('click', (event: L.LeafletMouseEvent) => {
+    if (locationMarker) {
+      locationMarker.setLatLng(event.latlng)
+    } else {
+      locationMarker = L.marker(event.latlng, {
+        icon: L.divIcon({
+          className: 'location-map-marker',
+          html: '<span></span>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 28],
+        }),
+      }).addTo(locationMap!)
+    }
+    void reverseGeocode(event.latlng.lat, event.latlng.lng)
+  })
+
+  locationMap.invalidateSize()
+}
+
+watch(showLocationForm, (visible) => {
+  if (visible) void initLocationMap()
+  else if (locationMap) {
+    locationMap.invalidateSize()
+  }
+})
+
+onBeforeUnmount(() => {
+  locationMap?.remove()
+  locationMap = null
+  locationMarker = null
+})
 
 async function createLocation(): Promise<void> {
   saving.value = true
@@ -273,9 +385,24 @@ onMounted(load)
           <span>Адрес</span>
           <input v-model.trim="locationDraft.address" maxlength="2000" />
         </label>
+        <div class="location-map-field">
+          <div class="location-map-heading">
+            <span>Выберите место на карте</span>
+            <small v-if="reverseGeocoding">Определяем адрес…</small>
+          </div>
+          <div ref="locationMapElement" class="location-map" aria-label="Карта выбора адреса филиала" />
+        </div>
         <label class="field">
           <span>Часовой пояс</span>
-          <input v-model="locationDraft.timezone" maxlength="64" required />
+          <select v-model="locationDraft.timezone" required>
+            <option
+              v-for="timezone in timezoneOptions"
+              :key="timezone.value"
+              :value="timezone.value"
+            >
+              {{ timezone.label }}
+            </option>
+          </select>
         </label>
         <BaseButton type="submit" :loading="saving">Сохранить филиал</BaseButton>
       </form>
@@ -506,6 +633,51 @@ onMounted(load)
   min-height: 2.65rem;
   padding: 0.55rem 0.65rem;
   width: 100%;
+}
+
+.location-map-field {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 0.35rem;
+}
+
+.location-map-heading {
+  align-items: center;
+  color: #65756b;
+  display: flex;
+  font-size: 0.73rem;
+  font-weight: 700;
+  justify-content: space-between;
+}
+
+.location-map-heading small {
+  color: #31574e;
+  font-size: 0.72rem;
+}
+
+.location-map {
+  border: 1px solid #d5dfd8;
+  border-radius: 0.7rem;
+  height: 260px;
+  overflow: hidden;
+  width: 100%;
+  z-index: 0;
+}
+
+.location-map :deep(.location-map-marker) {
+  background: transparent;
+  border: 0;
+}
+
+.location-map :deep(.location-map-marker span) {
+  background: #204c43;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 3px 8px #20372a55;
+  display: block;
+  height: 24px;
+  transform: rotate(-45deg);
+  width: 24px;
 }
 
 .staff-form {
