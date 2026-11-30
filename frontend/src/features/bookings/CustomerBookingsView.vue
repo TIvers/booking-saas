@@ -56,7 +56,6 @@ onMounted(load)
         <p class="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
         <h1>Мои записи</h1>
       </div>
-      <RouterLink :to="{ name: 'home', hash: '#services' }">Найти организацию</RouterLink>
     </header>
 
     <p v-if="loading" class="state-card" role="status">Загружаем записи…</p>

@@ -182,7 +182,7 @@ export const router = createRouter({
         {
           path: 'orders',
           name: 'customer-tenant-profile-orders',
-          component: MyBookingsView,
+          component: CustomerBookingsView,
         },
       ],
     },
