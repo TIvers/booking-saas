@@ -111,12 +111,40 @@ const timezoneOptions = [
   { value: 'Australia/Sydney', label: 'UTC+10:00 — Сидней' },
 ]
 
+function formatUtcOffset(timezone: string): string {
+  try {
+    const offsetName = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value
+
+    const match = offsetName?.match(/GMT([+-])(\d{1,2})(:?)(\d{2})?/)
+    if (!match) return 'UTC+0'
+
+    const sign = match[1]
+    const hours = String(Number(match[2]))
+    const minutes = match[4] && Number(match[4]) !== 0
+      ? `:${match[4]}`
+      : ''
+    return `UTC${sign}${hours}${minutes}`
+  } catch {
+    return 'UTC+0'
+  }
+}
+
+function timezoneCityLabel(timezone: string): string {
+  const knownOption = timezoneOptions.find((option) => option.value === timezone)
+  if (knownOption) return knownOption.label.replace(/^UTC(?:[+-][^ —]+)\s*[—-]\s*/, '')
+
+  return timezone.split('/').pop()?.replaceAll('_', ' ') ?? timezone
+}
+
 function applyTimezoneForCoordinates(latitude: number, longitude: number): void {
   const timezone = tzlookup(latitude, longitude)
   if (!timezoneOptions.some((option) => option.value === timezone)) {
     timezoneOptions.push({
       value: timezone,
-      label: `${timezone} — Автоматически определённый пояс`,
+      label: `${formatUtcOffset(timezone)} — ${timezoneCityLabel(timezone)}`,
     })
   }
   locationDraft.timezone = timezone
