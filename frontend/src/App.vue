@@ -252,15 +252,6 @@ onMounted(loadMainTelegramBot)
             Главный бот
           </BaseButton>
         </template>
-        <template v-else-if="isGlobalCustomer">
-          <RouterLink :to="bookingLocation">Записаться</RouterLink>
-          <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
-          <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
-          <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
-          <RouterLink :to="{ name: 'customer-profile-personal' }">Профиль</RouterLink>
-          <span class="site-nav__user">{{ auth.user?.name }}</span>
-          <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>
-        </template>
         <template v-else-if="tenant.tenant">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
@@ -295,6 +286,15 @@ onMounted(loadMainTelegramBot)
             <span class="site-nav__user">{{ auth.user?.name }}</span>
             <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>
           </template>
+        </template>
+        <template v-else-if="isGlobalCustomer">
+          <RouterLink :to="bookingLocation">Записаться</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
+          <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
+          <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
+          <RouterLink :to="{ name: 'customer-profile-personal' }">Профиль</RouterLink>
+          <span class="site-nav__user">{{ auth.user?.name }}</span>
+          <BaseButton class="site-nav__logout" variant="ghost" @click="logout">Выйти</BaseButton>
         </template>
         <template v-else>
           <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
