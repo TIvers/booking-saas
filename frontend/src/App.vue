@@ -49,10 +49,14 @@ const bookingsLocation = computed(() => ({
   name: 'my-bookings',
   params: { tenantSlug: tenant.slug ?? '' },
 }))
-const accountLocation = computed(() => ({
-  name: 'account',
-  params: { tenantSlug: tenant.slug ?? '' },
-}))
+const accountLocation = computed(() => (
+  auth.role === 'customer'
+    ? { name: 'customer-profile-personal' }
+    : {
+      name: 'account',
+      params: { tenantSlug: tenant.slug ?? '' },
+    }
+))
 const managementLocation = computed(() => ({
   name: 'manage-dashboard',
   params: { tenantSlug: tenant.slug ?? '' },
