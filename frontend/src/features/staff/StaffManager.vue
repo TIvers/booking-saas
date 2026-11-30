@@ -29,6 +29,13 @@ interface StaffAccountCredentials {
   password: string
 }
 
+interface AddressSuggestion {
+  place_id: number
+  display_name: string
+  lat: string
+  lon: string
+}
+
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
 const tenant = useTenantStore()
@@ -56,6 +63,11 @@ const locationMapElement = ref<HTMLDivElement | null>(null)
 let locationMap: L.Map | null = null
 let locationMarker: L.Marker | null = null
 const reverseGeocoding = ref(false)
+const addressSuggestions = ref<AddressSuggestion[]>([])
+const addressSearchLoading = ref(false)
+const addressSuggestionOpen = ref(false)
+let addressSearchTimer: number | null = null
+let addressSearchController: AbortController | null = null
 
 const timezoneOptions = [
   { value: 'UTC', label: 'UTC+00:00 — Всемирное время' },
@@ -215,6 +227,82 @@ async function reverseGeocode(latitude: number, longitude: number): Promise<void
   }
 }
 
+async function searchAddressSuggestions(): Promise<void> {
+  const query = locationDraft.address.trim()
+  addressSearchController?.abort()
+  addressSearchController = null
+
+  if (query.length < 3) {
+    addressSuggestions.value = []
+    addressSuggestionOpen.value = false
+    addressSearchLoading.value = false
+    return
+  }
+
+  addressSearchLoading.value = true
+  addressSearchController = new AbortController()
+
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=ru&limit=6&q=${encodeURIComponent(query)}`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: addressSearchController.signal,
+      },
+    )
+    if (!response.ok) return
+
+    addressSuggestions.value = await response.json() as AddressSuggestion[]
+    addressSuggestionOpen.value = addressSuggestions.value.length > 0
+  } catch (requestError) {
+    if (!(requestError instanceof DOMException && requestError.name === 'AbortError')) {
+      addressSuggestions.value = []
+      addressSuggestionOpen.value = false
+    }
+  } finally {
+    addressSearchLoading.value = false
+  }
+}
+
+function scheduleAddressSearch(): void {
+  if (addressSearchTimer !== null) window.clearTimeout(addressSearchTimer)
+  addressSuggestionOpen.value = false
+  addressSearchTimer = window.setTimeout(() => {
+    void searchAddressSuggestions()
+  }, 350)
+}
+
+function hideAddressSuggestions(): void {
+  window.setTimeout(() => {
+    addressSuggestionOpen.value = false
+  }, 150)
+}
+
+function selectAddressSuggestion(suggestion: AddressSuggestion): void {
+  locationDraft.address = suggestion.display_name
+  addressSuggestions.value = []
+  addressSuggestionOpen.value = false
+
+  const latitude = Number(suggestion.lat)
+  const longitude = Number(suggestion.lon)
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !locationMap) return
+
+  const latLng = L.latLng(latitude, longitude)
+  if (locationMarker) {
+    locationMarker.setLatLng(latLng)
+  } else {
+    locationMarker = L.marker(latLng, {
+      icon: L.divIcon({
+        className: 'location-map-marker',
+        html: '<span></span>',
+        iconSize: [28, 28],
+        iconAnchor: [14, 28],
+      }),
+    }).addTo(locationMap)
+  }
+  locationMap.setView(latLng, 16)
+}
+
 async function initLocationMap(): Promise<void> {
   await nextTick()
   if (!locationMapElement.value || locationMap) return
@@ -258,6 +346,8 @@ watch(showLocationForm, (visible) => {
 })
 
 onBeforeUnmount(() => {
+  if (addressSearchTimer !== null) window.clearTimeout(addressSearchTimer)
+  addressSearchController?.abort()
   locationMap?.remove()
   locationMap = null
   locationMarker = null
@@ -276,6 +366,8 @@ async function createLocation(): Promise<void> {
     })
     locationDraft.name = ''
     locationDraft.address = ''
+    addressSuggestions.value = []
+    addressSuggestionOpen.value = false
     showLocationForm.value = false
     notice.value = 'Филиал добавлен.'
     await load()
@@ -386,7 +478,33 @@ onMounted(load)
         </label>
         <label class="field">
           <span>Адрес</span>
-          <input v-model.trim="locationDraft.address" maxlength="2000" />
+          <div class="address-field">
+            <input
+              v-model="locationDraft.address"
+              maxlength="2000"
+              autocomplete="off"
+              @input="scheduleAddressSearch"
+              @blur="hideAddressSuggestions"
+            />
+            <div
+              v-if="addressSuggestionOpen"
+              class="address-suggestions"
+              role="listbox"
+              aria-label="Подобранные адреса"
+            >
+              <button
+                v-for="suggestion in addressSuggestions"
+                :key="suggestion.place_id"
+                type="button"
+                role="option"
+                @mousedown.prevent
+                @click="selectAddressSuggestion(suggestion)"
+              >
+                {{ suggestion.display_name }}
+              </button>
+            </div>
+            <small v-if="addressSearchLoading" class="address-search-status">Ищем адреса…</small>
+          </div>
         </label>
         <div class="location-map-field">
           <div class="location-map-heading">
@@ -636,6 +754,54 @@ onMounted(load)
   min-height: 2.65rem;
   padding: 0.55rem 0.65rem;
   width: 100%;
+}
+
+.address-field {
+  position: relative;
+  width: 100%;
+}
+
+.address-suggestions {
+  background: #fff;
+  border: 1px solid #d5dfd8;
+  border-radius: 0.6rem;
+  box-shadow: 0 10px 24px #20372a1f;
+  left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 1000;
+}
+
+.address-suggestions button {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #edf1ed;
+  color: #30493b;
+  cursor: pointer;
+  display: block;
+  line-height: 1.35;
+  padding: 0.7rem 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+
+.address-suggestions button:last-child {
+  border-bottom: 0;
+}
+
+.address-suggestions button:hover,
+.address-suggestions button:focus-visible {
+  background: #edf3ef;
+}
+
+.address-search-status {
+  color: #758078;
+  display: block;
+  font-size: 0.72rem;
+  margin-top: 0.25rem;
 }
 
 .location-map-field {
