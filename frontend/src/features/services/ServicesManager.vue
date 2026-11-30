@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookingSettings, Service } from '@/api/types'
@@ -26,6 +27,7 @@ interface ServiceDraft {
 }
 
 const tenant = useTenantStore()
+const queryClient = useQueryClient()
 const services = ref<Service[]>([])
 const defaultBookingLeadTime = ref(180)
 const editingId = ref<number | null>(null)
@@ -34,6 +36,12 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const draft = reactive<ServiceDraft>(emptyDraft())
+
+function invalidateBookingCatalog(): void {
+  void queryClient.invalidateQueries({
+    queryKey: ['tenant-catalog', tenant.slug ?? ''],
+  })
+}
 
 function emptyDraft(): ServiceDraft {
   const leadTime = bookingLeadTimeParts(defaultBookingLeadTime.value)
@@ -160,6 +168,7 @@ async function save(): Promise<void> {
     } else {
       await api.post('/services', payload)
     }
+    invalidateBookingCatalog()
     resetForm()
     notice.value = wasEditing ? 'Услуга обновлена.' : 'Услуга добавлена.'
     await load()
@@ -180,6 +189,7 @@ async function setActive(service: Service, active: boolean): Promise<void> {
     } else {
       await api.delete(`/services/${service.id}`)
     }
+    invalidateBookingCatalog()
     notice.value = active ? 'Услуга снова доступна для записи.' : 'Услуга отключена.'
     await load()
   } catch (requestError) {

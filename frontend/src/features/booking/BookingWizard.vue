@@ -90,12 +90,24 @@ async function loadCatalog(): Promise<void> {
   catalogError.value = ''
 
   try {
-    const [serviceResponse, staffResponse] = await Promise.all([
-      api.get<ApiResponse<Service[]>>('/services'),
-      api.get<ApiResponse<StaffMember[]>>('/staff'),
-    ])
-    services.value = serviceResponse.data.data
-    staff.value = staffResponse.data.data
+    const slug = tenantStore.slug
+    const catalogKey = ['tenant-catalog', slug ?? '']
+    const catalog = await queryClient.fetchQuery({
+      queryKey: catalogKey,
+      queryFn: async () => {
+        const [serviceResponse, staffResponse] = await Promise.all([
+          api.get<ApiResponse<Service[]>>('/services'),
+          api.get<ApiResponse<StaffMember[]>>('/staff'),
+        ])
+        return {
+          services: serviceResponse.data.data,
+          staff: staffResponse.data.data,
+        }
+      },
+      staleTime: 5 * 60 * 1000,
+    })
+    services.value = catalog.services
+    staff.value = catalog.staff
     const startParam = window.Telegram?.WebApp?.initDataUnsafe.start_param
     const telegramServiceId = startParam?.match(/^service-([1-9][0-9]*)$/)?.[1]
     const queryServiceId = typeof route.query.service === 'string' ? route.query.service : null

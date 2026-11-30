@@ -369,9 +369,10 @@ router.beforeEach(async (to) => {
   }
 
   const tenantChanged = tenant.setSlug(tenantSlug)
+  let tenantLoading: Promise<void> = Promise.resolve()
 
   if (tenantSlug && (tenantChanged || !tenant.tenant)) {
-    await tenant.load()
+    tenantLoading = tenant.load()
   }
 
   if (!tenantSlug) {
@@ -410,12 +411,12 @@ router.beforeEach(async (to) => {
     return true
   }
 
+  await Promise.all([tenantLoading, auth.loadCurrentUser()])
+
   if (!tenant.tenant) {
     auth.reset()
     return true
   }
-
-  await auth.loadCurrentUser()
   if (
     auth.role === 'customer'
     && to.name === 'account'

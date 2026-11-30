@@ -21,6 +21,8 @@ export const useTenantStore = defineStore('tenant', () => {
   const loading = ref(true)
   const error = ref('')
   const slug = ref<string | null>(null)
+  const tenantCache = new Map<string, Tenant>()
+  const tenantRequests = new Map<string, Promise<Tenant>>()
 
   function setSlug(value: string | null): boolean {
     const nextSlug = value || null
@@ -40,7 +42,7 @@ export const useTenantStore = defineStore('tenant', () => {
     return changed
   }
 
-  async function load(): Promise<void> {
+  async function load(force = false): Promise<void> {
     if (!slug.value) {
       tenant.value = null
       error.value = ''
@@ -48,15 +50,36 @@ export const useTenantStore = defineStore('tenant', () => {
       return
     }
 
+    if (!force) {
+      const cached = tenantCache.get(slug.value)
+      if (cached) {
+        tenant.value = cached
+        error.value = ''
+        loading.value = false
+        return
+      }
+    }
+
     loading.value = true
     error.value = ''
 
     try {
-      const response = await api.get<ApiResponse<Tenant>>('/tenant')
-      tenant.value = response.data.data
+      let request = tenantRequests.get(slug.value)
+      if (!request) {
+        request = api
+          .get<ApiResponse<Tenant>>('/tenant')
+          .then((response) => response.data.data)
+        tenantRequests.set(slug.value, request)
+      }
+
+      const loadedTenant = await request
+      tenantCache.set(slug.value, loadedTenant)
+      tenant.value = loadedTenant
+      tenantRequests.delete(slug.value)
     } catch (requestError) {
       error.value = getApiProblem(requestError, 'Не удалось загрузить организацию.').message
     } finally {
+      if (slug.value) tenantRequests.delete(slug.value)
       loading.value = false
     }
   }

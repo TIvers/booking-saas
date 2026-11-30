@@ -134,7 +134,7 @@ async function stopImpersonation(): Promise<void> {
 }
 
 async function retryTenant(): Promise<void> {
-  await tenant.load()
+  await tenant.load(true)
   if (tenant.tenant) await auth.loadCurrentUser()
 }
 

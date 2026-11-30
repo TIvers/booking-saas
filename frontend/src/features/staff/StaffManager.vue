@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import tzlookup from 'tz-lookup'
@@ -47,6 +48,7 @@ const props = withDefaults(defineProps<{
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
 const tenant = useTenantStore()
+const queryClient = useQueryClient()
 const staff = ref<StaffMember[]>([])
 const locations = ref<Location[]>([])
 const services = ref<Service[]>([])
@@ -170,6 +172,12 @@ const draft = reactive<StaffDraft>({
 })
 
 const activeServices = computed(() => services.value.filter((service) => service.is_active))
+
+function invalidateBookingCatalog(): void {
+  void queryClient.invalidateQueries({
+    queryKey: ['tenant-catalog', tenant.slug ?? ''],
+  })
+}
 const activeLocations = computed(() => locations.value.filter((location) => location.is_active))
 
 async function load(): Promise<void> {
@@ -240,6 +248,7 @@ async function saveStaff(): Promise<void> {
       await api.post('/staff', payload)
       notice.value = 'Специалист добавлен.'
     }
+    invalidateBookingCatalog()
     resetForm()
     await load()
   } catch (requestError) {
@@ -255,6 +264,7 @@ async function setActive(member: StaffMember, active: boolean): Promise<void> {
 
   try {
     await api.patch(`/staff/${member.id}`, { is_active: active })
+    invalidateBookingCatalog()
     notice.value = active ? 'Специалист снова доступен для записи.' : 'Специалист отключён.'
     await load()
   } catch (requestError) {
@@ -429,6 +439,7 @@ async function createLocation(): Promise<void> {
       await api.post('/locations', payload)
       notice.value = 'Филиал добавлен.'
     }
+    invalidateBookingCatalog()
     locationDraft.name = ''
     locationDraft.address = ''
     locationDraft.timezone = tenant.tenant?.timezone ?? 'UTC'
@@ -481,6 +492,7 @@ async function setLocationActive(location: Location, isActive: boolean): Promise
   notice.value = ''
   try {
     await api.patch(`/locations/${location.id}`, { is_active: isActive })
+    invalidateBookingCatalog()
     notice.value = isActive ? 'Работа филиала возобновлена.' : 'Филиал остановлен. Будущие записи отменены.'
     await load()
   } catch (requestError) {
