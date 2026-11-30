@@ -95,9 +95,13 @@ export const useAuthStore = defineStore('auth', () => {
 
     if (initialized.value && initializedTenantSlug === slug) return
 
+    const previousUser = user.value
+    const previousRole = role.value
+    const shouldPreserveAuth = previousUser !== null
+
     initialized.value = false
     initializedTenantSlug = slug
-    clear()
+    if (!shouldPreserveAuth) clear()
 
     if (!slug) {
       try {
@@ -105,7 +109,11 @@ export const useAuthStore = defineStore('auth', () => {
         setAuth(response.data.data)
       } catch (error) {
         const problem = getApiProblem(error)
-        clear()
+        if (problem.status === 401 || problem.status === 403) {
+          clear()
+        } else if (previousUser) {
+          setAuth({ user: previousUser, role: previousRole ?? 'customer' })
+        }
 
         if (problem.status !== 401 && problem.status !== 403) {
           console.error('Unable to restore the customer portal session:', problem.message)
@@ -123,9 +131,10 @@ export const useAuthStore = defineStore('auth', () => {
       setAuth(response.data.data)
     } catch (error) {
       const problem = getApiProblem(error)
-      clear()
-
-      if (problem.status !== 401) {
+      if (problem.status === 401 || problem.status === 403) {
+        clear()
+      } else {
+        if (previousUser) setAuth({ user: previousUser, role: previousRole ?? 'customer' })
         console.error('Unable to restore the current session:', problem.message)
       }
     } finally {

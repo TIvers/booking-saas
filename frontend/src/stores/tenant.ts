@@ -29,9 +29,9 @@ export const useTenantStore = defineStore('tenant', () => {
     const changed = slug.value !== nextSlug
 
     if (changed) {
-      tenant.value = null
+      tenant.value = nextSlug ? tenantCache.get(nextSlug) ?? null : null
       error.value = ''
-      loading.value = Boolean(nextSlug)
+      loading.value = Boolean(nextSlug) && tenant.value === null
     }
 
     slug.value = nextSlug
