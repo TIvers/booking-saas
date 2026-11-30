@@ -51,7 +51,12 @@ const bookingsLocation = computed(() => ({
 }))
 const accountLocation = computed(() => (
   auth.role === 'customer'
-    ? { name: 'customer-profile-personal' }
+    ? tenant.slug
+      ? {
+        name: 'customer-tenant-profile-personal',
+        params: { tenantSlug: tenant.slug },
+      }
+      : { name: 'customer-profile-personal' }
     : {
       name: 'account',
       params: { tenantSlug: tenant.slug ?? '' },

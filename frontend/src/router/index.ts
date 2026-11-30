@@ -162,6 +162,31 @@ export const router = createRouter({
       meta: { requiresAuthenticated: true },
     },
     {
+      path: '/t/:tenantSlug/profile',
+      component: CustomerProfileLayout,
+      meta: { requiresCustomer: true, requiresAuthenticated: true },
+      children: [
+        { path: '', redirect: { name: 'customer-tenant-profile-personal' } },
+        {
+          path: 'personal',
+          name: 'customer-tenant-profile-personal',
+          component: AccountView,
+          props: { section: 'personal' },
+        },
+        {
+          path: 'security',
+          name: 'customer-tenant-profile-security',
+          component: AccountView,
+          props: { section: 'security' },
+        },
+        {
+          path: 'orders',
+          name: 'customer-tenant-profile-orders',
+          component: MyBookingsView,
+        },
+      ],
+    },
+    {
       path: '/t/:tenantSlug/account/verify-email',
       name: 'account-email-verification',
       component: EmailVerificationView,
@@ -391,6 +416,15 @@ router.beforeEach(async (to) => {
   }
 
   await auth.loadCurrentUser()
+  if (
+    auth.role === 'customer'
+    && to.name === 'account'
+  ) {
+    return {
+      name: 'customer-tenant-profile-personal',
+      params: { tenantSlug },
+    }
+  }
   if (to.name === 'login' && to.query.link === 'telegram' && !auth.isAuthenticated) {
     return {
       name: 'login',

@@ -333,7 +333,11 @@ export const useAuthStore = defineStore('auth', () => {
     email: string,
     verificationChannel: 'code' | 'link',
   ): Promise<EmailVerificationChallenge | null> {
-    const endpoint = useTenantStore().slug ? '/auth/email' : '/customer/auth/email'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/email'
+      : useTenantStore().slug
+        ? '/auth/email'
+        : '/customer/auth/email'
     const response = await api.put<ApiResponse<{
       email: string
       email_verified: boolean
@@ -353,7 +357,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function setPassword(password: string, passwordConfirmation: string): Promise<void> {
     await ensureCsrfCookie()
-    const endpoint = useTenantStore().slug ? '/auth/password' : '/customer/auth/password'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/password'
+      : useTenantStore().slug
+        ? '/auth/password'
+        : '/customer/auth/password'
     await api.put(endpoint, {
       password,
       password_confirmation: passwordConfirmation,
@@ -363,9 +371,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function verifyEmailCode(challengeId: string, code: string): Promise<void> {
     await ensureCsrfCookie()
-    const endpoint = useTenantStore().slug
-      ? '/auth/email/verification/code'
-      : '/customer/auth/email/verification/code'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/email/verification/code'
+      : useTenantStore().slug
+        ? '/auth/email/verification/code'
+        : '/customer/auth/email/verification/code'
     const response = await api.post<ApiResponse<AuthPayload>>(endpoint, {
       challenge_id: challengeId,
       code,
@@ -377,9 +387,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function verifyEmailLink(challengeId: string, token: string): Promise<void> {
     await ensureCsrfCookie()
-    const endpoint = useTenantStore().slug
-      ? '/auth/email/verification/link'
-      : '/customer/auth/email/verification/link'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/email/verification/link'
+      : useTenantStore().slug
+        ? '/auth/email/verification/link'
+        : '/customer/auth/email/verification/link'
     const response = await api.post<ApiResponse<AuthPayload>>(endpoint, {
       challenge_id: challengeId,
       token,
@@ -394,9 +406,11 @@ export const useAuthStore = defineStore('auth', () => {
     verificationChannel: 'code' | 'link',
   ): Promise<EmailVerificationChallenge> {
     await ensureCsrfCookie()
-    const endpoint = useTenantStore().slug
-      ? '/auth/email/verification/resend'
-      : '/customer/auth/email/verification/resend'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/email/verification/resend'
+      : useTenantStore().slug
+        ? '/auth/email/verification/resend'
+        : '/customer/auth/email/verification/resend'
     const response = await api.post<ApiResponse<EmailVerificationChallenge>>(endpoint, {
       challenge_id: challengeId,
       verification_channel: verificationChannel,
@@ -405,7 +419,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateProfile(name: string, phone: string | null): Promise<void> {
-    const endpoint = useTenantStore().slug ? '/auth/profile' : '/customer/auth/profile'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/profile'
+      : useTenantStore().slug
+        ? '/auth/profile'
+        : '/customer/auth/profile'
     const response = await api.put<ApiResponse<{ name: string; phone: string | null }>>(
       endpoint,
       { name, phone },
@@ -417,7 +435,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateUsername(username: string): Promise<void> {
-    const endpoint = useTenantStore().slug ? '/auth/username' : '/customer/auth/username'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/username'
+      : useTenantStore().slug
+        ? '/auth/username'
+        : '/customer/auth/username'
     const response = await api.put<ApiResponse<{ username: string }>>(endpoint, {
       username,
     })

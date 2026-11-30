@@ -1,5 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { RouterLink, RouterView } from 'vue-router'
+
+const route = useRoute()
+const tenantSlug = computed(() =>
+  typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : null,
+)
+
+function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
+  if (!tenantSlug.value) {
+    return { name: `customer-profile-${section}` }
+  }
+
+  return {
+    name: `customer-tenant-profile-${section}`,
+    params: { tenantSlug: tenantSlug.value },
+  }
+}
 </script>
 
 <template>
@@ -11,9 +29,9 @@ import { RouterLink, RouterView } from 'vue-router'
 
     <div class="customer-profile__layout">
       <nav class="customer-profile__menu" aria-label="Меню профиля">
-        <RouterLink :to="{ name: 'customer-profile-personal' }">Личные данные</RouterLink>
-        <RouterLink :to="{ name: 'customer-profile-security' }">Логин и пароль</RouterLink>
-        <RouterLink :to="{ name: 'customer-profile-orders' }">Заказы</RouterLink>
+        <RouterLink :to="tenantProfileLocation('personal')">Личные данные</RouterLink>
+        <RouterLink :to="tenantProfileLocation('security')">Логин и пароль</RouterLink>
+        <RouterLink :to="tenantProfileLocation('orders')">Заказы</RouterLink>
       </nav>
 
       <div class="customer-profile__content">
