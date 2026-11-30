@@ -319,6 +319,15 @@ router.beforeEach(async (to) => {
     ? to.query.tenant
     : null
   const tenantSlug = routeTenantSlug ?? loginTenantSlug
+  const isTenantTelegramApp = Boolean(window.Telegram?.WebApp)
+    && new URLSearchParams(window.location.search).get('tg_bot') === 'tenant'
+
+  if (isTenantTelegramApp && routeTenantSlug) {
+    window.sessionStorage.setItem('tenant-telegram-slug', routeTenantSlug)
+  } else if (!isTenantTelegramApp) {
+    window.sessionStorage.removeItem('tenant-telegram-slug')
+  }
+
   if (
     to.name === 'login'
     && !tenantSlug
@@ -336,6 +345,13 @@ router.beforeEach(async (to) => {
   }
 
   if (!tenantSlug) {
+    if (isTenantTelegramApp) {
+      const telegramTenantSlug = window.sessionStorage.getItem('tenant-telegram-slug')
+      if (telegramTenantSlug) {
+        return { name: 'booking', params: { tenantSlug: telegramTenantSlug } }
+      }
+    }
+
     await auth.loadCurrentUser()
 
     if (

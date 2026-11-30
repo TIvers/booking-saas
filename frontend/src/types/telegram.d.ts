@@ -12,6 +12,8 @@ interface TelegramWebApp {
   ready(): void
   expand(): void
   openTelegramLink(url: string): void
+  close(): void
+  showConfirm(message: string, callback: (confirmed: boolean) => void): void
 }
 
 interface TelegramLoginResult {

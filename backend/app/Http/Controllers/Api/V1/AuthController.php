@@ -14,6 +14,7 @@ use App\Models\UserIdentity;
 use App\Services\Auth\AccountMergeService;
 use App\Services\Auth\EmailVerificationService;
 use App\Services\Auth\GoogleIdentityVerifier;
+use App\Services\Telegram\TelegramBotApi;
 use App\Services\Telegram\TelegramIdentityTokenVerifier;
 use App\Services\Telegram\TelegramWebAppAuthenticator;
 use Illuminate\Database\QueryException;
@@ -722,6 +723,31 @@ class AuthController
         $payload['already_linked'] = $linkResult['already_linked'];
 
         return response()->json(['data' => $payload]);
+    }
+
+    public function mainTelegramConfig(TelegramBotApi $telegramApi): JsonResponse
+    {
+        $token = config('services.telegram.main_bot_token');
+        if (! is_string($token) || $token === '') {
+            return response()->json([
+                'data' => [
+                    'enabled' => false,
+                    'username' => null,
+                ],
+            ]);
+        }
+
+        $botInfo = $telegramApi->call($token, 'getMe')->json('result');
+        $username = is_array($botInfo) && is_string($botInfo['username'] ?? null)
+            ? $botInfo['username']
+            : null;
+
+        return response()->json([
+            'data' => [
+                'enabled' => $username !== null,
+                'username' => $username,
+            ],
+        ]);
     }
 
     public function telegramOidcConfig(Request $request): JsonResponse

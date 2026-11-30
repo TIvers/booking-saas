@@ -169,6 +169,7 @@ Route::prefix('v1')
         Route::put('/auth/password', [AuthController::class, 'setPassword'])
             ->middleware(['auth:sanctum', 'tenant.member', 'throttle:6,1']);
         Route::get('/auth/google/config', [AuthController::class, 'googleConfig']);
+        Route::get('/auth/telegram/main/config', [AuthController::class, 'mainTelegramConfig']);
         Route::post('/auth/google', [AuthController::class, 'google'])->middleware('throttle:10,1');
         Route::post('/auth/google/link', [AuthController::class, 'linkGoogle'])
             ->middleware(['auth:sanctum', 'tenant.member', 'throttle:10,1']);

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
-import { getApiProblem } from '@/api/client'
+import { api, getApiProblem } from '@/api/client'
+import type { ApiResponse } from '@/api/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +16,11 @@ const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
 const router = useRouter()
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
+const isTenantTelegramApp = computed(
+  () => isTelegramWebApp.value
+    && new URLSearchParams(window.location.search).get('tg_bot') === 'tenant',
+)
+const mainTelegramUsername = ref('')
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',
 )
@@ -26,7 +32,13 @@ const bookingLocation = computed(() =>
     ? { name: 'booking', params: { tenantSlug: tenant.slug } }
     : { name: 'home' },
 )
-const brandLocation = computed(() => isGlobalCustomer.value ? { name: 'home' } : bookingLocation.value)
+const brandLocation = computed(() =>
+  isTenantTelegramApp.value
+    ? bookingLocation.value
+    : isGlobalCustomer.value
+      ? { name: 'home' }
+      : bookingLocation.value,
+)
 const brandName = computed(() =>
   !isGlobalCustomer.value && tenant.tenant?.name
     ? tenant.tenant.name
@@ -51,6 +63,39 @@ const specialistLocation = computed(() => ({
   name: 'specialist-calendar',
   params: { tenantSlug: tenant.slug ?? '' },
 }))
+
+async function loadMainTelegramBot(): Promise<void> {
+  if (!isTenantTelegramApp.value) return
+
+  try {
+    const response = await api.get<ApiResponse<{ enabled: boolean; username: string | null }>>(
+      '/auth/telegram/main/config',
+    )
+    mainTelegramUsername.value = response.data.data.enabled
+      ? response.data.data.username ?? ''
+      : ''
+  } catch {
+    mainTelegramUsername.value = ''
+  }
+}
+
+async function openMainTelegramBot(): Promise<void> {
+  if (!mainTelegramUsername.value) return
+
+  const message = 'Перейти в главный бот сервиса? Текущее Mini App будет закрыто.'
+  const proceed = (confirmed: boolean): void => {
+    if (!confirmed) return
+    const webApp = window.Telegram?.WebApp
+    webApp?.openTelegramLink(`https://t.me/${mainTelegramUsername.value}`)
+    webApp?.close()
+  }
+
+  if (window.Telegram?.WebApp?.showConfirm) {
+    window.Telegram.WebApp.showConfirm(message, proceed)
+  } else if (window.confirm(message)) {
+    proceed(true)
+  }
+}
 
 async function logout(): Promise<void> {
   authError.value = ''
@@ -151,6 +196,7 @@ watch(
 )
 
 onBeforeUnmount(() => supportRealtime?.close())
+onMounted(loadMainTelegramBot)
 </script>
 
 <template>
@@ -165,7 +211,33 @@ onBeforeUnmount(() => supportRealtime?.close())
       </RouterLink>
 
       <nav class="site-nav" aria-label="Главная навигация">
-        <template v-if="isGlobalCustomer">
+        <template v-if="isTenantTelegramApp && tenant.tenant">
+          <RouterLink :to="bookingLocation">Записаться</RouterLink>
+          <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
+            Мои записи
+          </RouterLink>
+          <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'customer-bookings' }">
+            Все заказы
+          </RouterLink>
+          <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
+            Кабинет специалиста
+          </RouterLink>
+          <RouterLink v-if="auth.canManageTenant" :to="managementLocation">
+            Управление
+          </RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
+            Профиль
+          </RouterLink>
+          <BaseButton
+            v-if="mainTelegramUsername"
+            class="site-nav__main-bot"
+            variant="secondary"
+            @click="openMainTelegramBot"
+          >
+            Главный бот
+          </BaseButton>
+        </template>
+        <template v-else-if="isGlobalCustomer">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#services' }">Организации</RouterLink>
           <RouterLink :to="{ name: 'home', hash: '#news' }">Новости</RouterLink>
