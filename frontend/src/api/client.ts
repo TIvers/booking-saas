@@ -30,6 +30,7 @@ api.interceptors.request.use((config) => {
     config.url === '/directory'
     || config.url === '/news'
     || config.url?.startsWith('/customer/')
+    || config.url?.startsWith('/organization/auth/')
     || config.url === '/auth/google/config'
     || config.url === '/auth/telegram/oidc/config'
     || config.url?.startsWith('/platform-reviews')
