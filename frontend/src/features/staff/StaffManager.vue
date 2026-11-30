@@ -38,6 +38,12 @@ interface AddressSuggestion {
   lon: string
 }
 
+const props = withDefaults(defineProps<{
+  initialTab?: 'team' | 'locations'
+}>(), {
+  initialTab: 'team',
+})
+
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
 const tenant = useTenantStore()
@@ -50,8 +56,14 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const showLocationForm = ref(false)
-const activeTab = ref<'team' | 'locations'>('team')
+const activeTab = ref<'team' | 'locations'>(props.initialTab)
 const editingLocationId = ref<number | null>(null)
+watch(
+  () => props.initialTab,
+  (tab) => {
+    activeTab.value = tab
+  },
+)
 const accountBusyId = ref<number | null>(null)
 const generatedCredentials = ref<{
   staffId: number
@@ -557,27 +569,14 @@ onMounted(load)
   <section class="staff-page">
     <header class="page-heading">
       <div>
-        <h2>Команда и филиалы</h2>
-        <p>Настройте специалистов и услуги, которые они проводят.</p>
+        <h2>{{ activeTab === 'team' ? 'Команда' : 'Филиалы' }}</h2>
+        <p>
+          {{ activeTab === 'team'
+            ? 'Настройте специалистов и услуги, которые они проводят.'
+            : 'Создавайте локации и управляйте их работой.' }}
+        </p>
       </div>
     </header>
-
-    <nav class="management-tabs" aria-label="Раздел управления">
-      <button
-        type="button"
-        :class="{ 'management-tabs__active': activeTab === 'team' }"
-        @click="activeTab = 'team'"
-      >
-        Команда
-      </button>
-      <button
-        type="button"
-        :class="{ 'management-tabs__active': activeTab === 'locations' }"
-        @click="activeTab = 'locations'"
-      >
-        Филиалы
-      </button>
-    </nav>
 
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message message--success" role="status">{{ notice }}</p>

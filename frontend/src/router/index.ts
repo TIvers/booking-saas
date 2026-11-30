@@ -228,6 +228,13 @@ export const router = createRouter({
           path: 'staff',
           name: 'manage-staff',
           component: StaffManager,
+          props: { initialTab: 'team' },
+        },
+        {
+          path: 'locations',
+          name: 'manage-locations',
+          component: StaffManager,
+          props: { initialTab: 'locations' },
         },
         {
           path: 'booking-settings',

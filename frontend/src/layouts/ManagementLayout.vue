@@ -26,6 +26,7 @@ const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_ena
       <RouterLink :to="{ name: 'manage-schedule', params: { tenantSlug: tenantStore.slug ?? '' } }">Расписание</RouterLink>
       <RouterLink :to="{ name: 'manage-services', params: { tenantSlug: tenantStore.slug ?? '' } }">Услуги</RouterLink>
       <RouterLink :to="{ name: 'manage-staff', params: { tenantSlug: tenantStore.slug ?? '' } }">Команда</RouterLink>
+      <RouterLink :to="{ name: 'manage-locations', params: { tenantSlug: tenantStore.slug ?? '' } }">Филиалы</RouterLink>
       <RouterLink
         v-if="auth.role === 'owner'"
         :to="{ name: 'manage-booking-settings', params: { tenantSlug: tenantStore.slug ?? '' } }"
