@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Booking\CancelBookingAction;
+use App\Enums\BookingStatus;
+use App\Models\Booking;
 use App\Models\Location;
 use App\Models\LocationWorkSchedule;
+use App\Models\Staff;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,9 +54,38 @@ class LocationController
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'timezone' => ['sometimes', 'required', 'timezone', 'max:64'],
+            'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $location->update($data);
+        DB::transaction(function () use ($data, $location, $request): void {
+            $location = Location::query()->lockForUpdate()->findOrFail($location->getKey());
+            $location->update($data);
+
+            if (($data['is_active'] ?? null) === false) {
+                $now = CarbonImmutable::now('UTC');
+                $staffIds = Staff::query()
+                    ->where('location_id', $location->getKey())
+                    ->pluck('id');
+
+                $bookings = Booking::query()
+                    ->whereIn('staff_id', $staffIds)
+                    ->whereIn('status', [
+                        BookingStatus::Pending->value,
+                        BookingStatus::Confirmed->value,
+                    ])
+                    ->where('starts_at', '>', $now)
+                    ->get();
+
+                foreach ($bookings as $booking) {
+                    app(CancelBookingAction::class)->execute(
+                        $booking,
+                        false,
+                        $request->user()?->getAuthIdentifier(),
+                        'Локация остановила работу',
+                    );
+                }
+            }
+        });
 
         return response()->json(['data' => $location->refresh()]);
     }

@@ -16,7 +16,15 @@ class Location extends Model
         'name',
         'address',
         'timezone',
+        'is_active',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+        ];
+    }
 
     public function staff(): HasMany
     {

@@ -134,6 +134,34 @@ it('creates staff only with locations and services from the current tenant', fun
         ->assertJsonValidationErrors('service_ids.0');
 });
 
+it('allows an owner to update and stop a location', function () {
+    $tenant = TenantFixtures::createTenant('location-management-tenant');
+    $owner = TenantFixtures::createMember($tenant);
+    $location = TenantFixtures::createLocation($tenant, 'Main');
+    $headers = ['X-Tenant' => (string) $tenant->getKey()];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->patchJson("/api/v1/locations/{$location->getKey()}", [
+            'name' => 'Центральный филиал',
+            'address' => 'Москва, Тверская улица, 1',
+            'timezone' => 'Europe/Moscow',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Центральный филиал')
+        ->assertJsonPath('data.address', 'Москва, Тверская улица, 1')
+        ->assertJsonPath('data.timezone', 'Europe/Moscow')
+        ->assertJsonPath('data.is_active', true);
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->patchJson("/api/v1/locations/{$location->getKey()}", [
+            'is_active' => false,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.is_active', false);
+});
+
 it('replaces weekly schedules atomically and rejects overlapping work ranges', function () {
     $tenant = TenantFixtures::createTenant('schedule-tenant');
     $owner = TenantFixtures::createMember($tenant);

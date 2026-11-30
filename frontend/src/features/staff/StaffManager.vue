@@ -16,6 +16,7 @@ interface Location {
   name: string
   address: string | null
   timezone: string
+  is_active: boolean
 }
 
 interface StaffDraft {
@@ -49,6 +50,8 @@ const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 const showLocationForm = ref(false)
+const activeTab = ref<'team' | 'locations'>('team')
+const editingLocationId = ref<number | null>(null)
 const accountBusyId = ref<number | null>(null)
 const generatedCredentials = ref<{
   staffId: number
@@ -155,6 +158,7 @@ const draft = reactive<StaffDraft>({
 })
 
 const activeServices = computed(() => services.value.filter((service) => service.is_active))
+const activeLocations = computed(() => locations.value.filter((location) => location.is_active))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -170,7 +174,7 @@ async function load(): Promise<void> {
     locations.value = locationsResponse.data.data
     services.value = servicesResponse.data.data
     if (!draft.location_id && locations.value.length) {
-      draft.location_id = locations.value[0].id
+      draft.location_id = activeLocations.value[0]?.id ?? null
     }
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить команду.').message
@@ -182,7 +186,7 @@ async function load(): Promise<void> {
 function resetForm(): void {
   editingId.value = null
   draft.display_name = ''
-  draft.location_id = locations.value[0]?.id ?? null
+  draft.location_id = activeLocations.value[0]?.id ?? null
   draft.service_ids = []
 }
 
@@ -401,25 +405,78 @@ async function createLocation(): Promise<void> {
   notice.value = ''
 
   try {
-    await api.post('/locations', {
+    const payload = {
       name: locationDraft.name.trim(),
       address: locationDraft.address.trim() || null,
       timezone: locationDraft.timezone,
-    })
+    }
+    if (editingLocationId.value) {
+      await api.patch(`/locations/${editingLocationId.value}`, payload)
+      notice.value = 'Филиал обновлён.'
+    } else {
+      await api.post('/locations', payload)
+      notice.value = 'Филиал добавлен.'
+    }
     locationDraft.name = ''
     locationDraft.address = ''
+    locationDraft.timezone = tenant.tenant?.timezone ?? 'UTC'
+    editingLocationId.value = null
     addressSuggestions.value = []
     addressSuggestionOpen.value = false
+    if (locationMarker) {
+      locationMarker.remove()
+      locationMarker = null
+    }
     showLocationForm.value = false
-    notice.value = 'Филиал добавлен.'
     await load()
   } catch (requestError) {
-    error.value = getApiProblem(requestError, 'Не удалось добавить филиал.').message
+    error.value = getApiProblem(requestError, 'Не удалось сохранить филиал.').message
   } finally {
     saving.value = false
   }
 }
 
+function openLocationForm(location?: Location): void {
+  editingLocationId.value = location?.id ?? null
+  locationDraft.name = location?.name ?? ''
+  locationDraft.address = location?.address ?? ''
+  locationDraft.timezone = location?.timezone ?? tenant.tenant?.timezone ?? 'UTC'
+  addressSuggestions.value = []
+  addressSuggestionOpen.value = false
+  showLocationForm.value = true
+  void nextTick(() => initLocationMap())
+}
+
+function toggleLocationForm(): void {
+  if (showLocationForm.value) {
+    showLocationForm.value = false
+    editingLocationId.value = null
+    return
+  }
+  openLocationForm()
+}
+
+async function setLocationActive(location: Location, isActive: boolean): Promise<void> {
+  if (
+    !isActive
+    && !window.confirm('Остановить филиал? Все будущие записи на этой локации будут отменены.')
+  ) {
+    return
+  }
+
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await api.patch(`/locations/${location.id}`, { is_active: isActive })
+    notice.value = isActive ? 'Работа филиала возобновлена.' : 'Филиал остановлен. Будущие записи отменены.'
+    await load()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось изменить статус филиала.').message
+  } finally {
+    saving.value = false
+  }
+}
 function clearGeneratedCredentials(): void {
   generatedCredentials.value = null
   passwordVisibility.reset()
@@ -503,16 +560,41 @@ onMounted(load)
         <h2>Команда и филиалы</h2>
         <p>Настройте специалистов и услуги, которые они проводят.</p>
       </div>
-      <BaseButton variant="secondary" @click="showLocationForm = !showLocationForm">
-        {{ showLocationForm ? 'Скрыть форму филиала' : 'Добавить филиал' }}
-      </BaseButton>
     </header>
+
+    <nav class="management-tabs" aria-label="Раздел управления">
+      <button
+        type="button"
+        :class="{ 'management-tabs__active': activeTab === 'team' }"
+        @click="activeTab = 'team'"
+      >
+        Команда
+      </button>
+      <button
+        type="button"
+        :class="{ 'management-tabs__active': activeTab === 'locations' }"
+        @click="activeTab = 'locations'"
+      >
+        Филиалы
+      </button>
+    </nav>
 
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message message--success" role="status">{{ notice }}</p>
 
-    <section v-if="showLocationForm" class="editor-card">
-      <h3>Новый филиал</h3>
+    <template v-if="activeTab === 'locations'">
+      <section class="editor-card location-toolbar">
+        <div>
+          <h3>Филиалы</h3>
+          <p>Создавайте локации и управляйте их работой.</p>
+        </div>
+        <BaseButton variant="secondary" @click="toggleLocationForm">
+          {{ showLocationForm ? 'Скрыть форму' : 'Добавить филиал' }}
+        </BaseButton>
+      </section>
+
+      <section v-if="showLocationForm" class="editor-card">
+      <h3>{{ editingLocationId ? 'Изменить филиал' : 'Новый филиал' }}</h3>
       <form class="location-form" @submit.prevent="createLocation">
         <label class="field">
           <span>Название</span>
@@ -571,6 +653,39 @@ onMounted(load)
       </form>
     </section>
 
+      <div v-if="locations.length" class="location-list">
+        <article
+          v-for="location in locations"
+          :key="location.id"
+          class="location-card"
+          :class="{ 'location-card--inactive': !location.is_active }"
+        >
+          <div>
+            <span class="location-card__status">
+              {{ location.is_active ? 'Работает' : 'Остановлен' }}
+            </span>
+            <h3>{{ location.name }}</h3>
+            <p>{{ location.address || 'Адрес не указан' }}</p>
+            <p>{{ location.timezone }}</p>
+          </div>
+          <div class="location-card__actions">
+            <BaseButton variant="secondary" @click="openLocationForm(location)">
+              Изменить
+            </BaseButton>
+            <BaseButton
+              :variant="location.is_active ? 'ghost' : 'secondary'"
+              :loading="saving"
+              @click="setLocationActive(location, !location.is_active)"
+            >
+              {{ location.is_active ? 'Остановить работу' : 'Возобновить работу' }}
+            </BaseButton>
+          </div>
+        </article>
+      </div>
+      <div v-else class="state-card">Филиалов пока нет.</div>
+    </template>
+
+    <template v-else>
     <section class="editor-card">
       <header class="section-heading">
         <h3>{{ editingId ? 'Изменить специалиста' : 'Добавить специалиста' }}</h3>
@@ -584,7 +699,7 @@ onMounted(load)
         <label class="field">
           <span>Филиал</span>
           <select v-model.number="draft.location_id" required>
-            <option v-for="location in locations" :key="location.id" :value="location.id">
+            <option v-for="location in activeLocations" :key="location.id" :value="location.id">
               {{ location.name }}
             </option>
           </select>
@@ -603,7 +718,7 @@ onMounted(load)
             Сначала добавьте активные услуги.
           </p>
         </fieldset>
-        <BaseButton type="submit" :loading="saving" :disabled="!locations.length">
+        <BaseButton type="submit" :loading="saving" :disabled="!activeLocations.length">
           {{ editingId ? 'Сохранить изменения' : 'Добавить специалиста' }}
         </BaseButton>
       </form>
@@ -716,6 +831,7 @@ onMounted(load)
         </section>
       </article>
     </div>
+    </template>
   </section>
 </template>
 
@@ -746,6 +862,85 @@ onMounted(load)
   color: #758078;
   font-size: 0.84rem;
   margin: 0.3rem 0 0;
+}
+
+.management-tabs {
+  background: #edf2ed;
+  border-radius: 0.75rem;
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  width: fit-content;
+}
+
+.management-tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 0.55rem;
+  color: #68776d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 750;
+  padding: 0.65rem 0.85rem;
+}
+
+.management-tabs button.management-tabs__active {
+  background: #fff;
+  box-shadow: 0 2px 8px #20372a12;
+  color: #234f43;
+}
+
+.location-toolbar,
+.location-card,
+.location-card__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.location-toolbar h3,
+.location-card h3 {
+  color: #30493b;
+  margin: 0;
+}
+
+.location-toolbar p,
+.location-card p {
+  color: #758078;
+  font-size: 0.82rem;
+  margin: 0.25rem 0 0;
+}
+
+.location-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.location-card {
+  background: #fff;
+  border: 1px solid #e6ece6;
+  border-radius: 0.95rem;
+  padding: 1rem;
+}
+
+.location-card--inactive {
+  background: #fafbf9;
+  opacity: 0.75;
+}
+
+.location-card__status {
+  color: #688372;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.location-card__actions {
+  justify-content: flex-end;
 }
 
 .editor-card,

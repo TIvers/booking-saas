@@ -43,6 +43,9 @@ class SlotController
 
         $staff = Staff::query()->with('location')->findOrFail($data['staff_id']);
         $service = Service::query()->findOrFail($data['service_id']);
+        if (! $staff->location->is_active) {
+            return response()->json(['data' => []]);
+        }
 
         if (! $staff->services()->where('services.id', $service->getKey())->exists()) {
             throw ValidationException::withMessages([

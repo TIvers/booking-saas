@@ -33,7 +33,7 @@ class StaffController
     {
         $staff = Staff::query()
             ->with([
-                'location:id,name,timezone',
+                'location:id,name,timezone,is_active',
                 'services' => fn (BelongsToMany $query) => $query->orderBy('name'),
             ])
             ->orderBy('display_name')
@@ -68,6 +68,7 @@ class StaffController
     public function show(Staff $staff): JsonResponse
     {
         abort_unless($staff->is_active, 404);
+        abort_unless($staff->location->is_active, 404);
 
         return response()->json([
             'data' => $this->loadPublicRelations($staff),
@@ -226,8 +227,9 @@ class StaffController
     {
         return Staff::query()
             ->where('is_active', true)
+            ->whereHas('location', fn (Builder $query): Builder => $query->where('is_active', true))
             ->with([
-                'location:id,name,timezone',
+                'location:id,name,timezone,is_active',
                 'services' => fn (BelongsToMany $query) => $query
                     ->where('is_active', true)
                     ->orderBy('name'),
@@ -273,7 +275,9 @@ class StaffController
             'location_id' => [
                 $required,
                 'integer',
-                Rule::exists('locations', 'id')->where('tenant_id', $tenantId),
+                Rule::exists('locations', 'id')
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true),
             ],
             'display_name' => [$required, 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],

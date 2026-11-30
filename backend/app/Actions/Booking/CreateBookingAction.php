@@ -42,6 +42,12 @@ class CreateBookingAction
                 $service = Service::query()->findOrFail($service->getKey());
                 $staff = Staff::query()->with('location')->findOrFail($staff->getKey());
 
+                if (! $staff->location->is_active) {
+                    throw ValidationException::withMessages([
+                        'staff_id' => ['Эта локация остановила работу. Новые записи недоступны.'],
+                    ]);
+                }
+
                 if (! $service->is_active || ! $staff->is_active) {
                     throw ValidationException::withMessages([
                         'service_id' => ['The selected service or staff member is not active.'],
