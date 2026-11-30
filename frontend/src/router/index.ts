@@ -36,6 +36,12 @@ import SupportView from '@/features/support/SupportView.vue'
 import SupportConversationView from '@/features/support/SupportConversationView.vue'
 import OrganizationReviewsView from '@/features/reviews/OrganizationReviewsView.vue'
 import OrganizationOnboardingView from '@/views/OrganizationOnboardingView.vue'
+import {
+  clearTenantTelegramContext,
+  getTenantTelegramSlug,
+  isTenantTelegramWebApp,
+  rememberTenantTelegramSlug,
+} from '@/composables/useTenantTelegramApp'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -319,13 +325,12 @@ router.beforeEach(async (to) => {
     ? to.query.tenant
     : null
   const tenantSlug = routeTenantSlug ?? loginTenantSlug
-  const isTenantTelegramApp = Boolean(window.Telegram?.WebApp)
-    && new URLSearchParams(window.location.search).get('tg_bot') === 'tenant'
+  const tenantTelegramApp = isTenantTelegramWebApp()
 
-  if (isTenantTelegramApp && routeTenantSlug) {
-    window.sessionStorage.setItem('tenant-telegram-slug', routeTenantSlug)
-  } else if (!isTenantTelegramApp) {
-    window.sessionStorage.removeItem('tenant-telegram-slug')
+  if (tenantTelegramApp && routeTenantSlug) {
+    rememberTenantTelegramSlug(routeTenantSlug)
+  } else if (!window.Telegram?.WebApp) {
+    clearTenantTelegramContext()
   }
 
   if (
@@ -345,8 +350,8 @@ router.beforeEach(async (to) => {
   }
 
   if (!tenantSlug) {
-    if (isTenantTelegramApp) {
-      const telegramTenantSlug = window.sessionStorage.getItem('tenant-telegram-slug')
+    if (tenantTelegramApp) {
+      const telegramTenantSlug = getTenantTelegramSlug()
       if (telegramTenantSlug) {
         return { name: 'booking', params: { tenantSlug: telegramTenantSlug } }
       }

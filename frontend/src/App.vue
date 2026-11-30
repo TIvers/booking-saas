@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
+import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 
 const auth = useAuthStore()
 const tenant = useTenantStore()
@@ -16,10 +17,7 @@ const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
 const router = useRouter()
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
-const isTenantTelegramApp = computed(
-  () => isTelegramWebApp.value
-    && new URLSearchParams(window.location.search).get('tg_bot') === 'tenant',
-)
+const isTenantTelegramApp = computed(() => isTenantTelegramWebApp())
 const mainTelegramUsername = ref('')
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',

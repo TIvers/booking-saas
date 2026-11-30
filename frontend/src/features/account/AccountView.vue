@@ -10,6 +10,7 @@ import EmailVerificationPrompt from '@/features/auth/EmailVerificationPrompt.vue
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
 import { useAuthStore } from '@/stores/auth'
 import type { EmailVerificationChallenge } from '@/stores/auth'
+import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 
 const props = withDefaults(defineProps<{
   section?: 'all' | 'personal' | 'security'
@@ -56,7 +57,7 @@ const canLinkTelegram = computed(
   () => canLinkProviders.value && auth.role === 'customer',
 )
 const telegramBot = computed<'main' | 'tenant'>(() =>
-  new URLSearchParams(window.location.search).get('tg_bot') === 'tenant' ? 'tenant' : 'main',
+  isTenantTelegramWebApp() ? 'tenant' : 'main',
 )
 
 function formatRussianPhone(value: string): string {

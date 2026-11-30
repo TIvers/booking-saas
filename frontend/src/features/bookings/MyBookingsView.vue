@@ -8,6 +8,7 @@ import { dateInTimezone, formatMoney, formatSlotDateTime, formatSlotTime } from 
 import { getRescheduleChanges, rescheduleHistoryTooltip } from '@/composables/rescheduleHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
+import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 
 interface BookingPageResponse extends ApiResponse<BookingRecord[]> {
   meta: PaginatedMeta
@@ -234,9 +235,7 @@ async function connectTelegramNotifications(): Promise<void> {
 
   try {
     const webApp = window.Telegram?.WebApp
-    const bot = new URLSearchParams(window.location.search).get('tg_bot') === 'tenant'
-      ? 'tenant'
-      : 'main'
+    const bot = isTenantTelegramWebApp() ? 'tenant' : 'main'
 
     if (!telegramSettings.value.telegram_linked && webApp?.initData) {
       await api.post('/auth/telegram/link', { init_data: webApp.initData, bot })

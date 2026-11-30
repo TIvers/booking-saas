@@ -8,6 +8,7 @@ import type { ApiResponse } from '@/api/types'
 import EmailVerificationPrompt from './EmailVerificationPrompt.vue'
 import { preferredEmailVerificationChannel } from './emailVerification'
 import { useAuthStore, type EmailVerificationChallenge } from '@/stores/auth'
+import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 
 const props = defineProps<{
   initialMode?: 'login' | 'register'
@@ -49,7 +50,7 @@ const telegramLoginNonce = ref('')
 const telegramError = ref('')
 const telegramAvailable = computed(() => Boolean(window.Telegram?.WebApp?.initData))
 const telegramBot = computed<'main' | 'tenant'>(() =>
-  new URLSearchParams(window.location.search).get('tg_bot') === 'tenant' ? 'tenant' : 'main',
+  isTenantTelegramWebApp() ? 'tenant' : 'main',
 )
 
 function chooseMode(nextMode: 'login' | 'register'): void {
