@@ -221,7 +221,10 @@ async function initLocationMap(): Promise<void> {
 
   locationMap = L.map(locationMapElement.value, {
     scrollWheelZoom: false,
+    attributionControl: false,
   }).setView([55.7558, 37.6173], 4)
+
+  L.control.attribution({ prefix: false }).addTo(locationMap)
 
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
