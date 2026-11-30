@@ -119,16 +119,14 @@ function formatUtcOffset(timezone: string): string {
     }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value
 
     const match = offsetName?.match(/GMT([+-])(\d{1,2})(:?)(\d{2})?/)
-    if (!match) return 'UTC+0'
+    if (!match) return 'UTC+00:00'
 
     const sign = match[1]
-    const hours = String(Number(match[2]))
-    const minutes = match[4] && Number(match[4]) !== 0
-      ? `:${match[4]}`
-      : ''
-    return `UTC${sign}${hours}${minutes}`
+    const hours = String(Number(match[2])).padStart(2, '0')
+    const minutes = match[4] ? match[4].padStart(2, '0') : '00'
+    return `UTC${sign}${hours}:${minutes}`
   } catch {
-    return 'UTC+0'
+    return 'UTC+00:00'
   }
 }
 
