@@ -226,6 +226,17 @@ onMounted(loadMainTelegramBot)
           <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
             Профиль
           </RouterLink>
+          <RouterLink v-if="!auth.isAuthenticated" :to="loginLocation">
+            Войти в аккаунт
+          </RouterLink>
+          <BaseButton
+            v-if="auth.isAuthenticated"
+            class="site-nav__logout"
+            variant="ghost"
+            @click="logout"
+          >
+            Выйти
+          </BaseButton>
           <BaseButton
             v-if="mainTelegramUsername"
             class="site-nav__main-bot"
