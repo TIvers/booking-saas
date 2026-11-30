@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import tzlookup from 'tz-lookup'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, getApiProblem } from '@/api/client'
@@ -109,6 +110,18 @@ const timezoneOptions = [
   { value: 'Asia/Tokyo', label: 'UTC+09:00 — Токио' },
   { value: 'Australia/Sydney', label: 'UTC+10:00 — Сидней' },
 ]
+
+function applyTimezoneForCoordinates(latitude: number, longitude: number): void {
+  const timezone = tzlookup(latitude, longitude)
+  if (!timezoneOptions.some((option) => option.value === timezone)) {
+    timezoneOptions.push({
+      value: timezone,
+      label: `${timezone} — Автоматически определённый пояс`,
+    })
+  }
+  locationDraft.timezone = timezone
+}
+
 const draft = reactive<StaffDraft>({
   display_name: '',
   location_id: null,
@@ -209,6 +222,7 @@ async function setActive(member: StaffMember, active: boolean): Promise<void> {
 
 async function reverseGeocode(latitude: number, longitude: number): Promise<void> {
   reverseGeocoding.value = true
+  applyTimezoneForCoordinates(latitude, longitude)
   try {
     const response = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=ru`,
@@ -287,6 +301,7 @@ function selectAddressSuggestion(suggestion: AddressSuggestion): void {
   const longitude = Number(suggestion.lon)
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !locationMap) return
 
+  applyTimezoneForCoordinates(latitude, longitude)
   const latLng = L.latLng(latitude, longitude)
   if (locationMarker) {
     locationMarker.setLatLng(latLng)
@@ -308,7 +323,7 @@ async function initLocationMap(): Promise<void> {
   if (!locationMapElement.value || locationMap) return
 
   locationMap = L.map(locationMapElement.value, {
-    scrollWheelZoom: false,
+    scrollWheelZoom: true,
     attributionControl: false,
   }).setView([55.7558, 37.6173], 4)
 
@@ -320,6 +335,7 @@ async function initLocationMap(): Promise<void> {
   }).addTo(locationMap)
 
   locationMap.on('click', (event: L.LeafletMouseEvent) => {
+    applyTimezoneForCoordinates(event.latlng.lat, event.latlng.lng)
     if (locationMarker) {
       locationMarker.setLatLng(event.latlng)
     } else {
