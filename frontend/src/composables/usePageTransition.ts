@@ -3,8 +3,9 @@ function createCubeOverlay(direction: 'exit' | 'enter'): HTMLDivElement {
   overlay.className = `page-cube-transition page-cube-transition--${direction}`
   overlay.setAttribute('aria-hidden', 'true')
 
-  const columns = 10
-  const rows = 7
+  const columns = 12
+  const rows = 8
+  overlay.style.background = '#101512'
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const cube = document.createElement('span')

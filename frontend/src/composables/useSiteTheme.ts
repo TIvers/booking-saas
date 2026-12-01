@@ -1,8 +1,9 @@
-export type SiteTheme = 'editorial' | 'dark-bento' | 'friendly' | 'brutal'
+export type SiteTheme = 'standard' | 'editorial' | 'dark-bento' | 'friendly' | 'brutal'
 
 const STORAGE_KEY = 'booking-saas-main-theme'
 
 const THEME_COLORS: Record<SiteTheme, string> = {
+  standard: '#f5f7f3',
   editorial: '#f1eee5',
   'dark-bento': '#071226',
   friendly: '#edf8f6',
@@ -11,9 +12,13 @@ const THEME_COLORS: Record<SiteTheme, string> = {
 
 export function getSavedSiteTheme(): SiteTheme {
   const saved = window.localStorage.getItem(STORAGE_KEY)
-  return saved === 'dark-bento' || saved === 'friendly' || saved === 'brutal'
+  return saved === 'standard'
+    || saved === 'editorial'
+    || saved === 'dark-bento'
+    || saved === 'friendly'
+    || saved === 'brutal'
     ? saved
-    : 'editorial'
+    : 'standard'
 }
 
 export function applySavedSiteTheme(): void {

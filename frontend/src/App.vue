@@ -40,7 +40,7 @@ watch(
   () => tenant.slug,
   (slug) => {
     document.documentElement.dataset.siteTheme = slug
-      ? 'editorial'
+      ? 'standard'
       : getSavedSiteTheme()
   },
   { immediate: true },
@@ -373,6 +373,22 @@ onMounted(() => {
 }
 
 :root,
+:root[data-site-theme="standard"] {
+  --theme-page: #f5f7f3;
+  --theme-surface: #ffffff;
+  --theme-surface-strong: #f1f5f1;
+  --theme-text: #23352b;
+  --theme-muted: #66776c;
+  --theme-primary: #204c43;
+  --theme-accent: #c88716;
+  --theme-border: #e2e8e2;
+  --theme-header: #ffffff;
+  --theme-radius: .8rem;
+  --theme-shadow: none;
+  --theme-heading-font: Inter, ui-sans-serif, system-ui, sans-serif;
+  --theme-body-font: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
 :root[data-site-theme="editorial"] {
   --theme-page: #f1eee5;
   --theme-surface: #fffef9;
@@ -773,6 +789,9 @@ input:focus-visible {
 
 .page-cube-transition__cube {
   background: #101512;
+  border: 0;
+  box-shadow: none;
+  margin: -1px;
   position: absolute;
   will-change: transform, opacity;
 }
@@ -788,9 +807,8 @@ input:focus-visible {
 }
 
 @keyframes cube-disintegrate {
-  0% { opacity: 0; transform: scale(.15) rotate(-8deg); }
-  35% { opacity: 1; transform: scale(.92) rotate(2deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0); }
+  0% { opacity: 0; transform: scale(.96); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 @keyframes cube-assemble {

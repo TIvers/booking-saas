@@ -11,7 +11,6 @@ import type {
   PublicReview,
   ReviewListing,
 } from '@/api/types'
-import { runPageEnterTransition, runPageExitTransition } from '@/composables/usePageTransition'
 import {
   applySiteTheme,
   getSavedSiteTheme,
@@ -161,6 +160,7 @@ const themes: Array<{
   name: string
   description: string
 }> = [
+  { id: 'standard', name: 'Стандартный', description: 'Исходный стиль сервиса' },
   { id: 'editorial', name: 'Редакция', description: 'Светлая типографика' },
   { id: 'dark-bento', name: 'Тёмный bento', description: 'Глубокий и технологичный' },
   { id: 'friendly', name: 'Дружелюбный', description: 'Мягкие формы и пастель' },
@@ -174,9 +174,7 @@ async function selectMainTheme(theme: SiteTheme, event: MouseEvent): Promise<voi
 }
 
 async function openOrganization(slug: string): Promise<void> {
-  await runPageExitTransition()
   await router.push({ name: 'booking', params: { tenantSlug: slug } })
-  runPageEnterTransition()
 }
 
 onMounted(load)
@@ -466,7 +464,7 @@ onMounted(load)
 .marketplace-footer p { font-size: .85rem; margin: 0; }
 .marketplace-footer a { color: #31574e; font-size: .88rem; }
 .theme-customizer {
-  align-items: end;
+  align-items: center;
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius);
@@ -477,8 +475,9 @@ onMounted(load)
   padding: clamp(1rem, 3vw, 1.5rem);
 }
 .theme-customizer__copy h2 { color: var(--theme-text); font-family: var(--theme-heading-font); margin: 0; }
+.theme-customizer__copy { align-self: center; }
 .theme-customizer__copy > p:last-child { color: var(--theme-muted); line-height: 1.55; margin: .45rem 0 0; }
-.theme-options { display: grid; gap: .65rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.theme-options { display: grid; gap: .65rem; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .theme-option {
   align-items: stretch;
   background: var(--theme-surface);
@@ -491,6 +490,9 @@ onMounted(load)
   min-width: 0;
   padding: .55rem;
   text-align: left;
+  min-height: 7.8rem;
+  overflow: hidden;
+  box-sizing: border-box;
   transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 .theme-option:hover { transform: translateY(-3px); }
@@ -499,6 +501,8 @@ onMounted(load)
 .theme-option__preview span { background: currentColor; border-radius: 3px; display: block; opacity: .75; }
 .theme-option__preview span:last-child { grid-column: 1 / -1; opacity: .35; }
 .theme-option--editorial { background: #fffef9; color: #31574e; }
+.theme-option--standard { background: #fff; color: #204c43; border-radius: .75rem; }
+.theme-option--standard .theme-option__preview { background: #f5f7f3; border-radius: .4rem; }
 .theme-option--editorial .theme-option__preview { background: #f1eee5; }
 .theme-option--editorial .theme-option__preview span { border-radius: 0; }
 .theme-option--dark-bento { background: #101b31; color: #d8ff5f; }
@@ -509,9 +513,9 @@ onMounted(load)
 .theme-option--friendly .theme-option__preview span:nth-child(2) { background: #f6cfd0; }
 .theme-option--brutal { background: #fffdf2; border: 2px solid #171717; border-radius: 0; box-shadow: 3px 3px 0 #171717; color: #171717; font-family: "Courier New", monospace; }
 .theme-option--brutal .theme-option__preview { background: #f4cf2f; border: 2px solid #171717; border-radius: 0; }
-.theme-option__copy { display: grid; gap: .12rem; min-width: 0; }
-.theme-option__copy strong { font-size: .82rem; }
-.theme-option__copy small { color: currentColor; font-size: .68rem; opacity: .68; }
+.theme-option__copy { display: grid; gap: .12rem; min-width: 0; overflow: hidden; }
+.theme-option__copy strong { font-size: .82rem; overflow-wrap: anywhere; }
+.theme-option__copy small { color: currentColor; font-size: .68rem; opacity: .68; overflow-wrap: anywhere; }
 .marketplace { color: var(--theme-text); }
 .marketplace-hero,
 .organization-card,
@@ -554,6 +558,9 @@ onMounted(load)
 .review-card,
 .news-card { border-color: var(--theme-border); }
 .success-message { background: var(--theme-surface-strong); color: var(--theme-primary); }
+@media (max-width: 900px) {
+  .theme-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
   .marketplace { gap: 1.5rem; }
   .connect-link { width: 100%; justify-content: center; }

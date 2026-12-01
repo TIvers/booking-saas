@@ -42,6 +42,7 @@ import {
   isTenantTelegramWebApp,
   rememberTenantTelegramSlug,
 } from '@/composables/useTenantTelegramApp'
+import { runPageEnterTransition, runPageExitTransition } from '@/composables/usePageTransition'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -321,7 +322,11 @@ export const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  const fromTenantSlug = typeof from.params.tenantSlug === 'string' ? from.params.tenantSlug : null
+  const toTenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : null
+  const crossingOrganizationContext = Boolean(fromTenantSlug) !== Boolean(toTenantSlug)
+  if (crossingOrganizationContext) await runPageExitTransition()
   const platformRequired = to.matched.some((record) => record.meta.requiresPlatform)
   const platform = usePlatformAuthStore()
   const tenant = useTenantStore()
@@ -485,4 +490,12 @@ router.beforeEach(async (to) => {
   }
 
   return true
+})
+
+router.afterEach((to, from) => {
+  const fromTenantSlug = typeof from.params.tenantSlug === 'string' ? from.params.tenantSlug : null
+  const toTenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : null
+  if (Boolean(fromTenantSlug) !== Boolean(toTenantSlug)) {
+    runPageEnterTransition()
+  }
 })
