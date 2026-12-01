@@ -784,36 +784,35 @@ input:focus-visible {
 }
 
 .page-cube-transition {
+  display: grid;
   overflow: hidden;
 }
 
 .page-cube-transition__cube {
   background: #101512;
   border: 0;
-  box-shadow: none;
-  margin: -1px;
-  position: absolute;
+  box-shadow: 0 0 0 1px #101512;
+  min-width: 0;
+  min-height: 0;
   will-change: transform, opacity;
 }
 
 .page-cube-transition--exit .page-cube-transition__cube {
-  animation: cube-disintegrate 300ms cubic-bezier(.55,.05,.35,1) forwards;
+  animation: cube-cover 280ms cubic-bezier(.55,.05,.35,1) both;
 }
 
 .page-cube-transition--enter .page-cube-transition__cube {
-  opacity: 1;
-  animation: cube-assemble 300ms cubic-bezier(.55,.05,.35,1) forwards;
-  animation-delay: inherit;
+  animation: cube-reveal 280ms cubic-bezier(.55,.05,.35,1) both;
 }
 
-@keyframes cube-disintegrate {
-  0% { opacity: 0; transform: scale(.96); }
+@keyframes cube-cover {
+  0% { opacity: 0; transform: scale(.02); }
   100% { opacity: 1; transform: scale(1); }
 }
 
-@keyframes cube-assemble {
+@keyframes cube-reveal {
   0% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(.08) rotate(10deg); }
+  100% { opacity: 0; transform: scale(.02); }
 }
 
 .impersonation-banner {

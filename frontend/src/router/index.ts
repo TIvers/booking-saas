@@ -42,7 +42,11 @@ import {
   isTenantTelegramWebApp,
   rememberTenantTelegramSlug,
 } from '@/composables/useTenantTelegramApp'
-import { runPageEnterTransition, runPageExitTransition } from '@/composables/usePageTransition'
+import {
+  cancelPageTransition,
+  runPageEnterTransition,
+  runPageExitTransition,
+} from '@/composables/usePageTransition'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -322,9 +326,15 @@ export const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
+function routeTenantContextSlug(route: { name: unknown; params: Record<string, unknown>; query: Record<string, unknown> }): string | null {
+  if (typeof route.params.tenantSlug === 'string') return route.params.tenantSlug
+  if (route.name === 'login' && typeof route.query.tenant === 'string') return route.query.tenant
+  return null
+}
+
 router.beforeEach(async (to, from) => {
-  const fromTenantSlug = typeof from.params.tenantSlug === 'string' ? from.params.tenantSlug : null
-  const toTenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : null
+  const fromTenantSlug = routeTenantContextSlug(from)
+  const toTenantSlug = routeTenantContextSlug(to)
   const crossingOrganizationContext = Boolean(fromTenantSlug) !== Boolean(toTenantSlug)
   if (crossingOrganizationContext) await runPageExitTransition()
   const platformRequired = to.matched.some((record) => record.meta.requiresPlatform)
@@ -492,9 +502,14 @@ router.beforeEach(async (to, from) => {
   return true
 })
 
-router.afterEach((to, from) => {
-  const fromTenantSlug = typeof from.params.tenantSlug === 'string' ? from.params.tenantSlug : null
-  const toTenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : null
+router.afterEach((to, from, failure) => {
+  if (failure) {
+    cancelPageTransition()
+    return
+  }
+
+  const fromTenantSlug = routeTenantContextSlug(from)
+  const toTenantSlug = routeTenantContextSlug(to)
   if (Boolean(fromTenantSlug) !== Boolean(toTenantSlug)) {
     runPageEnterTransition()
   }
