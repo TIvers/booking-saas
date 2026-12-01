@@ -721,6 +721,40 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   background: var(--theme-surface);
 }
+:root[data-site-theme="brutal"] .customer-profile__menu,
+:root[data-site-theme="brutal"] .account-card,
+:root[data-site-theme="brutal"] .booking-card,
+:root[data-site-theme="brutal"] .customer-bookings .state-card {
+  border: 3px solid var(--theme-border);
+  border-radius: 0;
+  box-shadow: 8px 8px 0 var(--theme-border);
+}
+:root[data-site-theme="brutal"] .customer-profile__menu a.router-link-active,
+:root[data-site-theme="brutal"] .booking-card__status {
+  background: var(--theme-accent);
+  border: 2px solid var(--theme-border);
+  border-radius: 0;
+  color: var(--theme-text);
+}
+:root[data-site-theme="brutal"] .field input {
+  border: 2px solid var(--theme-border);
+  border-radius: 0;
+}
+:root[data-site-theme="brutal"] .base-button.base-button {
+  border: 2px solid var(--theme-border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--theme-border);
+  font-family: var(--theme-body-font);
+  text-transform: uppercase;
+}
+:root[data-site-theme="brutal"] .base-button.base-button--primary {
+  background: var(--theme-accent);
+  color: var(--theme-text);
+}
+:root[data-site-theme="brutal"] .base-button.base-button--secondary {
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
 :root[data-site-theme="brutal"] .connect-link {
   border: 2px solid var(--theme-border);
   border-radius: 0;

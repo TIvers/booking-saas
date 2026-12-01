@@ -544,19 +544,20 @@ onMounted(() => {
 }
 
 .page-heading h1 {
-  color: #23392d;
+  color: var(--theme-text);
+  font-family: var(--theme-heading-font);
   font-size: 1.5rem;
   margin: 0;
 }
 
 .page-heading p:not(.eyebrow) {
-  color: #758078;
+  color: var(--theme-muted);
   font-size: 0.86rem;
   margin: 0.35rem 0 0;
 }
 
 .eyebrow {
-  color: #678076;
+  color: var(--theme-muted);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.15em;
@@ -564,16 +565,18 @@ onMounted(() => {
 }
 
 .account-card {
-  background: #fff;
-  border: 1px solid #e6ece6;
-  border-radius: 0.95rem;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
   display: grid;
   gap: 0.85rem;
   padding: 1.1rem;
 }
 
 .account-card h2 {
-  color: #30493b;
+  color: var(--theme-text);
+  font-family: var(--theme-heading-font);
   font-size: 1rem;
   margin: 0;
 }
@@ -590,16 +593,16 @@ onMounted(() => {
 }
 
 .field span {
-  color: #65756b;
+  color: var(--theme-muted);
   font-size: 0.8rem;
   font-weight: 700;
 }
 
 .field input {
-  background: #fff;
-  border: 1px solid #d5dfd8;
-  border-radius: 0.6rem;
-  color: #23392d;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: calc(var(--theme-radius) * 0.65);
+  color: var(--theme-text);
   font: inherit;
   min-height: 2.7rem;
   padding: 0.55rem 0.65rem;
@@ -608,7 +611,7 @@ onMounted(() => {
 .field small,
 .help-text,
 .section-heading p {
-  color: #758078;
+  color: var(--theme-muted);
   font-size: 0.78rem;
   line-height: 1.5;
   margin: 0;
@@ -620,7 +623,7 @@ onMounted(() => {
 
 .connection-row {
   align-items: center;
-  border-top: 1px solid #edf1ed;
+  border-top: 1px solid var(--theme-border);
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -634,11 +637,11 @@ onMounted(() => {
 }
 
 .connection-row strong {
-  color: #30493b;
+  color: var(--theme-text);
 }
 
 .connection-row span {
-  color: #758078;
+  color: var(--theme-muted);
   font-size: 0.8rem;
 }
 
@@ -648,7 +651,7 @@ onMounted(() => {
 }
 
 .message {
-  border-radius: 0.65rem;
+  border-radius: var(--theme-radius);
   font-size: 0.83rem;
   margin: 0;
   padding: 0.7rem 0.85rem;

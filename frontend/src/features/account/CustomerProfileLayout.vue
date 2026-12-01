@@ -50,13 +50,14 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
 }
 
 .customer-profile__heading h1 {
-  color: #23392d;
+  color: var(--theme-text);
   font-size: clamp(1.7rem, 4vw, 2.4rem);
+  font-family: var(--theme-heading-font);
   margin: 0;
 }
 
 .customer-profile__heading p {
-  color: #758078;
+  color: var(--theme-muted);
   margin: 0.35rem 0 0;
 }
 
@@ -68,9 +69,10 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
 }
 
 .customer-profile__menu {
-  background: #fff;
-  border: 1px solid #e6ece6;
-  border-radius: 0.95rem;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
   display: grid;
   gap: 0.25rem;
   padding: 0.55rem;
@@ -79,16 +81,16 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
 }
 
 .customer-profile__menu a {
-  border-radius: 0.65rem;
-  color: #40564a;
+  border-radius: calc(var(--theme-radius) * 0.7);
+  color: var(--theme-muted);
   font-weight: 650;
   padding: 0.75rem 0.85rem;
   text-decoration: none;
 }
 
 .customer-profile__menu a.router-link-active {
-  background: #edf3ef;
-  color: #204c43;
+  background: var(--theme-surface-strong);
+  color: var(--theme-primary);
 }
 
 .customer-profile__content {

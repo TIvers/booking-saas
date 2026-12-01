@@ -106,14 +106,15 @@ onMounted(load)
 .customer-bookings__header > a,
 .booking-card__link,
 .state-card a {
-  color: #31574e;
+  color: var(--theme-primary);
   font-weight: 700;
   text-decoration: none;
 }
 
 .customer-bookings__header h1,
 .booking-card h2 {
-  color: #1b3026;
+  color: var(--theme-text);
+  font-family: var(--theme-heading-font);
   margin: 0;
 }
 
@@ -122,7 +123,7 @@ onMounted(load)
 }
 
 .eyebrow {
-  color: #678076;
+  color: var(--theme-muted);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.15em;
@@ -136,10 +137,10 @@ onMounted(load)
 
 .booking-card,
 .state-card {
-  background: #fff;
-  border: 1px solid #e6ece6;
-  border-radius: 1rem;
-  box-shadow: 0 12px 35px #20372a0a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
   padding: clamp(1rem, 3vw, 1.4rem);
 }
 
@@ -148,14 +149,14 @@ onMounted(load)
 }
 
 .booking-card p {
-  color: #68776e;
+  color: var(--theme-muted);
   margin: 0.35rem 0 0;
 }
 
 .booking-card__status {
-  background: #edf3ef;
-  border-radius: 999px;
-  color: #31574e;
+  background: var(--theme-surface-strong);
+  border-radius: var(--theme-radius);
+  color: var(--theme-primary);
   font-size: 0.78rem;
   font-weight: 700;
   padding: 0.35rem 0.65rem;
@@ -171,7 +172,7 @@ onMounted(load)
 }
 
 .state-card {
-  color: #68776e;
+  color: var(--theme-muted);
   line-height: 1.5;
 }
 
@@ -181,7 +182,7 @@ onMounted(load)
 
 .page-error {
   background: #fff1ef;
-  border-radius: 0.7rem;
+  border-radius: var(--theme-radius);
   color: #8d322c;
   margin: 0;
   padding: 0.8rem 1rem;

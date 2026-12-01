@@ -32,7 +32,7 @@ withDefaults(
 .base-button {
   align-items: center;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--theme-radius, 0.75rem);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -54,30 +54,30 @@ withDefaults(
 }
 
 .base-button--primary {
-  background: #204c43;
-  color: #fff;
+  background: var(--theme-primary, #204c43);
+  color: var(--theme-page, #fff);
 }
 
 .base-button--primary:not(:disabled):hover {
-  background: #173a33;
+  filter: brightness(0.92);
 }
 
 .base-button--secondary {
-  background: #e8eee9;
-  color: #204c43;
+  background: var(--theme-surface-strong, #e8eee9);
+  color: var(--theme-primary, #204c43);
 }
 
 .base-button--secondary:not(:disabled):hover {
-  background: #dce7df;
+  filter: brightness(0.96);
 }
 
 .base-button--ghost {
   background: transparent;
-  color: #31574e;
+  color: var(--theme-primary, #31574e);
 }
 
 .base-button--ghost:not(:disabled):hover {
-  background: #eff3ef;
+  background: var(--theme-surface-strong, #eff3ef);
 }
 
 .base-button__spinner {
