@@ -1,0 +1,62 @@
+export type SiteTheme = 'editorial' | 'dark-bento' | 'friendly' | 'brutal'
+
+const STORAGE_KEY = 'booking-saas-main-theme'
+
+const THEME_COLORS: Record<SiteTheme, string> = {
+  editorial: '#f1eee5',
+  'dark-bento': '#071226',
+  friendly: '#edf8f6',
+  brutal: '#f4cf2f',
+}
+
+export function getSavedSiteTheme(): SiteTheme {
+  const saved = window.localStorage.getItem(STORAGE_KEY)
+  return saved === 'dark-bento' || saved === 'friendly' || saved === 'brutal'
+    ? saved
+    : 'editorial'
+}
+
+export function applySavedSiteTheme(): void {
+  document.documentElement.dataset.siteTheme = getSavedSiteTheme()
+}
+
+export function applySiteTheme(theme: SiteTheme, originX: number, originY: number): Promise<void> {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div')
+    overlay.className = 'site-theme-transition'
+    overlay.style.setProperty('--theme-origin-x', `${originX}px`)
+    overlay.style.setProperty('--theme-origin-y', `${originY}px`)
+    document.body.appendChild(overlay)
+
+    overlay.animate(
+      [
+        { clipPath: `circle(0 at ${originX}px ${originY}px)`, background: '#101512' },
+        { clipPath: `circle(150vmax at ${originX}px ${originY}px)`, background: '#101512' },
+      ],
+      { duration: 360, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' },
+    ).finished.then(() => {
+      window.localStorage.setItem(STORAGE_KEY, theme)
+      document.documentElement.dataset.siteTheme = theme
+
+      overlay.animate(
+        [
+          {
+            clipPath: `circle(150vmax at ${originX}px ${originY}px)`,
+            background: THEME_COLORS[theme],
+          },
+          {
+            clipPath: `circle(0 at ${originX}px ${originY}px)`,
+            background: THEME_COLORS[theme],
+          },
+        ],
+        { duration: 420, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' },
+      ).finished.then(() => {
+        overlay.remove()
+        resolve()
+      })
+    }).catch(() => {
+      overlay.remove()
+      resolve()
+    })
+  })
+}

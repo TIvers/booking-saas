@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'
 import { router } from './router'
+import { applySavedSiteTheme } from '@/composables/useSiteTheme'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,6 +17,7 @@ const queryClient = new QueryClient({
 const telegramWebApp = window.Telegram?.WebApp
 telegramWebApp?.expand()
 telegramWebApp?.ready()
+applySavedSiteTheme()
 
 createApp(App)
   .use(createPinia())

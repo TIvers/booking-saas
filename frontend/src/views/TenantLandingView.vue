@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
@@ -11,6 +11,12 @@ import type {
   PublicReview,
   ReviewListing,
 } from '@/api/types'
+import { runPageEnterTransition, runPageExitTransition } from '@/composables/usePageTransition'
+import {
+  applySiteTheme,
+  getSavedSiteTheme,
+  type SiteTheme,
+} from '@/composables/useSiteTheme'
 
 const organizations = ref<MarketplaceOrganization[]>([])
 const news = ref<PublicNewsArticle[]>([])
@@ -23,8 +29,11 @@ const reviewError = ref('')
 const reviewRating = ref(0)
 const reviewBody = ref('')
 const reviewImages = ref<File[]>([])
+const editingPlatformReview = ref(false)
 const successMessage = ref('')
 const auth = useAuthStore()
+const router = useRouter()
+const activeMainTheme = ref(getSavedSiteTheme())
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',
 )
@@ -56,6 +65,7 @@ async function load(): Promise<void> {
   if (results[2].status === 'fulfilled') {
     platformReviews.value = results[2].value.data.data
     const ownReview = platformReviews.value.user_review
+    editingPlatformReview.value = false
     if (ownReview) {
       reviewRating.value = ownReview.rating
       reviewBody.value = ownReview.body
@@ -76,6 +86,27 @@ function updateReviewImages(event: Event): void {
     : ''
 }
 
+function startEditingPlatformReview(): void {
+  const review = platformReviews.value?.user_review
+  if (!review) return
+
+  reviewRating.value = review.rating
+  reviewBody.value = review.body
+  reviewImages.value = []
+  reviewError.value = ''
+  successMessage.value = ''
+  editingPlatformReview.value = true
+}
+
+function cancelEditingPlatformReview(): void {
+  const review = platformReviews.value?.user_review
+  reviewRating.value = review?.rating ?? 0
+  reviewBody.value = review?.body ?? ''
+  reviewImages.value = []
+  reviewError.value = ''
+  editingPlatformReview.value = false
+}
+
 async function submitPlatformReview(): Promise<void> {
   if (!reviewRating.value) {
     reviewError.value = 'Выберите оценку от 1 до 5 звёзд.'
@@ -94,6 +125,7 @@ async function submitPlatformReview(): Promise<void> {
     reviewImages.value.forEach((file) => data.append('images[]', file))
     await api.post('/platform-reviews', data)
     reviewImages.value = []
+    editingPlatformReview.value = false
     successMessage.value = 'Ваш отзыв о платформе сохранён.'
     await load()
   } catch (requestError) {
@@ -124,6 +156,29 @@ function reviewImagesDescription(review: PublicReview): string {
   return `${review.images.length} фото в отзыве`
 }
 
+const themes: Array<{
+  id: SiteTheme
+  name: string
+  description: string
+}> = [
+  { id: 'editorial', name: 'Редакция', description: 'Светлая типографика' },
+  { id: 'dark-bento', name: 'Тёмный bento', description: 'Глубокий и технологичный' },
+  { id: 'friendly', name: 'Дружелюбный', description: 'Мягкие формы и пастель' },
+  { id: 'brutal', name: 'Брутализм', description: 'Контраст и жёсткие рамки' },
+]
+
+async function selectMainTheme(theme: SiteTheme, event: MouseEvent): Promise<void> {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  await applySiteTheme(theme, rect.left + rect.width / 2, rect.top + rect.height / 2)
+  activeMainTheme.value = theme
+}
+
+async function openOrganization(slug: string): Promise<void> {
+  await runPageExitTransition()
+  await router.push({ name: 'booking', params: { tenantSlug: slug } })
+  runPageEnterTransition()
+}
+
 onMounted(load)
 </script>
 
@@ -143,6 +198,35 @@ onMounted(load)
       </RouterLink>
     </header>
 
+    <section id="themes" class="theme-customizer" aria-labelledby="theme-customizer-title">
+      <div class="theme-customizer__copy">
+        <p class="eyebrow">КАСТОМИЗАЦИЯ</p>
+        <h2 id="theme-customizer-title">Выберите стиль главной страницы</h2>
+        <p>Стиль сохраняется на этой странице и применяется ко всем общим разделам сервиса.</p>
+      </div>
+      <div class="theme-options" role="group" aria-label="Стили главной страницы">
+        <button
+          v-for="theme in themes"
+          :key="theme.id"
+          type="button"
+          class="theme-option"
+          :class="`theme-option--${theme.id}`"
+          :aria-pressed="activeMainTheme === theme.id"
+          @click="selectMainTheme(theme.id, $event)"
+        >
+          <span class="theme-option__preview" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+          <span class="theme-option__copy">
+            <strong>{{ theme.name }}</strong>
+            <small>{{ theme.description }}</small>
+          </span>
+        </button>
+      </div>
+    </section>
+
     <p v-if="error" class="page-error" role="alert">{{ error }}</p>
     <section id="services" class="marketplace-section">
       <div class="section-heading">
@@ -160,6 +244,7 @@ onMounted(load)
           <RouterLink
             class="organization-card__main"
             :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
+            @click.prevent="openOrganization(organization.slug)"
           >
             <span class="organization-icon" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -186,6 +271,7 @@ onMounted(load)
           <RouterLink
             class="organization-card__action"
             :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
+            @click.prevent="openOrganization(organization.slug)"
           >
             Перейти к услугам
             <span aria-hidden="true">→</span>
@@ -229,37 +315,57 @@ onMounted(load)
 
       <p v-if="reviewError" class="page-error" role="alert">{{ reviewError }}</p>
       <p v-if="successMessage" class="success-message" role="status">{{ successMessage }}</p>
-      <form
-        v-if="platformReviews?.authenticated"
-        class="platform-review-form"
-        @submit.prevent="submitPlatformReview"
-      >
-        <h3>{{ platformReviews.user_review ? 'Изменить свой отзыв' : 'Оставить отзыв о платформе' }}</h3>
-        <div class="rating-picker" role="group" aria-label="Оценка платформы">
-          <button
-            v-for="star in 5"
-            :key="star"
-            type="button"
-            :aria-label="`Оценка ${star} из 5`"
-            :aria-pressed="reviewRating === star"
-            @click="reviewRating = star"
-          >
-            {{ star <= reviewRating ? '★' : '☆' }}
-          </button>
-        </div>
-        <label class="review-field">
-          <span>Ваш отзыв</span>
-          <textarea v-model.trim="reviewBody" rows="3" required minlength="3" maxlength="5000" />
-        </label>
-        <label class="review-field">
-          <span>Изображения (необязательно, до 2)</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReviewImages" />
-        </label>
-        <p v-if="reviewImages.length" class="file-note">{{ reviewImages.map((file) => file.name).join(', ') }}</p>
-        <BaseButton type="submit" :loading="savingReview">
-          {{ platformReviews.user_review ? 'Сохранить изменения' : 'Опубликовать отзыв' }}
+      <template v-if="platformReviews?.authenticated">
+        <BaseButton
+          v-if="platformReviews.user_review && !editingPlatformReview"
+          variant="secondary"
+          @click="startEditingPlatformReview"
+        >
+          Изменить свой отзыв
         </BaseButton>
-      </form>
+        <form
+          v-if="!platformReviews.user_review || editingPlatformReview"
+          class="platform-review-form"
+          @submit.prevent="submitPlatformReview"
+        >
+          <h3>{{ platformReviews.user_review ? 'Редактирование отзыва' : 'Оставить отзыв о платформе' }}</h3>
+          <div class="rating-picker" role="group" aria-label="Оценка платформы">
+            <button
+              v-for="star in 5"
+              :key="star"
+              type="button"
+              :aria-label="`Оценка ${star} из 5`"
+              :aria-pressed="reviewRating === star"
+              @click="reviewRating = star"
+            >
+              {{ star <= reviewRating ? '★' : '☆' }}
+            </button>
+          </div>
+          <label class="review-field">
+            <span>Ваш отзыв</span>
+            <textarea v-model.trim="reviewBody" rows="3" required minlength="3" maxlength="5000" />
+          </label>
+          <label class="review-field">
+            <span>Изображения (необязательно, до 2)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReviewImages" />
+          </label>
+          <p v-if="reviewImages.length" class="file-note">{{ reviewImages.map((file) => file.name).join(', ') }}</p>
+          <div class="platform-review-form__actions">
+            <BaseButton type="submit" :loading="savingReview">
+              {{ platformReviews.user_review ? 'Сохранить изменения' : 'Опубликовать отзыв' }}
+            </BaseButton>
+            <BaseButton
+              v-if="platformReviews.user_review"
+              type="button"
+              variant="secondary"
+              :disabled="savingReview"
+              @click="cancelEditingPlatformReview"
+            >
+              Отмена
+            </BaseButton>
+          </div>
+        </form>
+      </template>
       <p v-else class="login-hint">
         Войдите в аккаунт клиента, чтобы оставить отзыв.
         <RouterLink :to="{ name: 'login', query: { account: 'customer' } }">
@@ -337,6 +443,7 @@ onMounted(load)
 .platform-reviews__intro > p:not(.eyebrow) { color: #66776c; margin: 0; }
 .platform-summary { margin-top: .25rem; }
 .platform-review-form { border-top: 1px solid #e6ece7; display: grid; gap: .65rem; padding-top: 1rem; }
+.platform-review-form__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .platform-review-form h3 { color: #263d31; margin: 0; }
 .rating-picker { display: flex; gap: .2rem; }
 .rating-picker button { background: transparent; border: 0; color: #c88716; cursor: pointer; font-size: 1.7rem; line-height: 1; padding: .1rem; }
@@ -358,8 +465,99 @@ onMounted(load)
 .marketplace-footer strong { color: #263d31; }
 .marketplace-footer p { font-size: .85rem; margin: 0; }
 .marketplace-footer a { color: #31574e; font-size: .88rem; }
+.theme-customizer {
+  align-items: end;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, 1.45fr);
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+.theme-customizer__copy h2 { color: var(--theme-text); font-family: var(--theme-heading-font); margin: 0; }
+.theme-customizer__copy > p:last-child { color: var(--theme-muted); line-height: 1.55; margin: .45rem 0 0; }
+.theme-options { display: grid; gap: .65rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.theme-option {
+  align-items: stretch;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: calc(var(--theme-radius) * .75);
+  color: var(--theme-text);
+  cursor: pointer;
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: .55rem;
+  text-align: left;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.theme-option:hover { transform: translateY(-3px); }
+.theme-option[aria-pressed="true"] { border-width: 2px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 16%, transparent); }
+.theme-option__preview { aspect-ratio: 1.65; border: 1px solid rgba(0,0,0,.12); border-radius: calc(var(--theme-radius) * .55); display: grid; gap: 5%; grid-template-columns: 1.3fr .7fr; overflow: hidden; padding: 8%; }
+.theme-option__preview span { background: currentColor; border-radius: 3px; display: block; opacity: .75; }
+.theme-option__preview span:last-child { grid-column: 1 / -1; opacity: .35; }
+.theme-option--editorial { background: #fffef9; color: #31574e; }
+.theme-option--editorial .theme-option__preview { background: #f1eee5; }
+.theme-option--editorial .theme-option__preview span { border-radius: 0; }
+.theme-option--dark-bento { background: #101b31; color: #d8ff5f; }
+.theme-option--dark-bento .theme-option__preview { background: #071226; }
+.theme-option--friendly { background: #fffdf8; color: #315b63; }
+.theme-option--friendly .theme-option__preview { background: #edf8f6; }
+.theme-option--friendly .theme-option__preview span:nth-child(1) { background: #d9eeea; }
+.theme-option--friendly .theme-option__preview span:nth-child(2) { background: #f6cfd0; }
+.theme-option--brutal { background: #fffdf2; border: 2px solid #171717; border-radius: 0; box-shadow: 3px 3px 0 #171717; color: #171717; font-family: "Courier New", monospace; }
+.theme-option--brutal .theme-option__preview { background: #f4cf2f; border: 2px solid #171717; border-radius: 0; }
+.theme-option__copy { display: grid; gap: .12rem; min-width: 0; }
+.theme-option__copy strong { font-size: .82rem; }
+.theme-option__copy small { color: currentColor; font-size: .68rem; opacity: .68; }
+.marketplace { color: var(--theme-text); }
+.marketplace-hero,
+.organization-card,
+.state-card,
+.news-card,
+.platform-reviews,
+.review-form,
+.review-card {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
+}
+.marketplace-hero { background: linear-gradient(125deg, var(--theme-surface-strong), var(--theme-surface) 70%); }
+.marketplace h1,
+.marketplace h2,
+.marketplace h3,
+.marketplace strong { color: var(--theme-text); }
+.marketplace h1,
+.marketplace h2,
+.marketplace h3 { font-family: var(--theme-heading-font); }
+.marketplace-hero__description,
+.organization-card__copy span,
+.section-count,
+.section-note,
+.news-card p,
+.review-card p,
+.file-note,
+.login-hint,
+.marketplace-footer { color: var(--theme-muted); }
+.connect-link,
+.organization-card__action,
+.review-count,
+.marketplace-footer a { color: var(--theme-primary); }
+.connect-link { background: var(--theme-primary); color: var(--theme-page); border-radius: var(--theme-radius); }
+.organization-icon { background: var(--theme-surface-strong); border-color: var(--theme-border); color: var(--theme-primary); border-radius: var(--theme-radius); }
+.news-card { border-inline-start-color: var(--theme-primary); }
+.platform-review-form,
+.review-form,
+.review-card,
+.news-card { border-color: var(--theme-border); }
+.success-message { background: var(--theme-surface-strong); color: var(--theme-primary); }
 @media (max-width: 600px) {
   .marketplace { gap: 1.5rem; }
   .connect-link { width: 100%; justify-content: center; }
+  .theme-customizer { grid-template-columns: 1fr; }
+  .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
