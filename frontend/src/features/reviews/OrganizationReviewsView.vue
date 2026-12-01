@@ -14,6 +14,7 @@ const listing = ref<ReviewListing | null>(null)
 const loading = ref(true)
 const loadingMore = ref(false)
 const saving = ref(false)
+const editingReview = ref(false)
 const error = ref('')
 const success = ref('')
 const rating = ref(0)
@@ -36,6 +37,7 @@ async function load(more = false): Promise<void> {
       listing.value = response.data.data
       rating.value = listing.value.user_review?.rating ?? 0
       body.value = listing.value.user_review?.body ?? ''
+      editingReview.value = false
     }
     currentPage.value = response.data.data.pagination?.current_page ?? page
     hasMore.value = response.data.data.pagination?.has_more ?? false
@@ -51,6 +53,27 @@ function updateImages(event: Event): void {
   const input = event.target as HTMLInputElement
   images.value = Array.from(input.files ?? [])
   if (images.value.length > 2) error.value = 'К отзыву можно прикрепить не более двух изображений.'
+}
+
+function startEditing(): void {
+  const review = listing.value?.user_review
+  if (!review) return
+
+  rating.value = review.rating
+  body.value = review.body
+  images.value = []
+  error.value = ''
+  success.value = ''
+  editingReview.value = true
+}
+
+function cancelEditing(): void {
+  const review = listing.value?.user_review
+  rating.value = review?.rating ?? 0
+  body.value = review?.body ?? ''
+  images.value = []
+  error.value = ''
+  editingReview.value = false
 }
 
 async function submit(): Promise<void> {
@@ -70,6 +93,7 @@ async function submit(): Promise<void> {
     images.value.forEach((file) => data.append('images[]', file))
     await api.post('/reviews', data)
     images.value = []
+    editingReview.value = false
     success.value = 'Ваш отзыв сохранён.'
     await load()
   } catch (requestError) {
@@ -112,8 +136,19 @@ onMounted(load)
 
     <section v-if="loading && !listing" class="review-panel" role="status">Загружаем отзывы…</section>
     <section v-else class="review-panel">
-      <form v-if="auth.isAuthenticated" class="review-form" @submit.prevent="submit">
-        <h2>{{ listing?.user_review ? 'Изменить свой отзыв' : 'Оставить отзыв' }}</h2>
+      <BaseButton
+        v-if="auth.isAuthenticated && listing?.user_review && !editingReview"
+        variant="secondary"
+        @click="startEditing"
+      >
+        Изменить свой отзыв
+      </BaseButton>
+      <form
+        v-if="auth.isAuthenticated && (!listing?.user_review || editingReview)"
+        class="review-form"
+        @submit.prevent="submit"
+      >
+        <h2>{{ listing?.user_review ? 'Редактирование отзыва' : 'Оставить отзыв' }}</h2>
         <div class="rating-picker" role="group" aria-label="Оценка организации">
           <button
             v-for="star in 5"
@@ -135,11 +170,22 @@ onMounted(load)
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateImages" />
         </label>
         <p v-if="images.length" class="file-note">{{ images.map((file) => file.name).join(', ') }}</p>
-        <BaseButton type="submit" :loading="saving">
-          {{ listing?.user_review ? 'Сохранить изменения' : 'Опубликовать отзыв' }}
-        </BaseButton>
+        <div class="review-form__actions">
+          <BaseButton type="submit" :loading="saving">
+            {{ listing?.user_review ? 'Сохранить изменения' : 'Опубликовать отзыв' }}
+          </BaseButton>
+          <BaseButton
+            v-if="listing?.user_review"
+            type="button"
+            variant="secondary"
+            :disabled="saving"
+            @click="cancelEditing"
+          >
+            Отмена
+          </BaseButton>
+        </div>
       </form>
-      <p v-else class="login-hint">
+      <p v-else-if="!auth.isAuthenticated" class="login-hint">
         Войдите в аккаунт клиента, чтобы поставить оценку и оставить отзыв.
         <RouterLink
           :to="{ name: 'login', query: { tenant: route.params.tenantSlug, account: 'customer' } }"
@@ -181,6 +227,7 @@ onMounted(load)
 .stars,.rating-picker { color: #c88716; }
 .review-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: 1rem; padding: 1rem; }
 .review-form { border-bottom: 1px solid #e6ece7; display: grid; gap: .65rem; padding-bottom: 1rem; }
+.review-form__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .review-form h2 { color: #263d31; font-size: 1.1rem; margin: 0; }
 .review-form label { display: grid; gap: .35rem; max-width: 44rem; }
 .review-form label span { color: #354a40; font-size: .85rem; font-weight: 650; }
