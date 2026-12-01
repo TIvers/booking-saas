@@ -30,6 +30,10 @@ const bookingLocation = computed(() =>
     ? { name: 'booking', params: { tenantSlug: tenant.slug } }
     : { name: 'home' },
 )
+const reviewsLocation = computed(() => ({
+  name: 'organization-reviews',
+  params: { tenantSlug: tenant.slug ?? '' },
+}))
 const brandLocation = computed(() =>
   isTenantTelegramApp.value
     ? bookingLocation.value
@@ -220,6 +224,7 @@ onMounted(loadMainTelegramBot)
       <nav class="site-nav" aria-label="Главная навигация">
         <template v-if="isTenantTelegramApp && tenant.tenant">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
+          <RouterLink :to="reviewsLocation">Отзывы</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
@@ -254,6 +259,7 @@ onMounted(loadMainTelegramBot)
         </template>
         <template v-else-if="tenant.tenant">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
+          <RouterLink :to="reviewsLocation">Отзывы</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
