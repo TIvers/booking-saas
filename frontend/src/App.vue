@@ -22,6 +22,15 @@ const mainTelegramUsername = ref('')
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',
 )
+const isPlatformRoute = computed(() =>
+  router.currentRoute.value.name === 'platform-login'
+  || router.currentRoute.value.matched.some((record) => record.meta.requiresPlatform),
+)
+const navigationReady = computed(() => {
+  if (isPlatformRoute.value) return platformAuth.checked
+
+  return (!tenant.slug || !tenant.loading) && (auth.initialized || auth.isAuthenticated)
+})
 const ready = computed(() => !tenant.loading)
 const authError = ref('')
 let supportRealtime: SupportRealtimeConnection | null = null
@@ -222,7 +231,10 @@ onMounted(loadMainTelegramBot)
       </RouterLink>
 
       <nav class="site-nav" aria-label="Главная навигация">
-        <template v-if="isTenantTelegramApp && tenant.tenant">
+        <span v-if="!navigationReady" class="site-nav__status" role="status">
+          Проверяем сессию…
+        </span>
+        <template v-else-if="isTenantTelegramApp && tenant.tenant">
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink :to="reviewsLocation">Отзывы</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
@@ -458,6 +470,12 @@ input:focus-visible {
   align-items: center;
   display: flex;
   gap: 0.4rem;
+}
+
+.site-nav__status {
+  color: #829087;
+  font-size: 0.85rem;
+  padding: 0.65rem 0.8rem;
 }
 
 .site-nav > a {
