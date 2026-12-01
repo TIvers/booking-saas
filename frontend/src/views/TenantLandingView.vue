@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
@@ -31,7 +31,6 @@ const reviewImages = ref<File[]>([])
 const editingPlatformReview = ref(false)
 const successMessage = ref('')
 const auth = useAuthStore()
-const router = useRouter()
 const activeMainTheme = ref(getSavedSiteTheme())
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',
@@ -173,10 +172,6 @@ async function selectMainTheme(theme: SiteTheme, event: MouseEvent): Promise<voi
   activeMainTheme.value = theme
 }
 
-async function openOrganization(slug: string): Promise<void> {
-  await router.push({ name: 'booking', params: { tenantSlug: slug } })
-}
-
 onMounted(load)
 </script>
 
@@ -242,7 +237,6 @@ onMounted(load)
           <RouterLink
             class="organization-card__main"
             :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
-            @click.prevent="openOrganization(organization.slug)"
           >
             <span class="organization-icon" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -269,7 +263,6 @@ onMounted(load)
           <RouterLink
             class="organization-card__action"
             :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
-            @click.prevent="openOrganization(organization.slug)"
           >
             Перейти к услугам
             <span aria-hidden="true">→</span>
