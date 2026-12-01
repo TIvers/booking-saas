@@ -446,7 +446,7 @@ onMounted(load)
 .success-message { background: #eaf3ec; border-radius: .65rem; color: #31574e; margin: 0; padding: .7rem; }
 .page-error { color: #9c3d32; margin: 0; }
 .platform-review-list { display: grid; }
-.review-card { border-top: 1px solid #e6ece7; display: grid; gap: .5rem; padding: .9rem 0; }
+.review-card { border-top: 1px solid #e6ece7; display: grid; gap: .5rem; padding: 1rem 1.2rem; }
 .review-card p { max-width: 42ch; }
 .review-card__heading { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
 .review-images { display: flex; flex-wrap: wrap; gap: .5rem; }
