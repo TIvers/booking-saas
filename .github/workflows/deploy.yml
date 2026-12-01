@@ -117,12 +117,19 @@ jobs:
         run: docker compose build --pull
 
       - name: Install backend dependencies
-        run: >-
-          docker compose run --rm --no-deps
-          --user "$(id -u):$(id -g)"
-          -e HOME=/tmp
-          -e COMPOSER_HOME=/tmp/composer
-          app composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+        shell: bash
+        env:
+          COMPOSER_CACHE_DIR: ${{ runner.tool_cache }}/booking-saas/composer-cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$COMPOSER_CACHE_DIR"
+          docker compose run --rm --no-deps \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e COMPOSER_HOME=/tmp/composer \
+            -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
+            -v "$COMPOSER_CACHE_DIR:/tmp/composer-cache" \
+            app composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
       - name: Start database services
         run: docker compose up -d postgres redis
