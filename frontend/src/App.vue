@@ -583,11 +583,9 @@ onMounted(() => {
   background: #fffdf8;
 }
 :root[data-site-theme="friendly"] .platform-reviews {
-  align-items: stretch;
   border: 0;
   border-radius: 2rem;
   background: linear-gradient(90deg, #d9eeea 48%, #fffdf8 48%);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 :root[data-site-theme="editorial"] .marketplace-hero {
@@ -1081,11 +1079,6 @@ input:focus-visible {
 }
 
 @media (max-width: 760px) {
-  :root[data-site-theme="friendly"] .platform-reviews {
-    background: var(--theme-surface);
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .site-header {
     flex-wrap: wrap;
   }

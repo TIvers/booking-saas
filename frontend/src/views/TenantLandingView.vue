@@ -447,19 +447,7 @@ onMounted(load)
 .page-error { color: #9c3d32; margin: 0; }
 .platform-review-list { display: grid; }
 .review-card { border-top: 1px solid #e6ece7; display: grid; gap: .5rem; padding: .9rem 0; }
-.review-card p { max-width: 34ch; }
-:global(:root[data-site-theme="friendly"]) .review-card {
-  align-content: start;
-  background: #ded5f7;
-  border: 0;
-  border-radius: 1.65rem;
-  min-height: 13rem;
-  padding: 1.15rem;
-}
-:global(:root[data-site-theme="friendly"]) .review-card p {
-  color: #344356;
-  line-height: 1.55;
-}
+.review-card p { max-width: 42ch; }
 .review-card__heading { align-items: center; display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
 .review-images { display: flex; flex-wrap: wrap; gap: .5rem; }
 .review-images a { border: 1px solid #dfe7df; border-radius: .55rem; height: 5rem; overflow: hidden; width: 5rem; }
