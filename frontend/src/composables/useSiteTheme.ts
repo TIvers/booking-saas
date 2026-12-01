@@ -29,14 +29,15 @@ export function applySiteTheme(theme: SiteTheme, originX: number, originY: numbe
   return new Promise((resolve) => {
     const overlay = document.createElement('div')
     overlay.className = 'site-theme-transition'
+    overlay.style.backgroundColor = THEME_COLORS[theme]
     overlay.style.setProperty('--theme-origin-x', `${originX}px`)
     overlay.style.setProperty('--theme-origin-y', `${originY}px`)
     document.body.appendChild(overlay)
 
     overlay.animate(
       [
-        { clipPath: `circle(0 at ${originX}px ${originY}px)`, background: '#101512' },
-        { clipPath: `circle(150vmax at ${originX}px ${originY}px)`, background: '#101512' },
+        { clipPath: `circle(0 at ${originX}px ${originY}px)`, background: THEME_COLORS[theme] },
+        { clipPath: `circle(150vmax at ${originX}px ${originY}px)`, background: THEME_COLORS[theme] },
       ],
       { duration: 360, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' },
     ).finished.then(() => {
