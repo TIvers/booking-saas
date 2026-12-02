@@ -17,6 +17,8 @@ interface Location {
   name: string
   address: string | null
   timezone: string
+  latitude: number | null
+  longitude: number | null
   is_active: boolean
 }
 
@@ -76,6 +78,8 @@ const locationDraft = reactive({
   name: '',
   address: '',
   timezone: tenant.tenant?.timezone ?? 'UTC',
+  latitude: null as number | null,
+  longitude: null as number | null,
 })
 const locationMapElement = ref<HTMLDivElement | null>(null)
 let locationMap: L.Map | null = null
@@ -275,6 +279,8 @@ async function setActive(member: StaffMember, active: boolean): Promise<void> {
 async function reverseGeocode(latitude: number, longitude: number): Promise<void> {
   reverseGeocoding.value = true
   applyTimezoneForCoordinates(latitude, longitude)
+  locationDraft.latitude = latitude
+  locationDraft.longitude = longitude
   try {
     const response = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=ru`,
@@ -331,6 +337,9 @@ async function searchAddressSuggestions(): Promise<void> {
 }
 
 function scheduleAddressSearch(): void {
+  if (locationDraft.latitude !== null || locationDraft.longitude !== null) {
+    clearLocationMarker()
+  }
   if (addressSearchTimer !== null) window.clearTimeout(addressSearchTimer)
   addressSuggestionOpen.value = false
   addressSearchTimer = window.setTimeout(() => {
@@ -344,16 +353,11 @@ function hideAddressSuggestions(): void {
   }, 150)
 }
 
-function selectAddressSuggestion(suggestion: AddressSuggestion): void {
-  locationDraft.address = suggestion.display_name
-  addressSuggestions.value = []
-  addressSuggestionOpen.value = false
+function setLocationCoordinates(latitude: number, longitude: number, zoom = 16): void {
+  locationDraft.latitude = latitude
+  locationDraft.longitude = longitude
+  if (!locationMap) return
 
-  const latitude = Number(suggestion.lat)
-  const longitude = Number(suggestion.lon)
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !locationMap) return
-
-  applyTimezoneForCoordinates(latitude, longitude)
   const latLng = L.latLng(latitude, longitude)
   if (locationMarker) {
     locationMarker.setLatLng(latLng)
@@ -367,7 +371,27 @@ function selectAddressSuggestion(suggestion: AddressSuggestion): void {
       }),
     }).addTo(locationMap)
   }
-  locationMap.setView(latLng, 16)
+  locationMap.setView(latLng, zoom)
+}
+
+function clearLocationMarker(): void {
+  locationDraft.latitude = null
+  locationDraft.longitude = null
+  locationMarker?.remove()
+  locationMarker = null
+}
+
+function selectAddressSuggestion(suggestion: AddressSuggestion): void {
+  locationDraft.address = suggestion.display_name
+  addressSuggestions.value = []
+  addressSuggestionOpen.value = false
+
+  const latitude = Number(suggestion.lat)
+  const longitude = Number(suggestion.lon)
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
+
+  applyTimezoneForCoordinates(latitude, longitude)
+  setLocationCoordinates(latitude, longitude)
 }
 
 async function initLocationMap(): Promise<void> {
@@ -386,20 +410,13 @@ async function initLocationMap(): Promise<void> {
     maxZoom: 19,
   }).addTo(locationMap)
 
+  if (locationDraft.latitude !== null && locationDraft.longitude !== null) {
+    setLocationCoordinates(locationDraft.latitude, locationDraft.longitude)
+  }
+
   locationMap.on('click', (event: L.LeafletMouseEvent) => {
     applyTimezoneForCoordinates(event.latlng.lat, event.latlng.lng)
-    if (locationMarker) {
-      locationMarker.setLatLng(event.latlng)
-    } else {
-      locationMarker = L.marker(event.latlng, {
-        icon: L.divIcon({
-          className: 'location-map-marker',
-          html: '<span></span>',
-          iconSize: [28, 28],
-          iconAnchor: [14, 28],
-        }),
-      }).addTo(locationMap!)
-    }
+    setLocationCoordinates(event.latlng.lat, event.latlng.lng)
     void reverseGeocode(event.latlng.lat, event.latlng.lng)
   })
 
@@ -412,6 +429,16 @@ watch(showLocationForm, (visible) => {
     locationMap.invalidateSize()
   }
 })
+
+async function syncLocationMap(): Promise<void> {
+  await initLocationMap()
+  if (locationDraft.latitude !== null && locationDraft.longitude !== null) {
+    setLocationCoordinates(locationDraft.latitude, locationDraft.longitude)
+  } else {
+    locationMarker?.remove()
+    locationMarker = null
+  }
+}
 
 onBeforeUnmount(() => {
   if (addressSearchTimer !== null) window.clearTimeout(addressSearchTimer)
@@ -431,6 +458,8 @@ async function createLocation(): Promise<void> {
       name: locationDraft.name.trim(),
       address: locationDraft.address.trim() || null,
       timezone: locationDraft.timezone,
+      latitude: locationDraft.latitude,
+      longitude: locationDraft.longitude,
     }
     if (editingLocationId.value) {
       await api.patch(`/locations/${editingLocationId.value}`, payload)
@@ -443,13 +472,13 @@ async function createLocation(): Promise<void> {
     locationDraft.name = ''
     locationDraft.address = ''
     locationDraft.timezone = tenant.tenant?.timezone ?? 'UTC'
+    locationDraft.latitude = null
+    locationDraft.longitude = null
     editingLocationId.value = null
     addressSuggestions.value = []
     addressSuggestionOpen.value = false
-    if (locationMarker) {
-      locationMarker.remove()
-      locationMarker = null
-    }
+    locationMarker?.remove()
+    locationMarker = null
     showLocationForm.value = false
     await load()
   } catch (requestError) {
@@ -464,10 +493,12 @@ function openLocationForm(location?: Location): void {
   locationDraft.name = location?.name ?? ''
   locationDraft.address = location?.address ?? ''
   locationDraft.timezone = location?.timezone ?? tenant.tenant?.timezone ?? 'UTC'
+  locationDraft.latitude = location?.latitude ?? null
+  locationDraft.longitude = location?.longitude ?? null
   addressSuggestions.value = []
   addressSuggestionOpen.value = false
   showLocationForm.value = true
-  void nextTick(() => initLocationMap())
+  void nextTick(syncLocationMap)
 }
 
 function toggleLocationForm(): void {

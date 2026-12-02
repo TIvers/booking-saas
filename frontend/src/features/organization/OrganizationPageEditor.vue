@@ -12,17 +12,20 @@ import type {
   OrganizationPageDraftResponse,
   OrganizationPageImageAsset,
   OrganizationPageLayouts,
+  OrganizationLocation,
   OrganizationPagePosition,
   OrganizationPageVariant,
 } from '@/api/types'
 import { SITE_THEMES } from '@/composables/useSiteTheme'
 import { useTenantStore } from '@/stores/tenant'
+import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
 
 const tenant = useTenantStore()
 const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'>>({ theme: 'standard', blocks: [] })
 const layouts = ref<OrganizationPageLayouts>({ desktop: [], mobile: [], telegram: [] })
 const drafts = ref<OrganizationPageDraft[]>([])
 const imageAssets = ref<OrganizationPageImageAsset[]>([])
+const locations = ref<OrganizationLocation[]>([])
 const selectedDraftId = ref('')
 const draftName = ref('')
 const loading = ref(true)
@@ -73,7 +76,7 @@ const palette: Array<{
   { type: 'divider', icon: '—', title: 'Разделитель', description: 'Визуальный отступ' },
   { type: 'contacts', icon: '☎', title: 'Контакты', description: 'Телефон, email, адрес' },
   { type: 'hours', icon: '◷', title: 'Часы работы', description: 'График организации' },
-  { type: 'map', icon: '⌖', title: 'Адрес и карта', description: 'Адрес со ссылкой на карту' },
+  { type: 'map', icon: '⌖', title: 'Филиалы на карте', description: 'Адреса действующих филиалов' },
   { type: 'gallery', icon: '▧', title: 'Галерея', description: 'Подборка загруженных фото' },
 ]
 
@@ -143,7 +146,7 @@ const pageTemplates = computed(() => {
           url: null,
           label: null,
           align: 'left',
-          address: null,
+          location_ids: null,
           position: 'right',
         },
         {
@@ -237,7 +240,7 @@ const pageTemplates = computed(() => {
           url: null,
           label: null,
           align: 'left',
-          address: null,
+          location_ids: null,
           position: 'full',
         },
         {
@@ -323,7 +326,7 @@ const pageTemplates = computed(() => {
           url: null,
           label: null,
           align: 'left',
-          address: null,
+          location_ids: null,
           position: 'right',
         },
         {
@@ -552,8 +555,39 @@ async function deleteImage(asset: OrganizationPageImageAsset): Promise<void> {
   }
 }
 
-function showMapUrl(address: string): string {
-  return `https://maps.google.com/?q=${encodeURIComponent(address)}`
+function activeLocations(): OrganizationLocation[] {
+  return locations.value.filter((location) => location.is_active)
+}
+
+function locationsForMap(locationIds: number[] | null | undefined): OrganizationLocation[] {
+  const active = activeLocations()
+  if (locationIds == null) return active
+
+  return active.filter((location) => locationIds.includes(location.id))
+}
+
+function toggleAllLocations(block: OrganizationPageBlock, event: Event): void {
+  if (block.type !== 'map') return
+  block.location_ids = (event.target as HTMLInputElement).checked ? null : []
+}
+
+function toggleMapLocation(
+  block: OrganizationPageBlock,
+  locationId: number,
+  event: Event,
+): void {
+  if (block.type !== 'map') return
+
+  const selectedIds = new Set(block.location_ids ?? activeLocations().map((location) => location.id))
+  if ((event.target as HTMLInputElement).checked) selectedIds.add(locationId)
+  else selectedIds.delete(locationId)
+  block.location_ids = [...selectedIds]
+}
+
+function mapNeedsCoordinates(block: OrganizationPageBlock): boolean {
+  return block.type === 'map' && locationsForMap(block.location_ids).some(
+    (location) => location.latitude === null || location.longitude === null,
+  )
 }
 
 async function refreshImages(): Promise<void> {
@@ -666,7 +700,7 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
       title: 'Как нас найти',
       body: null,
       url: null,
-      address: null,
+      location_ids: null,
       label: null,
       align: 'left',
     },
@@ -819,6 +853,12 @@ async function loadPage(): Promise<void> {
     const selected = drafts.value[0]
     if (selected) {
       loadDraft(selected, true)
+    }
+    try {
+      const locationResponse = await api.get<ApiResponse<OrganizationLocation[]>>('/locations')
+      locations.value = locationResponse.data.data
+    } catch (requestError) {
+      error.value = getApiProblem(requestError, 'Не удалось загрузить список филиалов.').message
     }
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить страницу организации.').message
@@ -1253,8 +1293,7 @@ onBeforeUnmount(() => {
                 </template>
                 <template v-else-if="block.type === 'map'">
                   <h2>{{ block.title || 'Как нас найти' }}</h2>
-                  <p>{{ block.address || 'Добавьте адрес организации.' }}</p>
-                  <a v-if="block.address" class="preview-cta" :href="showMapUrl(block.address)" target="_blank" rel="noopener noreferrer">Открыть карту</a>
+                  <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
                 </template>
                 <template v-else-if="block.type === 'gallery'">
                   <h2>{{ block.title || 'Галерея' }}</h2>
@@ -1321,11 +1360,34 @@ onBeforeUnmount(() => {
               <input v-model="selectedBlock.address" type="text" maxlength="500" placeholder="Улица, дом, город" />
             </label>
           </template>
-          <label v-if="selectedBlock.type === 'map'" class="editor-field">
-            <span>Адрес</span>
-            <input v-model="selectedBlock.address" type="text" maxlength="500" placeholder="Улица, дом, город" />
-            <small class="panel-hint">Кнопка карты будет сформирована по адресу автоматически.</small>
-          </label>
+          <div v-if="selectedBlock.type === 'map'" class="editor-field">
+            <span>Филиалы на карте</span>
+            <label class="location-option">
+              <input
+                type="checkbox"
+                :checked="selectedBlock.location_ids == null"
+                @change="toggleAllLocations(selectedBlock, $event)"
+              />
+              <span>Все действующие филиалы</span>
+            </label>
+            <div v-if="selectedBlock.location_ids != null" class="location-options">
+              <label v-for="location in activeLocations()" :key="location.id" class="location-option">
+                <input
+                  type="checkbox"
+                  :checked="selectedBlock.location_ids.includes(location.id)"
+                  @change="toggleMapLocation(selectedBlock, location.id, $event)"
+                />
+                <span>{{ location.name }}{{ location.address ? ` — ${location.address}` : '' }}</span>
+              </label>
+              <p v-if="!activeLocations().length" class="panel-hint">Нет действующих филиалов.</p>
+            </div>
+            <p v-if="mapNeedsCoordinates(selectedBlock)" class="panel-hint">
+              У некоторых филиалов ещё не задана точка на карте.
+              <RouterLink :to="{ name: 'manage-locations', params: { tenantSlug: tenant.slug ?? '' } }">
+                Настроить филиалы
+              </RouterLink>
+            </p>
+          </div>
           <div v-if="selectedBlock.type === 'gallery'" class="editor-field">
             <span>Фотографии галереи · {{ selectedBlock.image_ids?.length ?? 0 }}/{{ MAX_IMAGES }}</span>
             <p class="panel-hint">Выберите фотографии из общей библиотеки слева.</p>
@@ -1523,6 +1585,10 @@ onBeforeUnmount(() => {
 .editor-field { display: grid; gap: .3rem; margin: .9rem 0; }
 .editor-field span { color: var(--theme-muted); font-size: .7rem; font-weight: 700; }
 .editor-field input,.editor-field textarea,.editor-field select { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .45); color: var(--theme-text); font: .77rem/1.45 var(--theme-body-font); min-width: 0; padding: .55rem; width: 100%; }
+.location-options { display: grid; gap: .4rem; }
+.editor-field .location-option { align-items: center; display: flex; gap: .45rem; }
+.editor-field .location-option input { accent-color: var(--theme-primary); flex: 0 0 auto; padding: 0; width: auto; }
+.editor-field .location-option span { overflow-wrap: anywhere; }
 .editor-field textarea { resize: vertical; }
 .editor-field input:focus,.editor-field textarea:focus,.editor-field select:focus { border-color: var(--theme-primary); outline: 2px solid color-mix(in srgb, var(--theme-primary) 20%, transparent); }
 .block-actions { border-top: 1px solid var(--theme-border); display: flex; gap: .4rem; margin-top: 1rem; padding-top: .8rem; }

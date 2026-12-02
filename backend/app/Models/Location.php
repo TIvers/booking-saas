@@ -16,6 +16,8 @@ class Location extends Model
         'name',
         'address',
         'timezone',
+        'latitude',
+        'longitude',
         'is_active',
     ];
 
@@ -23,6 +25,8 @@ class Location extends Model
     {
         return [
             'is_active' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 

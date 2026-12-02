@@ -17,6 +17,16 @@ export type OrganizationPageButtonDestination = 'booking' | 'home' | 'reviews'
 export type OrganizationPageVariant = 'desktop' | 'mobile' | 'telegram'
 export type OrganizationPagePosition = 'left' | 'right' | 'full'
 
+export interface OrganizationLocation {
+  id: number
+  name: string
+  address: string | null
+  timezone: string
+  latitude: number | null
+  longitude: number | null
+  is_active: boolean
+}
+
 export interface OrganizationPageBlock {
   id: string
   type: OrganizationPageBlockType
@@ -29,6 +39,7 @@ export interface OrganizationPageBlock {
   phone?: string | null
   email?: string | null
   address?: string | null
+  location_ids?: number[] | null
   position?: OrganizationPagePosition | null
   label: string | null
   align: 'left' | 'center' | null

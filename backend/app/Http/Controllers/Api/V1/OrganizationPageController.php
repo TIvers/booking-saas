@@ -566,7 +566,7 @@ class OrganizationPageController
                 'layouts.telegram' => ['required', 'array', 'max:30'],
                 'layouts.*.*' => [
                     'required',
-                    'array:id,type,title,body,url,destination,label,align,position,image_id,image_ids,phone,email,address',
+                    'array:id,type,title,body,url,destination,label,align,position,image_id,image_ids,phone,email,address,location_ids',
                 ],
                 'layouts.*.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
                 'layouts.*.*.type' => ['required', 'string', Rule::in(self::BLOCK_TYPES)],
@@ -582,6 +582,13 @@ class OrganizationPageController
                 'layouts.*.*.phone' => ['nullable', 'string', 'max:40'],
                 'layouts.*.*.email' => ['nullable', 'email', 'max:254'],
                 'layouts.*.*.address' => ['nullable', 'string', 'max:500'],
+                'layouts.*.*.location_ids' => ['sometimes', 'nullable', 'array', 'max:50'],
+                'layouts.*.*.location_ids.*' => [
+                    'required',
+                    'integer',
+                    'distinct',
+                    Rule::exists('locations', 'id')->where('tenant_id', $tenant->getKey()),
+                ],
                 'layouts.*.*.label' => ['nullable', 'string', 'max:80'],
             ]);
         } catch (ValidationException $exception) {

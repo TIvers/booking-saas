@@ -232,6 +232,56 @@ it('restricts organization page buttons to internal destinations', function () {
         ->assertJsonValidationErrors(['blocks.0.destination']);
 });
 
+it('saves map locations only from the current tenant', function () {
+    $tenant = TenantFixtures::createTenant('page-map-locations-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-map-owner']);
+    $location = TenantFixtures::createLocation($tenant, 'Main');
+    TenantFixtures::activate($tenant);
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $draftId = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->json('data.drafts.0.id');
+    $payload = [
+        'theme' => 'standard',
+        'blocks' => [[
+            'id' => 'branch-map',
+            'type' => 'map',
+            'title' => 'Филиалы',
+            'body' => null,
+            'url' => null,
+            'location_ids' => [$location->getKey()],
+            'label' => null,
+            'align' => 'left',
+        ]],
+    ];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Карта филиала',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.draft.layouts.desktop.0.location_ids.0', $location->getKey());
+
+    $otherTenant = TenantFixtures::createTenant('foreign-page-map-tenant');
+    TenantFixtures::activate($otherTenant);
+    $foreignLocation = TenantFixtures::createLocation($otherTenant, 'Foreign');
+    TenantFixtures::activate($tenant);
+
+    $payload['blocks'][0]['location_ids'] = [$foreignLocation->getKey()];
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Чужой филиал',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['blocks.0.location_ids.0']);
+});
+
 it('saves and publishes independent layouts for each page variant', function () {
     $tenant = TenantFixtures::createTenant('page-layouts-test');
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-layout-owner']);

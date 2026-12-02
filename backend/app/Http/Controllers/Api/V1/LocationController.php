@@ -35,6 +35,8 @@ class LocationController
             'name' => ['required', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:2000'],
             'timezone' => ['sometimes', 'required', 'timezone', 'max:64'],
+            'latitude' => ['required_with:longitude', 'nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['required_with:latitude', 'nullable', 'numeric', 'between:-180,180'],
         ]);
         $data['timezone'] ??= 'UTC';
 
@@ -54,6 +56,8 @@ class LocationController
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'timezone' => ['sometimes', 'required', 'timezone', 'max:64'],
+            'latitude' => ['sometimes', 'required_with:longitude', 'nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['sometimes', 'required_with:latitude', 'nullable', 'numeric', 'between:-180,180'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 

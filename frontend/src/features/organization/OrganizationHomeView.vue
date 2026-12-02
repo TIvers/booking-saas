@@ -4,16 +4,19 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
+  OrganizationLocation,
   OrganizationPageButtonDestination,
   OrganizationPageContent,
 } from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
+import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
 
 const tenant = useTenantStore()
 const page = ref<OrganizationPageContent | null>(null)
 const loading = ref(true)
 const error = ref('')
 const failedImages = ref<string[]>([])
+const locations = ref<OrganizationLocation[]>([])
 const activeVariant = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 
 function updateActiveVariant(): void {
@@ -36,6 +39,14 @@ function imageSource(imageId: string): string {
 function organizationPagePosition(position: string | null | undefined): string {
   return `organization-home__block--${position ?? 'full'}`
 }
+
+function locationsForMap(locationIds: number[] | null | undefined): OrganizationLocation[] {
+  const activeLocations = locations.value.filter((location) => location.is_active)
+  if (locationIds == null) return activeLocations
+
+  return activeLocations.filter((location) => locationIds.includes(location.id))
+}
+
 async function loadPage(): Promise<void> {
   if (!tenant.slug) return
   loading.value = true
@@ -44,8 +55,12 @@ async function loadPage(): Promise<void> {
   failedImages.value = []
 
   try {
-    const response = await api.get<ApiResponse<OrganizationPageContent>>('/organization-page')
-    page.value = response.data.data
+    const [pageResponse, locationsResponse] = await Promise.all([
+      api.get<ApiResponse<OrganizationPageContent>>('/organization-page'),
+      api.get<ApiResponse<OrganizationLocation[]>>('/locations'),
+    ])
+    page.value = pageResponse.data.data
+    locations.value = locationsResponse.data.data
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить страницу организации.').message
   } finally {
@@ -175,8 +190,7 @@ onBeforeUnmount(() => {
 
           <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Как нас найти' }}</h2>
-            <p>{{ block.address }}</p>
-            <a v-if="block.address" :href="`https://maps.google.com/?q=${encodeURIComponent(block.address)}`" target="_blank" rel="noopener noreferrer">Открыть карту</a>
+            <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
           </section>
 
           <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position)">

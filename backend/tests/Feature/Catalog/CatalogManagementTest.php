@@ -146,11 +146,15 @@ it('allows an owner to update and stop a location', function () {
             'name' => 'Центральный филиал',
             'address' => 'Москва, Тверская улица, 1',
             'timezone' => 'Europe/Moscow',
+            'latitude' => 55.7558,
+            'longitude' => 37.6173,
         ])
         ->assertOk()
         ->assertJsonPath('data.name', 'Центральный филиал')
         ->assertJsonPath('data.address', 'Москва, Тверская улица, 1')
         ->assertJsonPath('data.timezone', 'Europe/Moscow')
+        ->assertJsonPath('data.latitude', 55.7558)
+        ->assertJsonPath('data.longitude', 37.6173)
         ->assertJsonPath('data.is_active', true);
 
     $this->actingAs($owner)
