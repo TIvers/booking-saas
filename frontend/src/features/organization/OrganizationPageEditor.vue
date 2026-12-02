@@ -7,15 +7,22 @@ import type {
   ManagedOrganizationPage,
   OrganizationPageBlock,
   OrganizationPageBlockType,
+  OrganizationPageDraft,
+  OrganizationPageDraftResponse,
 } from '@/api/types'
 import { SITE_THEMES } from '@/composables/useSiteTheme'
 import { useTenantStore } from '@/stores/tenant'
 
 const tenant = useTenantStore()
-const page = ref<ManagedOrganizationPage['draft']>({ theme: 'standard', blocks: [] })
+const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'>>({ theme: 'standard', blocks: [] })
+const drafts = ref<OrganizationPageDraft[]>([])
+const selectedDraftId = ref('')
+const draftName = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const publishing = ref(false)
+const creatingDraft = ref(false)
+const deletingDraft = ref(false)
 const error = ref('')
 const notice = ref('')
 const publishedAt = ref<string | null>(null)
@@ -39,12 +46,170 @@ const palette: Array<{
   { type: 'divider', icon: '—', title: 'Разделитель', description: 'Визуальный отступ' },
 ]
 
+type PageTemplateBlock = Omit<OrganizationPageBlock, 'id'>
+
+const pageTemplates = computed(() => {
+  const organizationName = tenant.tenant?.name ?? 'Наша организация'
+
+  return [
+    {
+      id: 'business-card',
+      title: 'Визитка',
+      description: 'Коротко об организации и кнопка записи.',
+      blocks: [
+        {
+          type: 'heading',
+          title: organizationName,
+          body: 'Расскажите, чем занимается ваша организация и что отличает ваш подход.',
+          url: null,
+          label: null,
+          align: 'left',
+        },
+        {
+          type: 'text',
+          title: 'О нас',
+          body: 'Добавьте краткую историю, расскажите о команде и преимуществах.',
+          url: null,
+          label: null,
+          align: 'left',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          label: 'Записаться',
+          align: 'left',
+        },
+      ] satisfies PageTemplateBlock[],
+    },
+    {
+      id: 'services',
+      title: 'Услуги и запись',
+      description: 'Сразу рассказывает об услугах и ведёт к записи.',
+      blocks: [
+        {
+          type: 'heading',
+          title: 'Выберите услугу и удобное время',
+          body: 'Познакомьтесь с направлениями работы и запишитесь онлайн.',
+          url: null,
+          label: null,
+          align: 'center',
+        },
+        {
+          type: 'services',
+          title: 'Наши услуги',
+          body: 'Добавьте короткое описание услуг вашей организации.',
+          url: null,
+          label: null,
+          align: 'left',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          label: 'Посмотреть услуги',
+          align: 'left',
+        },
+      ] satisfies PageTemplateBlock[],
+    },
+    {
+      id: 'photo-story',
+      title: 'Фото и история',
+      description: 'Большое фото, описание и призыв записаться.',
+      blocks: [
+        {
+          type: 'heading',
+          title: organizationName,
+          body: 'Добавьте фотографию и расскажите о месте, куда хочется вернуться.',
+          url: null,
+          label: null,
+          align: 'left',
+        },
+        {
+          type: 'image',
+          title: 'Главное фото',
+          body: null,
+          url: null,
+          label: null,
+          align: null,
+        },
+        {
+          type: 'text',
+          title: 'Наша история',
+          body: 'Расскажите о своей команде, ценностях и внимании к клиентам.',
+          url: null,
+          label: null,
+          align: 'left',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          label: 'Записаться',
+          align: 'left',
+        },
+      ] satisfies PageTemplateBlock[],
+    },
+  ]
+})
+
 const selectedBlock = computed(() =>
   page.value.blocks.find((block) => block.id === selectedBlockId.value),
 )
 const selectedBlockIndex = computed(() =>
   page.value.blocks.findIndex((block) => block.id === selectedBlockId.value),
 )
+const selectedDraft = computed(() =>
+  drafts.value.find((draft) => draft.id === selectedDraftId.value),
+)
+const hasUnsavedChanges = computed(() => {
+  const saved = selectedDraft.value
+  if (!saved) return false
+
+  return draftName.value.trim() !== saved.name
+    || JSON.stringify(page.value) !== JSON.stringify({
+      theme: saved.theme,
+      blocks: saved.blocks,
+    })
+})
+
+function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void {
+  selectedDraftId.value = draft.id
+  draftName.value = draft.name
+  page.value = {
+    theme: draft.theme,
+    blocks: draft.blocks.map((block) => ({ ...block })),
+  }
+  if (selectFirstBlock) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
+  applyPreviewTheme()
+}
+
+function selectDraftFromEvent(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const draftId = select.value
+  if (draftId === selectedDraftId.value) return
+
+  if (
+    hasUnsavedChanges.value
+    && !window.confirm('Есть несохранённые изменения. Переключиться и отбросить их?')
+  ) {
+    select.value = selectedDraftId.value
+    return
+  }
+
+  const nextDraft = drafts.value.find((draft) => draft.id === draftId)
+  if (nextDraft) {
+    loadDraft(nextDraft, true)
+    error.value = ''
+    notice.value = ''
+  } else {
+    select.value = selectedDraftId.value
+  }
+}
+
 function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
   const content: Record<OrganizationPageBlockType, Omit<OrganizationPageBlock, 'id'>> = {
     heading: {
@@ -102,6 +267,21 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
 
 function chooseBlock(block: OrganizationPageBlock): void {
   selectedBlockId.value = block.id
+}
+
+function applyTemplate(template: (typeof pageTemplates.value)[number]): void {
+  const confirmed = window.confirm(
+    `Шаблон «${template.title}» заменит все блоки текущего черновика. Продолжить?`,
+  )
+  if (!confirmed) return
+
+  page.value.blocks = template.blocks.map((block) => ({
+    ...block,
+    id: crypto.randomUUID(),
+  }))
+  selectedBlockId.value = page.value.blocks[0]?.id ?? ''
+  error.value = ''
+  notice.value = `Шаблон «${template.title}» применён. Сохраните черновик, чтобы не потерять изменения.`
 }
 
 function addBlock(type: OrganizationPageBlockType, index = page.value.blocks.length): void {
@@ -184,11 +364,13 @@ async function loadPage(): Promise<void> {
 
   try {
     const response = await api.get<ApiResponse<ManagedOrganizationPage>>('/manage/organization-page')
-    page.value = response.data.data.draft
+    drafts.value = response.data.data.drafts
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
-    selectedBlockId.value = page.value.blocks[0]?.id ?? ''
-    applyPreviewTheme()
+    const selected = drafts.value[0]
+    if (selected) {
+      loadDraft(selected, true)
+    }
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить страницу организации.').message
   } finally {
@@ -196,38 +378,100 @@ async function loadPage(): Promise<void> {
   }
 }
 
-async function saveDraft(): Promise<void> {
+async function saveDraft(): Promise<boolean> {
+  if (!selectedDraftId.value) {
+    error.value = 'Не выбран черновик для сохранения.'
+    return false
+  }
+  if (!draftName.value.trim()) {
+    error.value = 'Укажите название черновика.'
+    return false
+  }
+
   saving.value = true
   error.value = ''
   notice.value = ''
 
   try {
-    const response = await api.put<ApiResponse<ManagedOrganizationPage>>(
-      '/manage/organization-page/draft',
-      page.value,
+    const response = await api.put<ApiResponse<OrganizationPageDraftResponse>>(
+      `/manage/organization-page/drafts/${selectedDraftId.value}`,
+      { ...page.value, name: draftName.value.trim() },
     )
-    page.value = response.data.data.draft
+    drafts.value = response.data.data.drafts
+    loadDraft(response.data.data.draft)
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
     notice.value = 'Черновик сохранён. Опубликованная страница не изменилась.'
+    return true
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось сохранить черновик.').message
+    return false
   } finally {
     saving.value = false
   }
 }
 
+async function createDraft(): Promise<void> {
+  if (drafts.value.length >= 3 || !selectedDraftId.value) return
+  if (hasUnsavedChanges.value && !(await saveDraft())) return
+
+  creatingDraft.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const response = await api.post<ApiResponse<OrganizationPageDraftResponse>>(
+      '/manage/organization-page/drafts',
+      { source_draft_id: selectedDraftId.value },
+    )
+    drafts.value = response.data.data.drafts
+    loadDraft(response.data.data.draft, true)
+    notice.value = `Создан «${draftName.value}». Измените его и сохраните отдельно.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось создать черновик.').message
+  } finally {
+    creatingDraft.value = false
+  }
+}
+
+async function deleteCurrentDraft(): Promise<void> {
+  if (drafts.value.length <= 1 || !selectedDraftId.value) return
+  if (!window.confirm(`Удалить черновик «${draftName.value}»? Несохранённые изменения будут потеряны.`)) return
+
+  deletingDraft.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const response = await api.delete<ApiResponse<ManagedOrganizationPage>>(
+      `/manage/organization-page/drafts/${selectedDraftId.value}`,
+    )
+    drafts.value = response.data.data.drafts
+    publishedAt.value = response.data.data.published_at
+    hasPublishedPage.value = response.data.data.is_published
+    const nextDraft = drafts.value[0]
+    if (nextDraft) {
+      loadDraft(nextDraft, true)
+    }
+    notice.value = 'Черновик удалён.'
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось удалить черновик.').message
+  } finally {
+    deletingDraft.value = false
+  }
+}
+
 async function publishPage(): Promise<void> {
+  if (!selectedDraftId.value) return
   publishing.value = true
   error.value = ''
   notice.value = ''
 
   try {
-    await api.put('/manage/organization-page/draft', page.value)
-    const response = await api.post<ApiResponse<ManagedOrganizationPage>>(
-      '/manage/organization-page/publish',
+    if (!(await saveDraft())) return
+    const response = await api.post<ApiResponse<OrganizationPageDraftResponse>>(
+      `/manage/organization-page/drafts/${selectedDraftId.value}/publish`,
     )
-    page.value = response.data.data.draft
+    drafts.value = response.data.data.drafts
+    loadDraft(response.data.data.draft)
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
     notice.value = 'Страница опубликована и доступна посетителям.'
@@ -265,13 +509,18 @@ onBeforeUnmount(() => {
         >
           Открыть страницу
         </RouterLink>
-        <button class="editor-button" type="button" :disabled="loading || saving || publishing" @click="saveDraft">
+        <button
+          class="editor-button"
+          type="button"
+          :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
+          @click="saveDraft"
+        >
           {{ saving ? 'Сохраняем…' : 'Сохранить черновик' }}
         </button>
         <button
           class="editor-button editor-button--primary"
           type="button"
-          :disabled="loading || saving || publishing"
+          :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
           @click="publishPage"
         >
           {{ publishing ? 'Публикуем…' : 'Опубликовать' }}
@@ -283,26 +532,83 @@ onBeforeUnmount(() => {
     <p v-if="notice" class="editor-message" role="status">{{ notice }}</p>
 
     <div v-if="loading" class="editor-loading" role="status">Загружаем редактор…</div>
-    <div v-else class="editor-workspace">
+    <template v-else>
+      <section v-if="drafts.length" class="draft-manager">
+        <label class="draft-manager__field">
+          <span>Выбранный черновик</span>
+          <select
+            :value="selectedDraftId"
+            :disabled="saving || publishing || creatingDraft || deletingDraft"
+            @change="selectDraftFromEvent"
+          >
+            <option v-for="draft in drafts" :key="draft.id" :value="draft.id">
+              {{ draft.name }}
+            </option>
+          </select>
+        </label>
+        <label class="draft-manager__field">
+          <span>Название</span>
+          <input
+            v-model="draftName"
+            type="text"
+            maxlength="80"
+            placeholder="Например, Летняя версия"
+            :disabled="saving || publishing || creatingDraft || deletingDraft"
+          />
+        </label>
+        <div class="draft-manager__actions">
+          <button
+            type="button"
+            :disabled="drafts.length >= 3 || !selectedDraft || creatingDraft || deletingDraft || saving || publishing"
+            @click="createDraft"
+          >
+            {{ creatingDraft ? 'Создаём…' : `Создать черновик (${drafts.length}/3)` }}
+          </button>
+          <button
+            type="button"
+            :disabled="drafts.length <= 1 || creatingDraft || deletingDraft || saving || publishing"
+            @click="deleteCurrentDraft"
+          >
+            {{ deletingDraft ? 'Удаляем…' : 'Удалить выбранный' }}
+          </button>
+        </div>
+        <p v-if="hasUnsavedChanges" class="draft-manager__unsaved">
+          Есть несохранённые изменения
+        </p>
+      </section>
+
+      <div class="editor-workspace">
       <aside class="editor-panel editor-panel--blocks">
-        <h3>Добавить блок</h3>
-        <p class="panel-hint">Перетащите блок в предпросмотр или нажмите на него. До 30 блоков.</p>
-        <button
-          v-for="item in palette"
-          :key="item.type"
-          type="button"
-          class="palette-block"
-          draggable="true"
-          @click="addFromPalette(item.type)"
-          @dragstart="startPaletteDrag($event, item.type)"
-          @dragend="endDrag"
-        >
-          <span class="palette-block__icon" aria-hidden="true">{{ item.icon }}</span>
-          <span>
-            <strong>{{ item.title }}</strong>
-            <small>{{ item.description }}</small>
-          </span>
-        </button>
+        <div class="template-picker">
+          <h3>Быстрый старт</h3>
+          <p class="panel-hint">Выберите готовую структуру страницы.</p>
+          <article v-for="template in pageTemplates" :key="template.id" class="page-template">
+            <strong>{{ template.title }}</strong>
+            <p>{{ template.description }}</p>
+            <button type="button" @click="applyTemplate(template)">Использовать</button>
+          </article>
+        </div>
+
+        <div class="block-picker">
+          <h3>Добавить блок</h3>
+          <p class="panel-hint">Перетащите блок в предпросмотр или нажмите на него. До 30 блоков.</p>
+          <button
+            v-for="item in palette"
+            :key="item.type"
+            type="button"
+            class="palette-block"
+            draggable="true"
+            @click="addFromPalette(item.type)"
+            @dragstart="startPaletteDrag($event, item.type)"
+            @dragend="endDrag"
+          >
+            <span class="palette-block__icon" aria-hidden="true">{{ item.icon }}</span>
+            <span>
+              <strong>{{ item.title }}</strong>
+              <small>{{ item.description }}</small>
+            </span>
+          </button>
+        </div>
 
         <div class="theme-picker">
           <h3>Стиль страницы</h3>
@@ -460,7 +766,8 @@ onBeforeUnmount(() => {
           Опубликовано {{ new Date(publishedAt).toLocaleDateString('ru-RU') }}
         </p>
       </aside>
-    </div>
+      </div>
+    </template>
   </section>
 </template>
 
@@ -479,9 +786,24 @@ onBeforeUnmount(() => {
 .editor-message { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-text); margin: 0; padding: .75rem 1rem; }
 .editor-message--error { background: #fff1ef; border-color: #efc3bd; color: #8b3024; }
 .editor-loading { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); color: var(--theme-muted); padding: 1rem; }
+.draft-manager { align-items: end; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); display: grid; gap: .75rem; grid-template-columns: minmax(11rem, 1fr) minmax(11rem, 1fr) auto; padding: .85rem; }
+.draft-manager__field { display: grid; gap: .3rem; min-width: 0; }
+.draft-manager__field > span { color: var(--theme-muted); font-size: .68rem; font-weight: 700; }
+.draft-manager__field select,.draft-manager__field input { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .45); color: var(--theme-text); font: .78rem var(--theme-body-font); min-width: 0; padding: .6rem; width: 100%; }
+.draft-manager__actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.draft-manager__actions button { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .45); color: var(--theme-primary); cursor: pointer; font: 700 .7rem var(--theme-body-font); padding: .6rem .7rem; }
+.draft-manager__actions button:disabled { cursor: not-allowed; opacity: .5; }
+.draft-manager__unsaved { color: #91621b; font-size: .68rem; grid-column: 1 / -1; margin: -.35rem 0 0; }
 .editor-workspace { align-items: start; display: grid; gap: .8rem; grid-template-columns: minmax(12rem, 15rem) minmax(18rem, 1fr) minmax(13rem, 16rem); }
 .editor-panel { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-width: 0; padding: .9rem; }
 .editor-panel h3 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: .95rem; margin: 0; }
+.template-picker,.block-picker { display: grid; gap: .4rem; }
+.template-picker { border-bottom: 1px solid var(--theme-border); margin-bottom: .85rem; padding-bottom: .85rem; }
+.page-template { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .55); padding: .6rem; }
+.page-template strong { color: var(--theme-text); display: block; font-size: .73rem; }
+.page-template p { color: var(--theme-muted); font-size: .64rem; line-height: 1.4; margin: .25rem 0 .45rem; }
+.page-template button { background: var(--theme-surface-strong); border: 0; border-radius: calc(var(--theme-radius) * .4); color: var(--theme-primary); cursor: pointer; font: 700 .66rem var(--theme-body-font); padding: .4rem .5rem; }
+.page-template button:hover { filter: brightness(.96); }
 .panel-hint { color: var(--theme-muted); font-size: .74rem; line-height: 1.45; margin: .35rem 0 .75rem; }
 .palette-block { align-items: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; display: flex; gap: .65rem; margin-top: .45rem; padding: .6rem; text-align: left; width: 100%; }
 .palette-block:hover { background: var(--theme-surface-strong); }
@@ -558,8 +880,16 @@ onBeforeUnmount(() => {
   border-radius: 0;
   box-shadow: 7px 7px 0 var(--theme-border);
 }
+:global(:root[data-site-theme="brutal"]) .draft-manager,
+:global(:root[data-site-theme="brutal"]) .draft-manager__field select,
+:global(:root[data-site-theme="brutal"]) .draft-manager__field input,
+:global(:root[data-site-theme="brutal"]) .draft-manager__actions button {
+  border-radius: 0;
+}
 :global(:root[data-site-theme="brutal"]) .preview-block,
 :global(:root[data-site-theme="brutal"]) .palette-block,
+:global(:root[data-site-theme="brutal"]) .page-template,
+:global(:root[data-site-theme="brutal"]) .page-template button,
 :global(:root[data-site-theme="brutal"]) .theme-choice,
 :global(:root[data-site-theme="brutal"]) .editor-button,
 :global(:root[data-site-theme="brutal"]) .editor-field input,
@@ -596,10 +926,14 @@ onBeforeUnmount(() => {
 @media (max-width: 700px) {
   .organization-editor__actions { align-items: stretch; width: 100%; }
   .organization-editor__publication { flex-basis: 100%; }
+  .draft-manager { grid-template-columns: 1fr; }
+  .draft-manager__actions button { flex: 1; }
   .editor-workspace { display: flex; flex-direction: column; }
   .editor-panel,.editor-canvas { width: 100%; }
   .editor-panel--blocks { display: grid; gap: .4rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .editor-panel--blocks > h3,.editor-panel--blocks > .panel-hint,.theme-picker { grid-column: 1 / -1; }
+  .editor-panel--blocks > .template-picker,.editor-panel--blocks > .block-picker,.editor-panel--blocks > .theme-picker { grid-column: 1 / -1; }
+  .block-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .block-picker > h3,.block-picker > .panel-hint { grid-column: 1 / -1; }
   .palette-block { margin: 0; }
   .theme-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .theme-picker h3 { grid-column: 1 / -1; }

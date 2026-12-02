@@ -20,10 +20,21 @@ export interface OrganizationPageContent {
   is_published: boolean
 }
 
+export interface OrganizationPageDraft extends Pick<OrganizationPageContent, 'theme' | 'blocks'> {
+  id: string
+  name: string
+  created_at: string
+  updated_at: string
+}
+
 export interface ManagedOrganizationPage {
-  draft: Pick<OrganizationPageContent, 'theme' | 'blocks'>
+  drafts: OrganizationPageDraft[]
   published_at: string | null
   is_published: boolean
+}
+
+export interface OrganizationPageDraftResponse extends ManagedOrganizationPage {
+  draft: OrganizationPageDraft
 }
 
 export type TenantRole = 'owner' | 'manager' | 'staff' | 'customer'

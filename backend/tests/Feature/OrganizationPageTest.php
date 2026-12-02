@@ -45,10 +45,20 @@ it('lets only the tenant owner save and publish the organization page', function
     );
     $headers = ['X-Tenant-Slug' => $tenant->slug];
     TenantFixtures::activate($tenant);
+    $initialDrafts = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.drafts')
+        ->json('data.drafts');
+    $draftId = $initialDrafts[0]['id'];
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->putJson('/api/v1/manage/organization-page/draft', organizationPageTestPayload())
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...organizationPageTestPayload(),
+            'name' => 'Основной',
+        ])
         ->assertOk()
         ->assertJsonPath('data.draft.theme', 'brutal')
         ->assertJsonPath('data.is_published', false);
@@ -61,21 +71,75 @@ it('lets only the tenant owner save and publish the organization page', function
 
     $this->actingAs($manager)
         ->withHeaders($headers)
-        ->putJson('/api/v1/manage/organization-page/draft', organizationPageTestPayload())
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...organizationPageTestPayload(),
+            'name' => 'Недоступный',
+        ])
         ->assertForbidden();
+
+    $secondDraft = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->postJson('/api/v1/manage/organization-page/drafts', [
+            'source_draft_id' => $draftId,
+        ])
+        ->assertCreated()
+        ->assertJsonCount(2, 'data.drafts')
+        ->json('data.draft');
+    $thirdDraft = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->postJson('/api/v1/manage/organization-page/drafts', [
+            'source_draft_id' => $secondDraft['id'],
+        ])
+        ->assertCreated()
+        ->assertJsonCount(3, 'data.drafts')
+        ->json('data.draft');
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->postJson('/api/v1/manage/organization-page/drafts', [
+            'source_draft_id' => $thirdDraft['id'],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['drafts']);
+
+    $secondPage = organizationPageTestPayload('standard');
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$secondDraft['id']}", [
+            ...$secondPage,
+            'name' => 'Летний вариант',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.draft.name', 'Летний вариант');
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->postJson('/api/v1/manage/organization-page/publish')
+        ->postJson("/api/v1/manage/organization-page/drafts/{$secondDraft['id']}/publish")
         ->assertOk()
         ->assertJsonPath('data.is_published', true);
 
     $this->withHeaders($headers)
         ->getJson('/api/v1/organization-page')
         ->assertOk()
-        ->assertJsonPath('data.theme', 'brutal')
+        ->assertJsonPath('data.theme', 'standard')
         ->assertJsonPath('data.blocks.0.title', 'Добро пожаловать')
         ->assertJsonPath('data.is_published', true);
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->deleteJson("/api/v1/manage/organization-page/drafts/{$thirdDraft['id']}")
+        ->assertOk()
+        ->assertJsonCount(2, 'data.drafts');
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->deleteJson("/api/v1/manage/organization-page/drafts/{$secondDraft['id']}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.drafts');
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->deleteJson("/api/v1/manage/organization-page/drafts/{$draftId}")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['drafts']);
 });
 
 it('rejects unsupported themes and unsafe image links', function () {
@@ -83,10 +147,18 @@ it('rejects unsupported themes and unsafe image links', function () {
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-validator']);
     TenantFixtures::activate($tenant);
     $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $draftId = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->json('data.drafts.0.id');
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->putJson('/api/v1/manage/organization-page/draft', organizationPageTestPayload('unknown'))
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...organizationPageTestPayload('unknown'),
+            'name' => 'Некорректная тема',
+        ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['theme']);
 
@@ -95,7 +167,45 @@ it('rejects unsupported themes and unsafe image links', function () {
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->putJson('/api/v1/manage/organization-page/draft', $payload)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Некорректная ссылка',
+        ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['blocks.1.url']);
+});
+
+it('preserves an existing single draft when upgrading it to the draft collection', function () {
+    $tenant = TenantFixtures::createTenant('page-legacy-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-legacy-owner']);
+    TenantFixtures::activate($tenant);
+    $tenant->settings = [
+        'public_page' => [
+            'draft' => organizationPageTestPayload('friendly'),
+        ],
+    ];
+    $tenant->save();
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+
+    $draftId = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.drafts')
+        ->assertJsonPath('data.drafts.0.theme', 'friendly')
+        ->json('data.drafts.0.id');
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...organizationPageTestPayload('friendly'),
+            'name' => 'Сохранённый вариант',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.draft.name', 'Сохранённый вариант');
+
+    $storedPage = $tenant->fresh()->settings['public_page'];
+
+    expect($storedPage)->toHaveKey('drafts');
+    expect(array_key_exists('draft', $storedPage))->toBeFalse();
 });

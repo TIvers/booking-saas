@@ -232,8 +232,13 @@ Route::prefix('v1')
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
             Route::get('/manage/dashboard', DashboardController::class);
             Route::get('/manage/organization-page', [OrganizationPageController::class, 'manage']);
-            Route::put('/manage/organization-page/draft', [OrganizationPageController::class, 'saveDraft']);
-            Route::post('/manage/organization-page/publish', [OrganizationPageController::class, 'publish']);
+            Route::post('/manage/organization-page/drafts', [OrganizationPageController::class, 'createDraft']);
+            Route::put('/manage/organization-page/drafts/{draftId}', [OrganizationPageController::class, 'saveDraft'])
+                ->whereUuid('draftId');
+            Route::delete('/manage/organization-page/drafts/{draftId}', [OrganizationPageController::class, 'deleteDraft'])
+                ->whereUuid('draftId');
+            Route::post('/manage/organization-page/drafts/{draftId}/publish', [OrganizationPageController::class, 'publish'])
+                ->whereUuid('draftId');
             Route::get('/manage/payments', ManagePaymentController::class);
             Route::get('/manage/payments/account', [PaymentAccountController::class, 'show']);
             Route::put('/manage/payments/account', [PaymentAccountController::class, 'update']);

@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -38,63 +39,245 @@ class OrganizationPageController
     {
         $tenant = $this->tenant($request);
         $this->ensureOwner($request, $tenant);
-        $publicPage = $tenant->settings['public_page'] ?? [];
-        $draft = $publicPage['draft'] ?? $this->defaultPage($tenant);
+        $publicPage = $this->ensureDraftCollection($tenant);
         $published = $publicPage['published'] ?? null;
 
         return response()->json([
             'data' => [
-                'draft' => $draft,
+                'drafts' => $publicPage['drafts'],
                 'published_at' => $published['published_at'] ?? null,
                 'is_published' => $published !== null,
             ],
         ]);
     }
 
-    public function saveDraft(Request $request): JsonResponse
+    public function createDraft(Request $request): JsonResponse
     {
         $tenant = $this->tenant($request);
         $this->ensureOwner($request, $tenant);
-        $page = $this->validatedPage($request);
+        $data = $request->validate([
+            'source_draft_id' => ['required', 'uuid'],
+        ]);
 
-        $publicPage = $this->updatePublicPage($tenant, function (array $current) use ($page): array {
-            $current['draft'] = $page;
+        $publicPage = $this->updatePublicPage(
+            $tenant,
+            function (array $current) use ($tenant, $data): array {
+                $current = $this->normaliseDraftCollection($current, $tenant);
+                $drafts = $current['drafts'];
 
-            return $current;
-        });
+                if (count($drafts) >= 3) {
+                    throw ValidationException::withMessages([
+                        'drafts' => ['Можно сохранить не более трёх черновиков.'],
+                    ]);
+                }
+
+                $sourceIndex = $this->findDraftIndex($drafts, $data['source_draft_id']);
+                abort_if($sourceIndex === null, 404);
+
+                $existingNames = array_column($drafts, 'name');
+                $number = count($drafts) + 1;
+                while (in_array("Черновик {$number}", $existingNames, true)) {
+                    $number++;
+                }
+
+                $source = $drafts[$sourceIndex];
+                $now = now()->toIso8601String();
+                $draft = [
+                    'id' => (string) Str::uuid(),
+                    'name' => "Черновик {$number}",
+                    'theme' => $source['theme'],
+                    'blocks' => $source['blocks'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                array_unshift($drafts, $draft);
+                $current['drafts'] = $drafts;
+
+                return $current;
+            },
+        );
 
         return response()->json([
             'data' => [
-                'draft' => $publicPage['draft'],
+                'draft' => $publicPage['drafts'][0],
+                'drafts' => $publicPage['drafts'],
+                'published_at' => $publicPage['published']['published_at'] ?? null,
+                'is_published' => isset($publicPage['published']),
+            ],
+        ], 201);
+    }
+
+    public function saveDraft(Request $request, string $draftId): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+        ]);
+        $page = $this->validatedPage($request);
+
+        $publicPage = $this->updatePublicPage(
+            $tenant,
+            function (array $current) use ($tenant, $page, $data, $draftId): array {
+                $current = $this->normaliseDraftCollection($current, $tenant);
+                $draftIndex = $this->findDraftIndex($current['drafts'], $draftId);
+                abort_if($draftIndex === null, 404);
+
+                $existingDraft = $current['drafts'][$draftIndex];
+                $current['drafts'][$draftIndex] = [
+                    'id' => $draftId,
+                    'name' => trim($data['name']),
+                    ...$page,
+                    'created_at' => $existingDraft['created_at'],
+                    'updated_at' => now()->toIso8601String(),
+                ];
+
+                return $current;
+            },
+        );
+        $draftIndex = $this->findDraftIndex($publicPage['drafts'], $draftId);
+        abort_if($draftIndex === null, 404);
+
+        return response()->json([
+            'data' => [
+                'draft' => $publicPage['drafts'][$draftIndex],
+                'drafts' => $publicPage['drafts'],
                 'published_at' => $publicPage['published']['published_at'] ?? null,
                 'is_published' => isset($publicPage['published']),
             ],
         ]);
     }
 
-    public function publish(Request $request): JsonResponse
+    public function deleteDraft(Request $request, string $draftId): JsonResponse
     {
         $tenant = $this->tenant($request);
         $this->ensureOwner($request, $tenant);
 
-        $publicPage = $this->updatePublicPage($tenant, function (array $current) use ($tenant): array {
-            $draft = $current['draft'] ?? $this->defaultPage($tenant);
-            $current['draft'] = $draft;
-            $current['published'] = [
-                ...$draft,
-                'published_at' => now()->toIso8601String(),
-            ];
+        $publicPage = $this->updatePublicPage(
+            $tenant,
+            function (array $current) use ($tenant, $draftId): array {
+                $current = $this->normaliseDraftCollection($current, $tenant);
+                $draftIndex = $this->findDraftIndex($current['drafts'], $draftId);
+                abort_if($draftIndex === null, 404);
 
-            return $current;
-        });
+                if (count($current['drafts']) <= 1) {
+                    throw ValidationException::withMessages([
+                        'drafts' => ['Нельзя удалить последний черновик.'],
+                    ]);
+                }
+
+                array_splice($current['drafts'], $draftIndex, 1);
+
+                return $current;
+            },
+        );
 
         return response()->json([
             'data' => [
-                'draft' => $publicPage['draft'] ?? $this->defaultPage($tenant),
+                'drafts' => $publicPage['drafts'],
+                'published_at' => $publicPage['published']['published_at'] ?? null,
+                'is_published' => isset($publicPage['published']),
+            ],
+        ]);
+    }
+
+    public function publish(Request $request, string $draftId): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+
+        $publicPage = $this->updatePublicPage(
+            $tenant,
+            function (array $current) use ($tenant, $draftId): array {
+                $current = $this->normaliseDraftCollection($current, $tenant);
+                $draftIndex = $this->findDraftIndex($current['drafts'], $draftId);
+                abort_if($draftIndex === null, 404);
+                $draft = $current['drafts'][$draftIndex];
+                $current['published'] = [
+                    'draft_id' => $draft['id'],
+                    'draft_name' => $draft['name'],
+                    'theme' => $draft['theme'],
+                    'blocks' => $draft['blocks'],
+                    'published_at' => now()->toIso8601String(),
+                ];
+
+                return $current;
+            },
+        );
+        $draftIndex = $this->findDraftIndex($publicPage['drafts'], $draftId);
+        abort_if($draftIndex === null, 404);
+
+        return response()->json([
+            'data' => [
+                'draft' => $publicPage['drafts'][$draftIndex],
+                'drafts' => $publicPage['drafts'],
                 'published_at' => $publicPage['published']['published_at'],
                 'is_published' => true,
             ],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ensureDraftCollection(Tenant $tenant): array
+    {
+        $publicPage = $tenant->settings['public_page'] ?? [];
+        if (
+            isset($publicPage['drafts'])
+            && is_array($publicPage['drafts'])
+            && $publicPage['drafts'] !== []
+            && ! array_key_exists('draft', $publicPage)
+        ) {
+            return $publicPage;
+        }
+
+        return $this->updatePublicPage(
+            $tenant,
+            fn (array $current): array => $this->normaliseDraftCollection($current, $tenant),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $publicPage
+     * @return array<string, mixed>
+     */
+    private function normaliseDraftCollection(array $publicPage, Tenant $tenant): array
+    {
+        $drafts = $publicPage['drafts'] ?? [];
+        if (! is_array($drafts) || $drafts === []) {
+            $page = is_array($publicPage['draft'] ?? null)
+                ? $publicPage['draft']
+                : $this->defaultPage($tenant);
+            $now = now()->toIso8601String();
+            $drafts = [[
+                'id' => (string) Str::uuid(),
+                'name' => 'Черновик 1',
+                'theme' => $page['theme'] ?? 'standard',
+                'blocks' => $page['blocks'] ?? $this->defaultPage($tenant)['blocks'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]];
+        }
+
+        unset($publicPage['draft']);
+        $publicPage['drafts'] = array_values($drafts);
+
+        return $publicPage;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $drafts
+     */
+    private function findDraftIndex(array $drafts, string $draftId): ?int
+    {
+        foreach ($drafts as $index => $draft) {
+            if (($draft['id'] ?? null) === $draftId) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /**
