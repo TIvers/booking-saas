@@ -297,7 +297,10 @@ it('limits organization image uploads to five files', function () {
     $tenant = TenantFixtures::createTenant('page-images-test');
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-images-owner']);
     TenantFixtures::activate($tenant);
-    $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $headers = [
+        'X-Tenant-Slug' => $tenant->slug,
+        'Accept' => 'application/json',
+    ];
     $png = (string) base64_decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
     );
