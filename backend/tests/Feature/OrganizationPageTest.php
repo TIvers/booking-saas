@@ -243,18 +243,19 @@ it('saves map locations only from the current tenant', function () {
         ->getJson('/api/v1/manage/organization-page')
         ->assertOk()
         ->json('data.drafts.0.id');
+    $mapBlock = [
+        'id' => 'branch-map',
+        'type' => 'map',
+        'title' => 'Филиалы',
+        'body' => null,
+        'url' => null,
+        'location_ids' => [$location->getKey()],
+        'label' => null,
+        'align' => 'left',
+    ];
     $payload = [
         'theme' => 'standard',
-        'blocks' => [[
-            'id' => 'branch-map',
-            'type' => 'map',
-            'title' => 'Филиалы',
-            'body' => null,
-            'url' => null,
-            'location_ids' => [$location->getKey()],
-            'label' => null,
-            'align' => 'left',
-        ]],
+        'layouts' => array_fill_keys(['desktop', 'mobile', 'telegram'], [$mapBlock]),
     ];
 
     $this->actingAs($owner)
@@ -271,7 +272,9 @@ it('saves map locations only from the current tenant', function () {
     $foreignLocation = TenantFixtures::createLocation($otherTenant, 'Foreign');
     TenantFixtures::activate($tenant);
 
-    $payload['blocks'][0]['location_ids'] = [$foreignLocation->getKey()];
+    $payload['layouts']['desktop'][0]['location_ids'] = [$foreignLocation->getKey()];
+    $payload['layouts']['mobile'][0]['location_ids'] = [$foreignLocation->getKey()];
+    $payload['layouts']['telegram'][0]['location_ids'] = [$foreignLocation->getKey()];
     $this->actingAs($owner)
         ->withHeaders($headers)
         ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
@@ -279,7 +282,7 @@ it('saves map locations only from the current tenant', function () {
             'name' => 'Чужой филиал',
         ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['blocks.0.location_ids.0']);
+        ->assertJsonValidationErrors(['layouts.desktop.0.location_ids.0']);
 });
 
 it('saves and publishes independent layouts for each page variant', function () {

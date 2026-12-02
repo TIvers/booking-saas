@@ -586,7 +586,6 @@ class OrganizationPageController
                 'layouts.*.*.location_ids.*' => [
                     'required',
                     'integer',
-                    'distinct',
                     Rule::exists('locations', 'id')->where('tenant_id', $tenant->getKey()),
                 ],
                 'layouts.*.*.label' => ['nullable', 'string', 'max:80'],
@@ -632,6 +631,10 @@ class OrganizationPageController
 
                 if ($block['type'] === 'gallery') {
                     $page['layouts'][$variant][$index]['image_ids'] = array_values(array_unique($block['image_ids'] ?? []));
+                }
+
+                if ($block['type'] === 'map' && isset($block['location_ids'])) {
+                    $page['layouts'][$variant][$index]['location_ids'] = array_values(array_unique($block['location_ids']));
                 }
 
                 $page['layouts'][$variant][$index]['position'] = $block['position'] ?? 'full';
