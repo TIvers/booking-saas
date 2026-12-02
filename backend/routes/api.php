@@ -153,6 +153,8 @@ Route::prefix('v1')
         Route::post('/onboarding', [TenantOnboardingController::class, 'store'])
             ->middleware('throttle:3,1');
         Route::get('/tenant', [AuthController::class, 'tenant']);
+        Route::get('/organization-page/images/{imageId}', [OrganizationPageController::class, 'showImage'])
+            ->whereUuid('imageId');
         Route::get('/organization-page', [OrganizationPageController::class, 'show']);
         Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
         Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
@@ -232,6 +234,13 @@ Route::prefix('v1')
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
             Route::get('/manage/dashboard', DashboardController::class);
             Route::get('/manage/organization-page', [OrganizationPageController::class, 'manage']);
+            Route::get('/manage/organization-page/images', [OrganizationPageController::class, 'images']);
+            Route::post('/manage/organization-page/images', [OrganizationPageController::class, 'uploadImage'])
+                ->middleware('throttle:10,1');
+            Route::put('/manage/organization-page/images/{imageId}', [OrganizationPageController::class, 'replaceImage'])
+                ->whereUuid('imageId');
+            Route::delete('/manage/organization-page/images/{imageId}', [OrganizationPageController::class, 'deleteImage'])
+                ->whereUuid('imageId');
             Route::post('/manage/organization-page/drafts', [OrganizationPageController::class, 'createDraft']);
             Route::put('/manage/organization-page/drafts/{draftId}', [OrganizationPageController::class, 'saveDraft'])
                 ->whereUuid('draftId');

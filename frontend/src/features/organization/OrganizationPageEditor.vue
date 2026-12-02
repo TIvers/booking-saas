@@ -10,13 +10,19 @@ import type {
   OrganizationPageBlockType,
   OrganizationPageDraft,
   OrganizationPageDraftResponse,
+  OrganizationPageImageAsset,
+  OrganizationPageLayouts,
+  OrganizationPagePosition,
+  OrganizationPageVariant,
 } from '@/api/types'
 import { SITE_THEMES } from '@/composables/useSiteTheme'
 import { useTenantStore } from '@/stores/tenant'
 
 const tenant = useTenantStore()
 const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'>>({ theme: 'standard', blocks: [] })
+const layouts = ref<OrganizationPageLayouts>({ desktop: [], mobile: [], telegram: [] })
 const drafts = ref<OrganizationPageDraft[]>([])
+const imageAssets = ref<OrganizationPageImageAsset[]>([])
 const selectedDraftId = ref('')
 const draftName = ref('')
 const loading = ref(true)
@@ -24,6 +30,10 @@ const saving = ref(false)
 const publishing = ref(false)
 const creatingDraft = ref(false)
 const deletingDraft = ref(false)
+const uploadingImage = ref(false)
+const replacingImageId = ref<string | null>(null)
+const deletingImageId = ref<string | null>(null)
+const imageRevision = ref(0)
 const error = ref('')
 const notice = ref('')
 const publishedAt = ref<string | null>(null)
@@ -34,6 +44,12 @@ const draggedBlockType = ref<OrganizationPageBlockType | null>(null)
 const dragOverIndex = ref<number | null>(null)
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const MAX_BLOCKS = 30
+const MAX_IMAGES = 5
+const variantNames: Record<OrganizationPageVariant, string> = {
+  desktop: 'Десктоп',
+  mobile: 'Мобильный',
+  telegram: 'Telegram WebApp',
+}
 const buttonDestinations: Array<{
   value: OrganizationPageButtonDestination
   label: string
@@ -51,10 +67,14 @@ const palette: Array<{
 }> = [
   { type: 'heading', icon: 'T', title: 'Первый экран', description: 'Заголовок и описание' },
   { type: 'text', icon: '¶', title: 'Текст', description: 'Текстовый блок' },
-  { type: 'image', icon: '▧', title: 'Изображение', description: 'Фото по ссылке' },
-  { type: 'button', icon: '▱', title: 'Кнопка', description: 'Переход к записи или ссылке' },
+  { type: 'image', icon: '▧', title: 'Изображение', description: 'Загрузить фото' },
+  { type: 'button', icon: '▱', title: 'Кнопка', description: 'Переход на страницу организации' },
   { type: 'services', icon: '▦', title: 'Услуги', description: 'Переход к списку услуг' },
   { type: 'divider', icon: '—', title: 'Разделитель', description: 'Визуальный отступ' },
+  { type: 'contacts', icon: '☎', title: 'Контакты', description: 'Телефон, email, адрес' },
+  { type: 'hours', icon: '◷', title: 'Часы работы', description: 'График организации' },
+  { type: 'map', icon: '⌖', title: 'Адрес и карта', description: 'Адрес со ссылкой на карту' },
+  { type: 'gallery', icon: '▧', title: 'Галерея', description: 'Подборка загруженных фото' },
 ]
 
 type PageTemplateBlock = Omit<OrganizationPageBlock, 'id'>
@@ -66,79 +86,16 @@ const pageTemplates = computed(() => {
     {
       id: 'business-card',
       title: 'Визитка',
-      description: 'Коротко об организации и кнопка записи.',
+      description: 'Информация, услуги, график, контакты и запись.',
       blocks: [
         {
           type: 'heading',
           title: organizationName,
-          body: 'Расскажите, чем занимается ваша организация и что отличает ваш подход.',
+          body: 'Расскажите о вашем подходе и о том, чем вы можете помочь клиентам.',
           url: null,
           label: null,
           align: 'left',
-        },
-        {
-          type: 'text',
-          title: 'О нас',
-          body: 'Добавьте краткую историю, расскажите о команде и преимуществах.',
-          url: null,
-          label: null,
-          align: 'left',
-        },
-        {
-          type: 'button',
-          title: null,
-          body: null,
-          url: null,
-          destination: 'booking',
-          label: 'Записаться',
-          align: 'left',
-        },
-      ] satisfies PageTemplateBlock[],
-    },
-    {
-      id: 'services',
-      title: 'Услуги и запись',
-      description: 'Сразу рассказывает об услугах и ведёт к записи.',
-      blocks: [
-        {
-          type: 'heading',
-          title: 'Выберите услугу и удобное время',
-          body: 'Познакомьтесь с направлениями работы и запишитесь онлайн.',
-          url: null,
-          label: null,
-          align: 'center',
-        },
-        {
-          type: 'services',
-          title: 'Наши услуги',
-          body: 'Добавьте короткое описание услуг вашей организации.',
-          url: null,
-          label: null,
-          align: 'left',
-        },
-        {
-          type: 'button',
-          title: null,
-          body: null,
-          url: null,
-          destination: 'booking',
-          label: 'Посмотреть услуги',
-          align: 'left',
-        },
-      ] satisfies PageTemplateBlock[],
-    },
-    {
-      id: 'photo-story',
-      title: 'Фото и история',
-      description: 'Большое фото, описание и призыв записаться.',
-      blocks: [
-        {
-          type: 'heading',
-          title: organizationName,
-          body: 'Добавьте фотографию и расскажите о месте, куда хочется вернуться.',
-          url: null,
-          label: null,
-          align: 'left',
+          position: 'full',
         },
         {
           type: 'image',
@@ -147,14 +104,66 @@ const pageTemplates = computed(() => {
           url: null,
           label: null,
           align: null,
+          position: 'full',
         },
         {
-          type: 'text',
-          title: 'Наша история',
-          body: 'Расскажите о своей команде, ценностях и внимании к клиентам.',
+          type: 'services',
+          title: 'Наши услуги',
+          body: 'Добавьте краткую информацию о направлениях и предложениях.',
           url: null,
           label: null,
           align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'contacts',
+          title: 'Свяжитесь с нами',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          phone: null,
+          email: null,
+          address: null,
+          position: 'right',
+        },
+        {
+          type: 'hours',
+          title: 'Часы работы',
+          body: 'Пн–Пт: 09:00–18:00\nСб–Вс: выходной',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'map',
+          title: 'Как нас найти',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          address: null,
+          position: 'right',
+        },
+        {
+          type: 'divider',
+          title: null,
+          body: null,
+          url: null,
+          label: null,
+          align: null,
+          position: 'full',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          destination: 'reviews',
+          label: 'Отзывы клиентов',
+          align: 'left',
+          position: 'left',
         },
         {
           type: 'button',
@@ -164,6 +173,187 @@ const pageTemplates = computed(() => {
           destination: 'booking',
           label: 'Записаться',
           align: 'left',
+          position: 'right',
+        },
+      ] satisfies PageTemplateBlock[],
+    },
+    {
+      id: 'services',
+      title: 'Услуги и запись',
+      description: 'Структура с направлениями, графиком и понятным следующим шагом.',
+      blocks: [
+        {
+          type: 'heading',
+          title: 'Выберите услугу и удобное время',
+          body: 'Познакомьтесь с направлениями работы и запишитесь онлайн.',
+          url: null,
+          label: null,
+          align: 'center',
+          position: 'full',
+        },
+        {
+          type: 'services',
+          title: 'Наши услуги',
+          body: 'Опишите основные услуги и помогите клиентам выбрать подходящую.',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'hours',
+          title: 'Когда мы работаем',
+          body: 'Пн–Пт: 09:00–18:00\nСб: 10:00–15:00\nВс: выходной',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'right',
+        },
+        {
+          type: 'text',
+          title: 'Как проходит запись',
+          body: 'Выберите услугу, специалиста и подходящее время. Подтверждение придёт после оформления записи.',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'contacts',
+          title: 'Остались вопросы?',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          phone: null,
+          email: null,
+          address: null,
+          position: 'right',
+        },
+        {
+          type: 'map',
+          title: 'Мы на карте',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          address: null,
+          position: 'full',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          destination: 'booking',
+          label: 'Перейти к записи',
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          destination: 'reviews',
+          label: 'Читать отзывы',
+          align: 'left',
+          position: 'right',
+        },
+      ] satisfies PageTemplateBlock[],
+    },
+    {
+      id: 'photo-story',
+      title: 'Фото и история',
+      description: 'Визуальная история организации, галерея и контактная информация.',
+      blocks: [
+        {
+          type: 'heading',
+          title: organizationName,
+          body: 'Расскажите о месте, куда хочется вернуться.',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'full',
+        },
+        {
+          type: 'gallery',
+          title: 'Наше пространство',
+          body: null,
+          url: null,
+          image_ids: [],
+          label: null,
+          align: null,
+          position: 'full',
+        },
+        {
+          type: 'text',
+          title: 'Наша история',
+          body: 'Расскажите о своей команде, ценностях и внимании к клиентам.',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'contacts',
+          title: 'Будем на связи',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          phone: null,
+          email: null,
+          address: null,
+          position: 'right',
+        },
+        {
+          type: 'hours',
+          title: 'Часы работы',
+          body: 'Пн–Пт: 09:00–18:00\nСб–Вс: по записи',
+          url: null,
+          label: null,
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'map',
+          title: 'Как добраться',
+          body: null,
+          url: null,
+          label: null,
+          align: 'left',
+          address: null,
+          position: 'right',
+        },
+        {
+          type: 'divider',
+          title: null,
+          body: null,
+          url: null,
+          label: null,
+          align: null,
+          position: 'full',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          destination: 'booking',
+          label: 'Записаться',
+          align: 'left',
+          position: 'left',
+        },
+        {
+          type: 'button',
+          title: null,
+          body: null,
+          url: null,
+          destination: 'reviews',
+          label: 'Отзывы',
+          align: 'left',
+          position: 'right',
         },
       ] satisfies PageTemplateBlock[],
     },
@@ -184,60 +374,220 @@ const hasUnsavedChanges = computed(() => {
   if (!saved) return false
 
   return draftName.value.trim() !== saved.name
-    || JSON.stringify(normalizedPage(page.value)) !== JSON.stringify({
-      theme: saved.theme,
-      blocks: saved.blocks.map(normalizeBlock),
-    })
+    || page.value.theme !== saved.theme
+    || JSON.stringify(currentLayouts()) !== JSON.stringify(normalizedLayouts(saved.layouts, saved.blocks))
 })
 
 function normalizeBlock(block: OrganizationPageBlock): OrganizationPageBlock {
-  if (block.type !== 'button') return { ...block }
+  const normalized: OrganizationPageBlock = {
+    ...block,
+    position: block.position ?? 'full',
+    image_ids: block.type === 'gallery' ? [...(block.image_ids ?? [])] : block.image_ids,
+  }
+  if (block.type === 'button') {
+    normalized.url = null
+    normalized.destination = block.destination ?? 'booking'
+  }
+  return normalized
+}
+
+function cloneBlocks(blocks: OrganizationPageBlock[]): OrganizationPageBlock[] {
+  return blocks.map(normalizeBlock)
+}
+
+function normalizedLayouts(
+  value: Partial<OrganizationPageLayouts> | undefined,
+  legacyBlocks: OrganizationPageBlock[] = [],
+): OrganizationPageLayouts {
+  const desktop = value?.desktop ?? legacyBlocks
 
   return {
-    ...block,
-    url: null,
-    destination: block.destination ?? 'booking',
+    desktop: cloneBlocks(desktop),
+    mobile: cloneBlocks(value?.mobile ?? desktop),
+    telegram: cloneBlocks(value?.telegram ?? desktop),
   }
 }
 
-function normalizedPage(
-  value: Pick<OrganizationPageDraft, 'theme' | 'blocks'>,
-): Pick<OrganizationPageDraft, 'theme' | 'blocks'> {
+function currentLayouts(): OrganizationPageLayouts {
   return {
-    theme: value.theme,
-    blocks: value.blocks.map(normalizeBlock),
+    ...normalizedLayouts(layouts.value),
+    [previewMode.value]: cloneBlocks(page.value.blocks),
   }
 }
 
 function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void {
   selectedDraftId.value = draft.id
   draftName.value = draft.name
-  page.value = normalizedPage(draft)
+  layouts.value = normalizedLayouts(draft.layouts, draft.blocks)
+  page.value = {
+    theme: draft.theme,
+    blocks: cloneBlocks(layouts.value[previewMode.value]),
+  }
   if (selectFirstBlock) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
   applyPreviewTheme()
 }
 
-function selectDraftFromEvent(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  const draftId = select.value
-  if (draftId === selectedDraftId.value) return
+function setPreviewMode(mode: OrganizationPageVariant): void {
+  if (mode === previewMode.value) return
 
-  if (
-    hasUnsavedChanges.value
-    && !window.confirm('Есть несохранённые изменения. Переключиться и отбросить их?')
-  ) {
-    select.value = selectedDraftId.value
+  layouts.value = currentLayouts()
+  previewMode.value = mode
+  page.value = {
+    theme: page.value.theme,
+    blocks: cloneBlocks(layouts.value[mode]),
+  }
+  selectedBlockId.value = ''
+}
+
+function imageSource(imageId: string): string {
+  const slug = encodeURIComponent(tenant.slug ?? '')
+  return `/api/v1/organization-page/images/${encodeURIComponent(imageId)}?tenant=${slug}&v=${imageRevision.value}`
+}
+
+function isImageUsedLocally(imageId: string): boolean {
+  const blockUsesImage = (block: OrganizationPageBlock): boolean =>
+    block.image_id === imageId || (block.image_ids ?? []).includes(imageId)
+  const draftUsesImage = drafts.value.some((draft) => {
+    const draftLayouts = normalizedLayouts(draft.layouts, draft.blocks)
+    return Object.values(draftLayouts).some((blocks) => blocks.some(blockUsesImage))
+  })
+
+  return draftUsesImage
+    || Object.values(currentLayouts()).some((blocks) => blocks.some(blockUsesImage))
+}
+
+function selectImageForBlock(imageId: string): void {
+  if (!selectedBlock.value) return
+  error.value = ''
+  if (selectedBlock.value.type === 'image') {
+    selectedBlock.value.image_id = imageId
+    selectedBlock.value.url = null
+    notice.value = 'Изображение выбрано. Сохраните черновик, чтобы применить изменение.'
     return
   }
+  if (selectedBlock.value.type !== 'gallery') return
 
-  const nextDraft = drafts.value.find((draft) => draft.id === draftId)
-  if (nextDraft) {
-    loadDraft(nextDraft, true)
-    error.value = ''
-    notice.value = ''
+  const imageIds = selectedBlock.value.image_ids ?? []
+  if (imageIds.includes(imageId)) {
+    selectedBlock.value.image_ids = imageIds.filter((id) => id !== imageId)
+  } else if (imageIds.length < MAX_IMAGES) {
+    selectedBlock.value.image_ids = [...imageIds, imageId]
   } else {
-    select.value = selectedDraftId.value
+    error.value = `В одной галерее можно выбрать не более ${MAX_IMAGES} изображений.`
+    return
   }
+  notice.value = 'Состав галереи изменён. Сохраните черновик, чтобы применить изменение.'
+}
+
+async function uploadImage(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || imageAssets.value.length >= MAX_IMAGES) return
+
+  const form = new FormData()
+  form.append('image', file)
+  uploadingImage.value = true
+  error.value = ''
+  try {
+    const response = await api.post<ApiResponse<{ image: string; images: OrganizationPageImageAsset[] }>>(
+      '/manage/organization-page/images',
+      form,
+    )
+    imageAssets.value = response.data.data.images
+    imageRevision.value += 1
+    if (selectedBlock.value?.type === 'image' || selectedBlock.value?.type === 'gallery') {
+      selectImageForBlock(response.data.data.image)
+    }
+    notice.value = `Изображение «${file.name}» загружено в общую библиотеку организации.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось загрузить изображение.').message
+  } finally {
+    uploadingImage.value = false
+  }
+}
+
+async function replaceImage(asset: OrganizationPageImageAsset, event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+
+  const form = new FormData()
+  form.append('image', file)
+  replacingImageId.value = asset.id
+  error.value = ''
+  try {
+    const response = await api.put<ApiResponse<{ images: OrganizationPageImageAsset[] }>>(
+      `/manage/organization-page/images/${asset.id}`,
+      form,
+    )
+    imageAssets.value = response.data.data.images
+    imageRevision.value += 1
+    notice.value = `Файл «${file.name}» заменил выбранное изображение во всех вариантах.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось заменить изображение.').message
+  } finally {
+    replacingImageId.value = null
+  }
+}
+
+async function deleteImage(asset: OrganizationPageImageAsset): Promise<void> {
+  if (asset.in_use || isImageUsedLocally(asset.id)) return
+  if (!window.confirm('Удалить изображение из общей библиотеки организации?')) return
+
+  deletingImageId.value = asset.id
+  error.value = ''
+  try {
+    const response = await api.delete<ApiResponse<{ images: OrganizationPageImageAsset[] }>>(
+      `/manage/organization-page/images/${asset.id}`,
+    )
+    imageAssets.value = response.data.data.images
+    imageRevision.value += 1
+    notice.value = 'Изображение удалено.'
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось удалить изображение.').message
+  } finally {
+    deletingImageId.value = null
+  }
+}
+
+function showMapUrl(address: string): string {
+  return `https://maps.google.com/?q=${encodeURIComponent(address)}`
+}
+
+async function refreshImages(): Promise<void> {
+  try {
+    const response = await api.get<ApiResponse<{ images: OrganizationPageImageAsset[] }>>(
+      '/manage/organization-page/images',
+    )
+    imageAssets.value = response.data.data.images
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось обновить библиотеку изображений.').message
+  }
+}
+
+function blockPosition(position: OrganizationPagePosition | null | undefined): string {
+  return `preview-block--position-${position ?? 'full'}`
+}
+
+function cloneTemplate(template: (typeof pageTemplates.value)[number]): void {
+  page.value.blocks = template.blocks.map((block) => normalizeBlock({
+    ...block,
+    id: crypto.randomUUID(),
+  }))
+  selectedBlockId.value = page.value.blocks[0]?.id ?? ''
+  error.value = ''
+  notice.value = `Шаблон «${template.title}» применён к варианту «${variantNames[previewMode.value]}». Сохраните черновик, чтобы не потерять изменения.`
+}
+
+function applyTemplate(template: (typeof pageTemplates.value)[number]): void {
+  const confirmed = window.confirm(
+    `Шаблон «${template.title}» заменит все блоки варианта «${variantNames[previewMode.value]}». Продолжить?`,
+  )
+  if (!confirmed) return
+
+  cloneTemplate(template)
 }
 
 function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
@@ -263,6 +613,7 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
       title: 'Изображение',
       body: null,
       url: null,
+      image_id: null,
       label: null,
       align: null,
     },
@@ -291,28 +642,72 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
       label: null,
       align: null,
     },
+    contacts: {
+      type,
+      title: 'Контакты',
+      body: null,
+      url: null,
+      phone: null,
+      email: null,
+      address: null,
+      label: null,
+      align: 'left',
+    },
+    hours: {
+      type,
+      title: 'Часы работы',
+      body: 'Пн–Пт: 09:00–18:00\nСб–Вс: выходной',
+      url: null,
+      label: null,
+      align: 'left',
+    },
+    map: {
+      type,
+      title: 'Как нас найти',
+      body: null,
+      url: null,
+      address: null,
+      label: null,
+      align: 'left',
+    },
+    gallery: {
+      type,
+      title: 'Галерея',
+      body: null,
+      url: null,
+      image_ids: [],
+      label: null,
+      align: null,
+    },
   }
 
-  return { id: crypto.randomUUID(), ...content[type] }
+  return normalizeBlock({ id: crypto.randomUUID(), ...content[type] })
 }
 
+function selectDraftFromEvent(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const draftId = select.value
+  if (draftId === selectedDraftId.value) return
+
+  if (
+    hasUnsavedChanges.value
+    && !window.confirm('Есть несохранённые изменения. Переключиться и отбросить их?')
+  ) {
+    select.value = selectedDraftId.value
+    return
+  }
+
+  const nextDraft = drafts.value.find((draft) => draft.id === draftId)
+  if (nextDraft) {
+    loadDraft(nextDraft, true)
+    error.value = ''
+    notice.value = ''
+  } else {
+    select.value = selectedDraftId.value
+  }
+}
 function chooseBlock(block: OrganizationPageBlock): void {
   selectedBlockId.value = block.id
-}
-
-function applyTemplate(template: (typeof pageTemplates.value)[number]): void {
-  const confirmed = window.confirm(
-    `Шаблон «${template.title}» заменит все блоки текущего черновика. Продолжить?`,
-  )
-  if (!confirmed) return
-
-  page.value.blocks = template.blocks.map((block) => ({
-    ...block,
-    id: crypto.randomUUID(),
-  }))
-  selectedBlockId.value = page.value.blocks[0]?.id ?? ''
-  error.value = ''
-  notice.value = `Шаблон «${template.title}» применён. Сохраните черновик, чтобы не потерять изменения.`
 }
 
 function addBlock(type: OrganizationPageBlockType, index = page.value.blocks.length): void {
@@ -418,6 +813,7 @@ async function loadPage(): Promise<void> {
   try {
     const response = await api.get<ApiResponse<ManagedOrganizationPage>>('/manage/organization-page')
     drafts.value = response.data.data.drafts
+    imageAssets.value = response.data.data.images
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
     const selected = drafts.value[0]
@@ -448,10 +844,15 @@ async function saveDraft(): Promise<boolean> {
   try {
     const response = await api.put<ApiResponse<OrganizationPageDraftResponse>>(
       `/manage/organization-page/drafts/${selectedDraftId.value}`,
-      { ...page.value, name: draftName.value.trim() },
+      {
+        theme: page.value.theme,
+        layouts: currentLayouts(),
+        name: draftName.value.trim(),
+      },
     )
     drafts.value = response.data.data.drafts
     loadDraft(response.data.data.draft)
+    await refreshImages()
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
     notice.value = 'Черновик сохранён. Опубликованная страница не изменилась.'
@@ -478,6 +879,7 @@ async function createDraft(): Promise<void> {
     )
     drafts.value = response.data.data.drafts
     loadDraft(response.data.data.draft, true)
+    await refreshImages()
     notice.value = `Создан «${draftName.value}». Измените его и сохраните отдельно.`
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось создать черновик.').message
@@ -504,6 +906,7 @@ async function deleteCurrentDraft(): Promise<void> {
     if (nextDraft) {
       loadDraft(nextDraft, true)
     }
+    await refreshImages()
     notice.value = 'Черновик удалён.'
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось удалить черновик.').message
@@ -525,6 +928,7 @@ async function publishPage(): Promise<void> {
     )
     drafts.value = response.data.data.drafts
     loadDraft(response.data.data.draft)
+    await refreshImages()
     publishedAt.value = response.data.data.published_at
     hasPublishedPage.value = response.data.data.is_published
     notice.value = 'Страница опубликована и доступна посетителям.'
@@ -663,6 +1067,55 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <section class="media-library">
+          <div class="media-library__heading">
+            <div>
+              <h3>Изображения</h3>
+              <p class="panel-hint">Общая библиотека организации · {{ imageAssets.length }}/{{ MAX_IMAGES }}</p>
+            </div>
+            <label class="media-library__upload" :class="{ 'media-library__upload--disabled': uploadingImage || imageAssets.length >= MAX_IMAGES }">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                :disabled="uploadingImage || imageAssets.length >= MAX_IMAGES"
+                @change="uploadImage"
+              />
+              {{ uploadingImage ? 'Загрузка…' : 'Загрузить' }}
+            </label>
+          </div>
+          <p v-if="selectedBlock?.type !== 'image' && selectedBlock?.type !== 'gallery'" class="panel-hint">
+            Выберите блок изображения или галереи, чтобы добавить фото на страницу.
+          </p>
+          <div v-if="imageAssets.length" class="media-library__items">
+            <article v-for="asset in imageAssets" :key="asset.id" class="media-item">
+              <button
+                type="button"
+                class="media-item__select"
+                :class="{ 'media-item__select--active': selectedBlock?.image_id === asset.id || selectedBlock?.image_ids?.includes(asset.id) }"
+                :disabled="selectedBlock?.type !== 'image' && selectedBlock?.type !== 'gallery'"
+                @click="selectImageForBlock(asset.id)"
+              >
+                <img :src="imageSource(asset.id)" alt="Загруженное изображение" />
+                <span>{{ selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать' }}</span>
+              </button>
+              <label class="media-item__replace">
+                <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="replacingImageId === asset.id" @change="replaceImage(asset, $event)" />
+                {{ replacingImageId === asset.id ? 'Заменяем…' : 'Заменить файл' }}
+              </label>
+              <button
+                class="media-item__delete"
+                type="button"
+                :disabled="asset.in_use || isImageUsedLocally(asset.id) || deletingImageId === asset.id"
+                :title="asset.in_use || isImageUsedLocally(asset.id) ? 'Сначала уберите изображение из всех черновиков и опубликованной страницы' : 'Удалить изображение'"
+                @click="deleteImage(asset)"
+              >
+                {{ deletingImageId === asset.id ? 'Удаляем…' : 'Удалить' }}
+              </button>
+            </article>
+          </div>
+          <p v-else class="media-library__empty">Пока нет загруженных изображений.</p>
+        </section>
+
         <div class="theme-picker">
           <h3>Стиль страницы</h3>
           <button
@@ -687,21 +1140,21 @@ onBeforeUnmount(() => {
             <button
               type="button"
               :aria-pressed="previewMode === 'desktop'"
-              @click="previewMode = 'desktop'"
+              @click="setPreviewMode('desktop')"
             >
               Десктоп
             </button>
             <button
               type="button"
               :aria-pressed="previewMode === 'mobile'"
-              @click="previewMode = 'mobile'"
+              @click="setPreviewMode('mobile')"
             >
               Мобильный
             </button>
             <button
               type="button"
               :aria-pressed="previewMode === 'telegram'"
-              @click="previewMode = 'telegram'"
+              @click="setPreviewMode('telegram')"
             >
               Telegram WebApp
             </button>
@@ -747,6 +1200,7 @@ onBeforeUnmount(() => {
                 :class="[
                   `preview-block--${block.type}`,
                   `preview-block--align-${block.align ?? 'left'}`,
+                  blockPosition(block.position),
                   { 'preview-block--selected': selectedBlockId === block.id },
                 ]"
                 draggable="true"
@@ -765,8 +1219,12 @@ onBeforeUnmount(() => {
                   <p>{{ block.body || 'Добавьте текст в настройках блока.' }}</p>
                 </template>
                 <template v-else-if="block.type === 'image'">
-                  <img v-if="block.url" :src="block.url" :alt="block.title || 'Изображение организации'" />
-                  <div v-else class="preview-block__image-placeholder">Добавьте ссылку на изображение в настройках</div>
+                  <img
+                    v-if="block.image_id || block.url"
+                    :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
+                    :alt="block.title || 'Изображение организации'"
+                  />
+                  <div v-else class="preview-block__image-placeholder">Выберите фото из библиотеки организации</div>
                   <p v-if="block.title" class="preview-block__image-caption">{{ block.title }}</p>
                 </template>
                 <template v-else-if="block.type === 'button'">
@@ -782,7 +1240,30 @@ onBeforeUnmount(() => {
                     Посмотреть услуги
                   </RouterLink>
                 </template>
-                <div v-else class="preview-block__divider"></div>
+                <template v-else-if="block.type === 'contacts'">
+                  <h2>{{ block.title || 'Контакты' }}</h2>
+                  <p v-if="block.phone">Телефон: {{ block.phone }}</p>
+                  <p v-if="block.email">Email: {{ block.email }}</p>
+                  <p v-if="block.address">Адрес: {{ block.address }}</p>
+                  <p v-if="!block.phone && !block.email && !block.address">Добавьте телефон, email или адрес.</p>
+                </template>
+                <template v-else-if="block.type === 'hours'">
+                  <h2>{{ block.title || 'Часы работы' }}</h2>
+                  <p>{{ block.body || 'Укажите график работы.' }}</p>
+                </template>
+                <template v-else-if="block.type === 'map'">
+                  <h2>{{ block.title || 'Как нас найти' }}</h2>
+                  <p>{{ block.address || 'Добавьте адрес организации.' }}</p>
+                  <a v-if="block.address" class="preview-cta" :href="showMapUrl(block.address)" target="_blank" rel="noopener noreferrer">Открыть карту</a>
+                </template>
+                <template v-else-if="block.type === 'gallery'">
+                  <h2>{{ block.title || 'Галерея' }}</h2>
+                  <div v-if="block.image_ids?.length" class="preview-gallery">
+                    <img v-for="imageId in block.image_ids" :key="imageId" :src="imageSource(imageId)" alt="Фото организации" />
+                  </div>
+                  <div v-else class="preview-block__image-placeholder">Выберите фотографии из библиотеки организации</div>
+                </template>
+                <div v-else-if="block.type === 'divider'" class="preview-block__divider"></div>
               </article>
             </template>
             <button
@@ -822,9 +1303,44 @@ onBeforeUnmount(() => {
             <span>Текст</span>
             <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Добавьте описание" />
           </label>
-          <label v-if="selectedBlock.type === 'image'" class="editor-field">
-            <span>Ссылка на изображение</span>
-            <input v-model="selectedBlock.url" type="url" maxlength="2048" placeholder="https://example.com/photo.jpg" />
+          <label v-if="selectedBlock.type === 'hours'" class="editor-field">
+            <span>График работы</span>
+            <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Пн–Пт: 09:00–18:00" />
+          </label>
+          <template v-if="selectedBlock.type === 'contacts'">
+            <label class="editor-field">
+              <span>Телефон</span>
+              <input v-model="selectedBlock.phone" type="tel" maxlength="40" placeholder="+7 900 000-00-00" />
+            </label>
+            <label class="editor-field">
+              <span>Email</span>
+              <input v-model="selectedBlock.email" type="email" maxlength="254" placeholder="hello@example.com" />
+            </label>
+            <label class="editor-field">
+              <span>Адрес</span>
+              <input v-model="selectedBlock.address" type="text" maxlength="500" placeholder="Улица, дом, город" />
+            </label>
+          </template>
+          <label v-if="selectedBlock.type === 'map'" class="editor-field">
+            <span>Адрес</span>
+            <input v-model="selectedBlock.address" type="text" maxlength="500" placeholder="Улица, дом, город" />
+            <small class="panel-hint">Кнопка карты будет сформирована по адресу автоматически.</small>
+          </label>
+          <div v-if="selectedBlock.type === 'gallery'" class="editor-field">
+            <span>Фотографии галереи · {{ selectedBlock.image_ids?.length ?? 0 }}/{{ MAX_IMAGES }}</span>
+            <p class="panel-hint">Выберите фотографии из общей библиотеки слева.</p>
+          </div>
+          <div v-if="selectedBlock.type === 'image'" class="editor-field">
+            <span>Фото</span>
+            <p class="panel-hint">{{ selectedBlock.image_id ? 'Выберите другое фото в библиотеке слева.' : 'Выберите фото в библиотеке слева.' }}</p>
+          </div>
+          <label v-if="selectedBlock.type !== 'divider'" class="editor-field">
+            <span>Расположение</span>
+            <select v-model="selectedBlock.position">
+              <option value="full">На всю ширину</option>
+              <option value="left">Левая колонка</option>
+              <option value="right">Правая колонка</option>
+            </select>
           </label>
           <template v-if="selectedBlock.type === 'button'">
             <label class="editor-field">
@@ -896,6 +1412,21 @@ onBeforeUnmount(() => {
 .editor-panel { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-width: 0; padding: .9rem; }
 .editor-panel h3 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: .95rem; margin: 0; }
 .template-picker,.block-picker { display: grid; gap: .4rem; }
+.media-library { border-top: 1px solid var(--theme-border); display: grid; gap: .5rem; margin-top: .9rem; padding-top: .8rem; }
+.media-library__heading { align-items: start; display: flex; gap: .4rem; justify-content: space-between; }
+.media-library__upload,.media-item__replace { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .4); color: var(--theme-primary); cursor: pointer; flex: 0 0 auto; font-size: .65rem; font-weight: 750; padding: .45rem .55rem; }
+.media-library__upload input,.media-item__replace input { height: 1px; opacity: 0; overflow: hidden; position: absolute; width: 1px; }
+.media-library__upload--disabled { cursor: not-allowed; opacity: .55; }
+.media-library__items { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.media-item { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .45); display: grid; gap: .3rem; min-width: 0; padding: .35rem; }
+.media-item__select { background: transparent; border: 0; color: var(--theme-muted); cursor: pointer; font: 650 .62rem var(--theme-body-font); min-width: 0; padding: 0; }
+.media-item__select:disabled { cursor: not-allowed; opacity: .65; }
+.media-item__select--active { color: var(--theme-primary); }
+.media-item__select img { aspect-ratio: 4 / 3; border-radius: calc(var(--theme-radius) * .3); display: block; object-fit: cover; width: 100%; }
+.media-item__replace { text-align: center; }
+.media-item__delete { background: none; border: 0; color: #a23a2d; cursor: pointer; font: 650 .62rem var(--theme-body-font); padding: .2rem; }
+.media-item__delete:disabled { cursor: not-allowed; opacity: .5; }
+.media-library__empty { color: var(--theme-muted); font-size: .7rem; margin: 0; }
 .template-picker { border-bottom: 1px solid var(--theme-border); margin-bottom: .85rem; padding-bottom: .85rem; }
 .page-template { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .55); padding: .6rem; }
 .page-template strong { color: var(--theme-text); display: block; font-size: .73rem; }
@@ -938,6 +1469,7 @@ onBeforeUnmount(() => {
 .preview-device--telegram { padding: .25rem .25rem .5rem; }
 .page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-height: 36rem; overflow: hidden; padding: 0 1.2rem 1.2rem; }
 .page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; height: min(72vh, 48rem); min-height: 34rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 .7rem .8rem; }
+.page-preview--mobile .preview-block--position-left,.page-preview--mobile .preview-block--position-right,.page-preview--telegram .preview-block--position-left,.page-preview--telegram .preview-block--position-right { width: 100%; }
 .page-preview--mobile .page-preview__nav,.page-preview--telegram .page-preview__nav { margin-inline: -.7rem; padding-inline: .7rem; }
 .telegram-preview__chrome { background: #f5f5f5; color: #141414; font-family: Arial, sans-serif; }
 .telegram-preview__status { align-items: center; display: flex; font-size: .65rem; font-weight: 700; justify-content: space-between; min-height: 1.35rem; padding: 0 .8rem; }
@@ -951,6 +1483,9 @@ onBeforeUnmount(() => {
 .page-preview__nav { align-items: center; border-bottom: 1px solid var(--theme-border); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; }
 .page-preview__nav a { color: var(--theme-primary); font-size: .75rem; font-weight: 750; text-decoration: none; }
 .preview-block { border: 1px solid transparent; border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
+.preview-block--position-left { margin-right: auto; width: calc(50% - .4rem); }
+.preview-block--position-right { margin-left: auto; width: calc(50% - .4rem); }
+.preview-block--position-full { clear: both; width: 100%; }
 .preview-block:hover { border-color: var(--theme-border); }
 .preview-block--selected { border: 2px solid var(--theme-primary); }
 .preview-block--align-center { text-align: center; }
@@ -967,6 +1502,12 @@ onBeforeUnmount(() => {
 .preview-block__image-placeholder { align-items: center; background: var(--theme-surface-strong); border: 1px dashed var(--theme-border); border-radius: calc(var(--theme-radius) * .55); color: var(--theme-muted); display: flex; justify-content: center; min-height: 11rem; padding: 1rem; text-align: center; }
 .preview-block__image-caption { color: var(--theme-muted); font-size: .75rem; margin: .5rem 0 0; }
 .preview-block--button,.preview-block--services { text-align: center; }
+.preview-block--contacts,.preview-block--hours,.preview-block--map { background: var(--theme-surface-strong); }
+.preview-block--contacts h2,.preview-block--hours h2,.preview-block--map h2,.preview-block--gallery h2 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: 1.1rem; margin: 0 0 .45rem; }
+.preview-block--contacts p,.preview-block--hours p,.preview-block--map p { color: var(--theme-muted); line-height: 1.5; margin: .25rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.preview-block--map .preview-cta { text-decoration: none; }
+.preview-gallery { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); }
+.preview-gallery img { aspect-ratio: 4 / 3; border-radius: calc(var(--theme-radius) * .4); display: block; object-fit: cover; width: 100%; }
 .preview-cta { background: var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); color: var(--theme-page); display: inline-flex; font-size: .8rem; font-weight: 750; margin-top: .8rem; padding: .7rem 1rem; text-decoration: none; }
 .preview-block__divider { border-top: 1px solid var(--theme-border); }
 .drop-target { background: transparent; border: 0; color: var(--theme-muted); cursor: copy; display: block; font-size: .6rem; height: .65rem; margin: 0; opacity: .25; overflow: hidden; padding: 0; text-align: center; transition: all .15s ease; width: 100%; }
@@ -1006,6 +1547,7 @@ onBeforeUnmount(() => {
 :global(:root[data-site-theme="brutal"]) .preview-block,
 :global(:root[data-site-theme="brutal"]) .palette-block,
 :global(:root[data-site-theme="brutal"]) .page-template,
+:global(:root[data-site-theme="brutal"]) .media-library,
 :global(:root[data-site-theme="brutal"]) .page-template button,
 :global(:root[data-site-theme="brutal"]) .theme-choice,
 :global(:root[data-site-theme="brutal"]) .editor-button,
@@ -1048,7 +1590,7 @@ onBeforeUnmount(() => {
   .editor-workspace { display: flex; flex-direction: column; }
   .editor-panel,.editor-canvas { width: 100%; }
   .editor-panel--blocks { display: grid; gap: .4rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .editor-panel--blocks > .template-picker,.editor-panel--blocks > .block-picker,.editor-panel--blocks > .theme-picker { grid-column: 1 / -1; }
+  .editor-panel--blocks > .template-picker,.editor-panel--blocks > .block-picker,.editor-panel--blocks > .media-library,.editor-panel--blocks > .theme-picker { grid-column: 1 / -1; }
   .block-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .block-picker > h3,.block-picker > .panel-hint { grid-column: 1 / -1; }
   .palette-block { margin: 0; }

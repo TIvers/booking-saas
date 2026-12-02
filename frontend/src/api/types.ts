@@ -2,8 +2,20 @@ export interface ApiResponse<T> {
   data: T
 }
 
-export type OrganizationPageBlockType = 'heading' | 'text' | 'image' | 'button' | 'services' | 'divider'
+export type OrganizationPageBlockType =
+  | 'heading'
+  | 'text'
+  | 'image'
+  | 'button'
+  | 'services'
+  | 'divider'
+  | 'contacts'
+  | 'hours'
+  | 'map'
+  | 'gallery'
 export type OrganizationPageButtonDestination = 'booking' | 'home' | 'reviews'
+export type OrganizationPageVariant = 'desktop' | 'mobile' | 'telegram'
+export type OrganizationPagePosition = 'left' | 'right' | 'full'
 
 export interface OrganizationPageBlock {
   id: string
@@ -12,17 +24,36 @@ export interface OrganizationPageBlock {
   body: string | null
   url: string | null
   destination?: OrganizationPageButtonDestination | null
+  image_id?: string | null
+  image_ids?: string[]
+  phone?: string | null
+  email?: string | null
+  address?: string | null
+  position?: OrganizationPagePosition | null
   label: string | null
   align: 'left' | 'center' | null
 }
 
+export interface OrganizationPageLayouts {
+  desktop: OrganizationPageBlock[]
+  mobile: OrganizationPageBlock[]
+  telegram: OrganizationPageBlock[]
+}
+
+export interface OrganizationPageImageAsset {
+  id: string
+  mime_type: string
+  in_use: boolean
+}
+
 export interface OrganizationPageContent {
   theme: import('@/composables/useSiteTheme').SiteTheme
+  layouts: OrganizationPageLayouts
   blocks: OrganizationPageBlock[]
   is_published: boolean
 }
 
-export interface OrganizationPageDraft extends Pick<OrganizationPageContent, 'theme' | 'blocks'> {
+export interface OrganizationPageDraft extends Pick<OrganizationPageContent, 'theme' | 'layouts' | 'blocks'> {
   id: string
   name: string
   created_at: string
@@ -31,6 +62,7 @@ export interface OrganizationPageDraft extends Pick<OrganizationPageContent, 'th
 
 export interface ManagedOrganizationPage {
   drafts: OrganizationPageDraft[]
+  images: OrganizationPageImageAsset[]
   published_at: string | null
   is_published: boolean
 }

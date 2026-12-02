@@ -7,31 +7,51 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Tenant;
+use Closure;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrganizationPageController
 {
     private const THEMES = ['standard', 'editorial', 'dark-bento', 'friendly', 'brutal'];
 
-    private const BLOCK_TYPES = ['heading', 'text', 'image', 'button', 'services', 'divider'];
+    private const BLOCK_TYPES = [
+        'heading',
+        'text',
+        'image',
+        'button',
+        'services',
+        'divider',
+        'contacts',
+        'hours',
+        'map',
+        'gallery',
+    ];
 
     private const BUTTON_DESTINATIONS = ['booking', 'home', 'reviews'];
+
+    private const PAGE_VARIANTS = ['desktop', 'mobile', 'telegram'];
+
+    private const MAX_IMAGES = 5;
 
     public function show(Request $request): JsonResponse
     {
         $tenant = $this->tenant($request);
         $published = $tenant->settings['public_page']['published'] ?? null;
-        $page = $published ?? $this->defaultPage($tenant);
+        $page = $this->normalisePageData($published ?? $this->defaultPage($tenant), $tenant);
 
         return response()->json([
             'data' => [
                 'theme' => $page['theme'],
-                'blocks' => $page['blocks'],
+                'layouts' => $page['layouts'],
+                'blocks' => $page['layouts']['desktop'],
                 'is_published' => $published !== null,
             ],
         ]);
@@ -46,9 +66,132 @@ class OrganizationPageController
 
         return response()->json([
             'data' => [
-                'drafts' => $publicPage['drafts'],
+                'drafts' => array_map(fn (array $draft): array => $this->draftResponse($draft), $publicPage['drafts']),
+                'images' => $this->imageAssets($tenant, $publicPage),
                 'published_at' => $published['published_at'] ?? null,
                 'is_published' => $published !== null,
+            ],
+        ]);
+    }
+
+    public function images(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+        $publicPage = $tenant->settings['public_page'] ?? [];
+
+        return response()->json([
+            'data' => [
+                'images' => $this->imageAssets($tenant, $publicPage),
+            ],
+        ]);
+    }
+
+    public function showImage(Request $request, string $imageId): StreamedResponse
+    {
+        $tenant = $this->tenant($request);
+        $path = $this->imagePath($tenant, $imageId);
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, [
+            'Cache-Control' => 'no-cache, must-revalidate',
+        ]);
+    }
+
+    public function uploadImage(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+        $data = $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $imageId = DB::transaction(function () use ($tenant, $data): string {
+            Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
+            $disk = Storage::disk('local');
+            $directory = $this->imageDirectory($tenant);
+
+            if (count($disk->files($directory)) >= self::MAX_IMAGES) {
+                throw ValidationException::withMessages([
+                    'image' => ['Можно загрузить не более пяти изображений на организацию.'],
+                ]);
+            }
+
+            $imageId = (string) Str::uuid();
+            $path = $data['image']->storeAs($directory, $imageId, 'local');
+            if ($path === false) {
+                abort(500, 'Не удалось сохранить изображение.');
+            }
+
+            return $imageId;
+        });
+
+        $publicPage = $tenant->fresh()->settings['public_page'] ?? [];
+
+        return response()->json([
+            'data' => [
+                'image' => $imageId,
+                'images' => $this->imageAssets($tenant, $publicPage),
+            ],
+        ], 201);
+    }
+
+    public function replaceImage(Request $request, string $imageId): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+        $data = $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        DB::transaction(function () use ($tenant, $imageId, $data): void {
+            Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
+            $path = $this->imagePath($tenant, $imageId);
+            abort_unless(Storage::disk('local')->exists($path), 404);
+
+            if ($data['image']->storeAs($this->imageDirectory($tenant), $imageId, 'local') === false) {
+                abort(500, 'Не удалось заменить изображение.');
+            }
+        });
+
+        $publicPage = $tenant->fresh()->settings['public_page'] ?? [];
+
+        return response()->json([
+            'data' => [
+                'images' => $this->imageAssets($tenant, $publicPage),
+            ],
+        ]);
+    }
+
+    public function deleteImage(Request $request, string $imageId): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+
+        $publicPage = DB::transaction(function () use ($tenant, $imageId): array {
+            $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
+            $publicPage = $lockedTenant->settings['public_page'] ?? [];
+            $path = $this->imagePath($tenant, $imageId);
+            abort_unless(Storage::disk('local')->exists($path), 404);
+
+            if ($this->imageIsReferenced($publicPage, $imageId)) {
+                throw ValidationException::withMessages([
+                    'image' => ['Сначала удалите это изображение из всех черновиков и опубликованной страницы.'],
+                ]);
+            }
+
+            if (! Storage::disk('local')->delete($path)) {
+                abort(500, 'Не удалось удалить изображение.');
+            }
+
+            return $publicPage;
+        });
+
+        return response()->json([
+            'data' => [
+                'images' => $this->imageAssets($tenant, $publicPage),
             ],
         ]);
     }
@@ -88,7 +231,7 @@ class OrganizationPageController
                     'id' => (string) Str::uuid(),
                     'name' => "Черновик {$number}",
                     'theme' => $source['theme'],
-                    'blocks' => $source['blocks'],
+                    'layouts' => $source['layouts'],
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -101,8 +244,8 @@ class OrganizationPageController
 
         return response()->json([
             'data' => [
-                'draft' => $publicPage['drafts'][0],
-                'drafts' => $publicPage['drafts'],
+                'draft' => $this->draftResponse($publicPage['drafts'][0]),
+                'drafts' => array_map(fn (array $draft): array => $this->draftResponse($draft), $publicPage['drafts']),
                 'published_at' => $publicPage['published']['published_at'] ?? null,
                 'is_published' => isset($publicPage['published']),
             ],
@@ -116,7 +259,7 @@ class OrganizationPageController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
         ]);
-        $page = $this->validatedPage($request);
+        $page = $this->validatedPage($request, $tenant);
 
         $publicPage = $this->updatePublicPage(
             $tenant,
@@ -142,8 +285,8 @@ class OrganizationPageController
 
         return response()->json([
             'data' => [
-                'draft' => $publicPage['drafts'][$draftIndex],
-                'drafts' => $publicPage['drafts'],
+                'draft' => $this->draftResponse($publicPage['drafts'][$draftIndex]),
+                'drafts' => array_map(fn (array $draft): array => $this->draftResponse($draft), $publicPage['drafts']),
                 'published_at' => $publicPage['published']['published_at'] ?? null,
                 'is_published' => isset($publicPage['published']),
             ],
@@ -176,7 +319,7 @@ class OrganizationPageController
 
         return response()->json([
             'data' => [
-                'drafts' => $publicPage['drafts'],
+                'drafts' => array_map(fn (array $draft): array => $this->draftResponse($draft), $publicPage['drafts']),
                 'published_at' => $publicPage['published']['published_at'] ?? null,
                 'is_published' => isset($publicPage['published']),
             ],
@@ -199,7 +342,7 @@ class OrganizationPageController
                     'draft_id' => $draft['id'],
                     'draft_name' => $draft['name'],
                     'theme' => $draft['theme'],
-                    'blocks' => $draft['blocks'],
+                    'layouts' => $draft['layouts'],
                     'published_at' => now()->toIso8601String(),
                 ];
 
@@ -211,8 +354,8 @@ class OrganizationPageController
 
         return response()->json([
             'data' => [
-                'draft' => $publicPage['drafts'][$draftIndex],
-                'drafts' => $publicPage['drafts'],
+                'draft' => $this->draftResponse($publicPage['drafts'][$draftIndex]),
+                'drafts' => array_map(fn (array $draft): array => $this->draftResponse($draft), $publicPage['drafts']),
                 'published_at' => $publicPage['published']['published_at'],
                 'is_published' => true,
             ],
@@ -229,7 +372,7 @@ class OrganizationPageController
             isset($publicPage['drafts'])
             && is_array($publicPage['drafts'])
             && $publicPage['drafts'] !== []
-            && ! array_key_exists('draft', $publicPage)
+            && ! $this->needsPageNormalization($publicPage)
         ) {
             return $publicPage;
         }
@@ -252,20 +395,130 @@ class OrganizationPageController
                 ? $publicPage['draft']
                 : $this->defaultPage($tenant);
             $now = now()->toIso8601String();
-            $drafts = [[
+            $drafts = [array_merge($this->normalisePageData($page, $tenant), [
                 'id' => (string) Str::uuid(),
                 'name' => 'Черновик 1',
-                'theme' => $page['theme'] ?? 'standard',
-                'blocks' => $page['blocks'] ?? $this->defaultPage($tenant)['blocks'],
                 'created_at' => $now,
                 'updated_at' => $now,
-            ]];
+            ])];
+        } else {
+            $drafts = array_map(
+                fn (array $draft): array => $this->normalisePageData($draft, $tenant),
+                $drafts,
+            );
+        }
+
+        if (is_array($publicPage['published'] ?? null)) {
+            $publicPage['published'] = $this->normalisePageData($publicPage['published'], $tenant);
         }
 
         unset($publicPage['draft']);
         $publicPage['drafts'] = array_values($drafts);
 
         return $publicPage;
+    }
+
+    /**
+     * @param  array<string, mixed>  $publicPage
+     */
+    private function needsPageNormalization(array $publicPage): bool
+    {
+        if (array_key_exists('draft', $publicPage)) {
+            return true;
+        }
+
+        foreach ($publicPage['drafts'] as $draft) {
+            if (! is_array($draft) || isset($draft['blocks'])) {
+                return true;
+            }
+            foreach (self::PAGE_VARIANTS as $variant) {
+                if (! is_array($draft['layouts'][$variant] ?? null)) {
+                    return true;
+                }
+            }
+        }
+
+        $published = $publicPage['published'] ?? null;
+        if (is_array($published)) {
+            if (isset($published['blocks'])) {
+                return true;
+            }
+            foreach (self::PAGE_VARIANTS as $variant) {
+                if (! is_array($published['layouts'][$variant] ?? null)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $page
+     * @return array<string, mixed>
+     */
+    private function normalisePageData(array $page, Tenant $tenant): array
+    {
+        $defaults = $this->defaultPage($tenant);
+        $storedLayouts = is_array($page['layouts'] ?? null) ? $page['layouts'] : [];
+        $desktopBlocks = $storedLayouts['desktop'] ?? $page['blocks'] ?? $defaults['blocks'];
+        if (! is_array($desktopBlocks)) {
+            $desktopBlocks = $defaults['blocks'];
+        }
+
+        $layouts = [];
+        foreach (self::PAGE_VARIANTS as $variant) {
+            $blocks = $storedLayouts[$variant] ?? $desktopBlocks;
+            if (! is_array($blocks)) {
+                $blocks = $desktopBlocks;
+            }
+
+            $layouts[$variant] = [];
+            foreach ($blocks as $block) {
+                if (! is_array($block)) {
+                    continue;
+                }
+
+                $block['position'] = in_array($block['position'] ?? null, ['left', 'right', 'full'], true)
+                    ? $block['position']
+                    : 'full';
+                if (($block['type'] ?? null) === 'button') {
+                    $block['url'] = null;
+                    $block['destination'] = in_array(
+                        $block['destination'] ?? null,
+                        self::BUTTON_DESTINATIONS,
+                        true,
+                    ) ? $block['destination'] : 'booking';
+                }
+                if (($block['type'] ?? null) === 'gallery') {
+                    $block['image_ids'] = is_array($block['image_ids'] ?? null)
+                        ? array_values($block['image_ids'])
+                        : [];
+                }
+
+                $layouts[$variant][] = $block;
+            }
+        }
+
+        unset($page['blocks']);
+        $page['theme'] = in_array($page['theme'] ?? null, self::THEMES, true)
+            ? $page['theme']
+            : 'standard';
+        $page['layouts'] = $layouts;
+
+        return $page;
+    }
+
+    /**
+     * @param  array<string, mixed>  $draft
+     * @return array<string, mixed>
+     */
+    private function draftResponse(array $draft): array
+    {
+        return [
+            ...$draft,
+            'blocks' => $draft['layouts']['desktop'],
+        ];
     }
 
     /**
@@ -283,45 +536,196 @@ class OrganizationPageController
     }
 
     /**
-     * @return array{theme: string, blocks: array<int, array<string, mixed>>}
+     * @return array{theme: string, layouts: array<string, array<int, array<string, mixed>>>}
      */
-    private function validatedPage(Request $request): array
+    private function validatedPage(Request $request, Tenant $tenant): array
     {
-        $page = $request->validate([
-            'theme' => ['required', 'string', Rule::in(self::THEMES)],
-            'blocks' => ['required', 'array', 'max:30'],
-            'blocks.*' => ['required', 'array:id,type,title,body,url,destination,label,align'],
-            'blocks.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
-            'blocks.*.type' => ['required', 'string', Rule::in(self::BLOCK_TYPES)],
-            'blocks.*.title' => ['nullable', 'string', 'max:120'],
-            'blocks.*.body' => ['nullable', 'string', 'max:5000'],
-            'blocks.*.url' => ['nullable', 'url', 'max:2048'],
-            'blocks.*.destination' => ['nullable', Rule::in(self::BUTTON_DESTINATIONS)],
-            'blocks.*.label' => ['nullable', 'string', 'max:80'],
-            'blocks.*.align' => ['nullable', Rule::in(['left', 'center'])],
-        ]);
+        $legacyPayload = ! $request->has('layouts') && is_array($request->input('blocks'));
+        if ($legacyPayload) {
+            $legacyBlocks = $request->input('blocks');
+            $request->merge([
+                'layouts' => array_fill_keys(self::PAGE_VARIANTS, $legacyBlocks),
+            ]);
+        }
 
-        foreach ($page['blocks'] as $index => $block) {
-            if ($block['type'] === 'button') {
-                if (! empty($block['url'])) {
-                    throw ValidationException::withMessages([
-                        "blocks.{$index}.url" => ['Для кнопки выберите страницу организации вместо внешней ссылки.'],
-                    ]);
-                }
-
-                $page['blocks'][$index]['url'] = null;
-                $page['blocks'][$index]['destination'] = $block['destination'] ?? 'booking';
+        $imageExists = function (string $attribute, mixed $value, Closure $fail) use ($tenant): void {
+            if (
+                is_string($value)
+                && Str::isUuid($value)
+                && ! Storage::disk('local')->exists($this->imagePath($tenant, $value))
+            ) {
+                $fail('Выберите изображение из медиатеки организации.');
+            }
+        };
+        try {
+            $page = $request->validate([
+                'theme' => ['required', 'string', Rule::in(self::THEMES)],
+                'layouts' => ['required', 'array:desktop,mobile,telegram'],
+                'layouts.desktop' => ['required', 'array', 'max:30'],
+                'layouts.mobile' => ['required', 'array', 'max:30'],
+                'layouts.telegram' => ['required', 'array', 'max:30'],
+                'layouts.*.*' => [
+                    'required',
+                    'array:id,type,title,body,url,destination,label,align,position,image_id,image_ids,phone,email,address',
+                ],
+                'layouts.*.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'layouts.*.*.type' => ['required', 'string', Rule::in(self::BLOCK_TYPES)],
+                'layouts.*.*.title' => ['nullable', 'string', 'max:120'],
+                'layouts.*.*.body' => ['nullable', 'string', 'max:5000'],
+                'layouts.*.*.url' => ['nullable', 'url', 'max:2048'],
+                'layouts.*.*.destination' => ['nullable', Rule::in(self::BUTTON_DESTINATIONS)],
+                'layouts.*.*.align' => ['nullable', Rule::in(['left', 'center'])],
+                'layouts.*.*.position' => ['nullable', Rule::in(['left', 'right', 'full'])],
+                'layouts.*.*.image_id' => ['nullable', 'uuid', $imageExists],
+                'layouts.*.*.image_ids' => ['sometimes', 'array', 'max:'.self::MAX_IMAGES],
+                'layouts.*.*.image_ids.*' => ['required', 'uuid', $imageExists],
+                'layouts.*.*.phone' => ['nullable', 'string', 'max:40'],
+                'layouts.*.*.email' => ['nullable', 'email', 'max:254'],
+                'layouts.*.*.address' => ['nullable', 'string', 'max:500'],
+                'layouts.*.*.label' => ['nullable', 'string', 'max:80'],
+            ]);
+        } catch (ValidationException $exception) {
+            if (! $legacyPayload) {
+                throw $exception;
             }
 
-            $scheme = isset($block['url']) ? parse_url($block['url'], PHP_URL_SCHEME) : null;
-            if ($scheme !== null && ! in_array(strtolower($scheme), ['http', 'https'], true)) {
-                throw ValidationException::withMessages([
-                    "blocks.{$index}.url" => ['Укажите ссылку, начинающуюся с http:// или https://.'],
-                ]);
+            $errors = [];
+            foreach ($exception->errors() as $key => $messages) {
+                if (str_starts_with($key, 'layouts.')) {
+                    if (! str_starts_with($key, 'layouts.desktop')) {
+                        continue;
+                    }
+                    $key = (string) preg_replace('/^layouts\.desktop/', 'blocks', $key);
+                }
+                $errors[$key] = $messages;
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
+
+        foreach ($page['layouts'] as $variant => $blocks) {
+            foreach ($blocks as $index => $block) {
+                if ($block['type'] === 'button') {
+                    if (! empty($block['url'])) {
+                        throw ValidationException::withMessages([
+                            $this->pageValidationErrorKey(
+                                $legacyPayload,
+                                "layouts.{$variant}.{$index}.url",
+                            ) => ['Для кнопки выберите страницу организации вместо внешней ссылки.'],
+                        ]);
+                    }
+
+                    $page['layouts'][$variant][$index]['url'] = null;
+                    $page['layouts'][$variant][$index]['destination'] = $block['destination'] ?? 'booking';
+                }
+
+                if ($block['type'] === 'image' && isset($block['image_id'])) {
+                    $page['layouts'][$variant][$index]['url'] = null;
+                }
+
+                if ($block['type'] === 'gallery') {
+                    $page['layouts'][$variant][$index]['image_ids'] = array_values(array_unique($block['image_ids'] ?? []));
+                }
+
+                $page['layouts'][$variant][$index]['position'] = $block['position'] ?? 'full';
+                $scheme = isset($block['url']) ? parse_url($block['url'], PHP_URL_SCHEME) : null;
+                if ($scheme !== null && ! in_array(strtolower($scheme), ['http', 'https'], true)) {
+                    throw ValidationException::withMessages([
+                        $this->pageValidationErrorKey(
+                            $legacyPayload,
+                            "layouts.{$variant}.{$index}.url",
+                        ) => ['Укажите ссылку, начинающуюся с http:// или https://.'],
+                    ]);
+                }
             }
         }
 
         return $page;
+    }
+
+    private function pageValidationErrorKey(bool $legacyPayload, string $key): string
+    {
+        if (! $legacyPayload) {
+            return $key;
+        }
+
+        return (string) preg_replace('/^layouts\.desktop/', 'blocks', $key);
+    }
+
+    /**
+     * @param  array<string, mixed>  $publicPage
+     * @return array<int, array{id: string, mime_type: string, in_use: bool}>
+     */
+    private function imageAssets(Tenant $tenant, array $publicPage): array
+    {
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk('local');
+        $paths = $disk->files($this->imageDirectory($tenant));
+        sort($paths);
+
+        return array_map(function (string $path) use ($disk, $publicPage): array {
+            $imageId = basename($path);
+
+            return [
+                'id' => $imageId,
+                'mime_type' => $disk->mimeType($path) ?: 'application/octet-stream',
+                'in_use' => $this->imageIsReferenced($publicPage, $imageId),
+            ];
+        }, $paths);
+    }
+
+    /**
+     * @param  array<string, mixed>  $publicPage
+     */
+    private function imageIsReferenced(array $publicPage, string $imageId): bool
+    {
+        $pages = is_array($publicPage['drafts'] ?? null) ? $publicPage['drafts'] : [];
+        if (is_array($publicPage['published'] ?? null)) {
+            $pages[] = $publicPage['published'];
+        }
+        if (is_array($publicPage['draft'] ?? null)) {
+            $pages[] = $publicPage['draft'];
+        }
+
+        foreach ($pages as $page) {
+            if (! is_array($page)) {
+                continue;
+            }
+
+            $layouts = is_array($page['layouts'] ?? null)
+                ? $page['layouts']
+                : ['desktop' => $page['blocks'] ?? []];
+            foreach ($layouts as $blocks) {
+                foreach (is_array($blocks) ? $blocks : [] as $block) {
+                    if (! is_array($block)) {
+                        continue;
+                    }
+                    if (($block['image_id'] ?? null) === $imageId) {
+                        return true;
+                    }
+                    if (
+                        is_array($block['image_ids'] ?? null)
+                        && in_array($imageId, $block['image_ids'], true)
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function imageDirectory(Tenant $tenant): string
+    {
+        return 'organization-pages/'.$tenant->getKey();
+    }
+
+    private function imagePath(Tenant $tenant, string $imageId): string
+    {
+        abort_unless(Str::isUuid($imageId), 404);
+
+        return $this->imageDirectory($tenant).'/'.$imageId;
     }
 
     /**

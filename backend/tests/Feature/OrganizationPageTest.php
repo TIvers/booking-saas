@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
@@ -230,6 +232,94 @@ it('restricts organization page buttons to internal destinations', function () {
         ->assertJsonValidationErrors(['blocks.0.destination']);
 });
 
+it('saves and publishes independent layouts for each page variant', function () {
+    $tenant = TenantFixtures::createTenant('page-layouts-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-layout-owner']);
+    TenantFixtures::activate($tenant);
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $draftId = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->json('data.drafts.0.id');
+    $desktop = organizationPageTestPayload()['blocks'];
+    $mobile = [[
+        'id' => 'mobile-title',
+        'type' => 'heading',
+        'title' => 'Мобильная версия',
+        'body' => null,
+        'url' => null,
+        'label' => null,
+        'align' => 'left',
+        'position' => 'full',
+    ]];
+    $telegram = [[
+        'id' => 'telegram-title',
+        'type' => 'heading',
+        'title' => 'Версия Telegram',
+        'body' => null,
+        'url' => null,
+        'label' => null,
+        'align' => 'left',
+        'position' => 'full',
+    ]];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            'name' => 'Разные макеты',
+            'theme' => 'standard',
+            'layouts' => [
+                'desktop' => $desktop,
+                'mobile' => $mobile,
+                'telegram' => $telegram,
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.draft.layouts.mobile.0.title', 'Мобильная версия')
+        ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram');
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->postJson("/api/v1/manage/organization-page/drafts/{$draftId}/publish")
+        ->assertOk();
+
+    $this->withHeaders($headers)
+        ->getJson('/api/v1/organization-page')
+        ->assertOk()
+        ->assertJsonPath('data.layouts.mobile.0.title', 'Мобильная версия')
+        ->assertJsonPath('data.layouts.telegram.0.title', 'Версия Telegram')
+        ->assertJsonPath('data.blocks.0.title', 'Добро пожаловать');
+});
+
+it('limits organization image uploads to five files', function () {
+    Storage::fake('local');
+    $tenant = TenantFixtures::createTenant('page-images-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-images-owner']);
+    TenantFixtures::activate($tenant);
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $png = (string) base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
+    );
+
+    foreach (range(1, 5) as $index) {
+        $this->actingAs($owner)
+            ->withHeaders($headers)
+            ->post('/api/v1/manage/organization-page/images', [
+                'image' => UploadedFile::fake()->createWithContent("photo-{$index}.png", $png),
+            ])
+            ->assertCreated();
+    }
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->post('/api/v1/manage/organization-page/images', [
+            'image' => UploadedFile::fake()->createWithContent('photo-6.png', $png),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['image']);
+});
+
 it('preserves an existing single draft when upgrading it to the draft collection', function () {
     $tenant = TenantFixtures::createTenant('page-legacy-test');
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-legacy-owner']);
@@ -248,6 +338,8 @@ it('preserves an existing single draft when upgrading it to the draft collection
         ->assertOk()
         ->assertJsonCount(1, 'data.drafts')
         ->assertJsonPath('data.drafts.0.theme', 'friendly')
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.title', 'Добро пожаловать')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.title', 'Добро пожаловать')
         ->json('data.drafts.0.id');
 
     $this->actingAs($owner)

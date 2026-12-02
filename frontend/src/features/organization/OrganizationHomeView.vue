@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type {
@@ -14,6 +14,28 @@ const page = ref<OrganizationPageContent | null>(null)
 const loading = ref(true)
 const error = ref('')
 const failedImages = ref<string[]>([])
+const activeVariant = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
+
+function updateActiveVariant(): void {
+  if (window.Telegram?.WebApp?.initData) {
+    activeVariant.value = 'telegram'
+  } else {
+    activeVariant.value = window.matchMedia('(max-width: 700px)').matches ? 'mobile' : 'desktop'
+  }
+}
+
+const activeBlocks = computed(() =>
+  page.value?.layouts?.[activeVariant.value] ?? page.value?.blocks ?? [],
+)
+
+function imageSource(imageId: string): string {
+  const slug = encodeURIComponent(tenant.slug ?? '')
+  return `/api/v1/organization-page/images/${encodeURIComponent(imageId)}?tenant=${slug}`
+}
+
+function organizationPagePosition(position: string | null | undefined): string {
+  return `organization-home__block--${position ?? 'full'}`
+}
 async function loadPage(): Promise<void> {
   if (!tenant.slug) return
   loading.value = true
@@ -31,8 +53,8 @@ async function loadPage(): Promise<void> {
   }
 }
 
-function handleImageError(url: string): void {
-  failedImages.value = [...failedImages.value, url]
+function handleImageError(imageId: string): void {
+  failedImages.value = [...failedImages.value, imageId]
 }
 
 function buttonLocation(destination: OrganizationPageButtonDestination | null | undefined): RouteLocationRaw {
@@ -44,6 +66,11 @@ function buttonLocation(destination: OrganizationPageButtonDestination | null | 
   return { name: 'booking', params }
 }
 
+onMounted(() => {
+  updateActiveVariant()
+  window.addEventListener('resize', updateActiveVariant)
+})
+
 watch(
   () => tenant.slug,
   async () => {
@@ -54,6 +81,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateActiveVariant)
   if (tenant.slug) document.documentElement.dataset.siteTheme = 'standard'
 })
 </script>
@@ -82,11 +110,11 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="organization-home__content">
-        <template v-for="block in page.blocks" :key="block.id">
+        <template v-for="block in activeBlocks" :key="block.id">
           <section
             v-if="block.type === 'heading'"
             class="organization-home__hero"
-            :class="`organization-home__align--${block.align ?? 'left'}`"
+            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
           >
             <p class="organization-home__eyebrow">{{ tenant.tenant?.name }}</p>
             <h1>{{ block.title || 'Заголовок страницы' }}</h1>
@@ -96,24 +124,24 @@ onBeforeUnmount(() => {
           <section
             v-else-if="block.type === 'text'"
             class="organization-home__text"
-            :class="`organization-home__align--${block.align ?? 'left'}`"
+            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
           >
             <h2 v-if="block.title">{{ block.title }}</h2>
             <p>{{ block.body }}</p>
           </section>
 
-          <figure v-else-if="block.type === 'image'" class="organization-home__image">
+          <figure v-else-if="block.type === 'image'" class="organization-home__image" :class="organizationPagePosition(block.position)">
             <img
-              v-if="block.url && !failedImages.includes(block.url)"
-              :src="block.url"
+              v-if="(block.image_id || block.url) && !failedImages.includes(block.image_id ?? block.url ?? '')"
+              :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
               :alt="block.title || tenant.tenant?.name || 'Изображение организации'"
               loading="lazy"
-              @error="block.url && handleImageError(block.url)"
+              @error="handleImageError(block.image_id ?? block.url ?? '')"
             />
             <figcaption v-if="block.title">{{ block.title }}</figcaption>
           </figure>
 
-          <div v-else-if="block.type === 'button'" class="organization-home__button-row">
+          <div v-else-if="block.type === 'button'" class="organization-home__button-row" :class="organizationPagePosition(block.position)">
             <RouterLink
               class="organization-home__cta"
               :to="buttonLocation(block.destination)"
@@ -122,7 +150,7 @@ onBeforeUnmount(() => {
             </RouterLink>
           </div>
 
-          <section v-else-if="block.type === 'services'" class="organization-home__services">
+          <section v-else-if="block.type === 'services'" class="organization-home__services" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Наши услуги' }}</h2>
             <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
             <RouterLink
@@ -133,9 +161,42 @@ onBeforeUnmount(() => {
             </RouterLink>
           </section>
 
+          <section v-else-if="block.type === 'contacts'" class="organization-home__contacts" :class="organizationPagePosition(block.position)">
+            <h2>{{ block.title || 'Контакты' }}</h2>
+            <a v-if="block.phone" :href="`tel:${block.phone}`">{{ block.phone }}</a>
+            <a v-if="block.email" :href="`mailto:${block.email}`">{{ block.email }}</a>
+            <p v-if="block.address">{{ block.address }}</p>
+          </section>
+
+          <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position)">
+            <h2>{{ block.title || 'Часы работы' }}</h2>
+            <p>{{ block.body }}</p>
+          </section>
+
+          <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position)">
+            <h2>{{ block.title || 'Как нас найти' }}</h2>
+            <p>{{ block.address }}</p>
+            <a v-if="block.address" :href="`https://maps.google.com/?q=${encodeURIComponent(block.address)}`" target="_blank" rel="noopener noreferrer">Открыть карту</a>
+          </section>
+
+          <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position)">
+            <h2 v-if="block.title">{{ block.title }}</h2>
+            <div class="organization-home__gallery-grid">
+              <template v-for="imageId in block.image_ids ?? []" :key="imageId">
+                <img
+                  v-if="!failedImages.includes(imageId)"
+                  :src="imageSource(imageId)"
+                  alt="Фото организации"
+                  loading="lazy"
+                  @error="handleImageError(imageId)"
+                />
+              </template>
+            </div>
+          </section>
+
           <hr v-else-if="block.type === 'divider'" class="organization-home__divider" />
         </template>
-        <p v-if="!page.blocks.length" class="organization-home__state">
+        <p v-if="!activeBlocks.length" class="organization-home__state">
           Страница пока не заполнена. Организация скоро добавит сюда информацию.
         </p>
       </div>
@@ -159,7 +220,10 @@ onBeforeUnmount(() => {
 .organization-home__nav { align-items: center; background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); display: flex; justify-content: space-between; margin-bottom: 1rem; padding: .85rem 1.2rem; }
 .organization-home__brand { color: var(--org-text); font-family: var(--theme-heading-font); font-size: 1rem; font-weight: 800; text-decoration: none; }
 .organization-home__nav-action { color: var(--org-primary); font-weight: 750; text-decoration: none; }
-.organization-home__content { display: grid; gap: 1rem; }
+.organization-home__content { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.organization-home__block--full { grid-column: 1 / -1; }
+.organization-home__block--left { grid-column: 1; }
+.organization-home__block--right { grid-column: 2; }
 .organization-home__hero,.organization-home__text,.organization-home__services { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); padding: clamp(1.3rem, 5vw, 3rem); }
 .organization-home__hero { background: linear-gradient(130deg, var(--org-surface), var(--theme-surface-strong)); min-height: 17rem; }
 .organization-home__eyebrow { color: var(--org-primary); font-size: .7rem; font-weight: 800; letter-spacing: .14em; margin: 0 0 .6rem; text-transform: uppercase; }
@@ -172,6 +236,13 @@ onBeforeUnmount(() => {
 .organization-home__image figcaption { color: var(--org-muted); padding: .7rem 1rem; }
 .organization-home__button-row { text-align: center; }
 .organization-home__divider { border: 0; border-top: 1px solid var(--org-border); margin: .7rem 0; width: 100%; }
+.organization-home__contacts,.organization-home__hours,.organization-home__map { align-content: start; background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); display: grid; gap: .55rem; padding: clamp(1rem, 3vw, 1.7rem); }
+.organization-home__contacts h2,.organization-home__hours h2,.organization-home__map h2,.organization-home__gallery h2 { color: var(--org-text); font-family: var(--theme-heading-font); font-size: 1.2rem; margin: 0; }
+.organization-home__contacts a,.organization-home__map a { color: var(--org-primary); overflow-wrap: anywhere; }
+.organization-home__contacts p,.organization-home__hours p,.organization-home__map p { color: var(--org-muted); line-height: 1.6; margin: 0; white-space: pre-wrap; }
+.organization-home__gallery { display: grid; gap: .7rem; }
+.organization-home__gallery-grid { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.organization-home__gallery-grid img { aspect-ratio: 4 / 3; border: 1px solid var(--org-border); border-radius: var(--org-radius); display: block; object-fit: cover; width: 100%; }
 .organization-home__align--center { text-align: center; }
 .organization-home__align--center h1,.organization-home__align--center p { margin-left: auto; margin-right: auto; }
 .organization-home__footer { align-items: center; border-top: 1px solid var(--org-border); color: var(--org-muted); display: flex; flex-wrap: wrap; gap: .7rem 1rem; justify-content: space-between; margin-top: 1.5rem; padding: 1rem .25rem; }
@@ -181,7 +252,11 @@ onBeforeUnmount(() => {
 :global(:root[data-site-theme="brutal"]) .organization-home__hero,
 :global(:root[data-site-theme="brutal"]) .organization-home__text,
 :global(:root[data-site-theme="brutal"]) .organization-home__services,
-:global(:root[data-site-theme="brutal"]) .organization-home__image {
+:global(:root[data-site-theme="brutal"]) .organization-home__image,
+:global(:root[data-site-theme="brutal"]) .organization-home__contacts,
+:global(:root[data-site-theme="brutal"]) .organization-home__hours,
+:global(:root[data-site-theme="brutal"]) .organization-home__map,
+:global(:root[data-site-theme="brutal"]) .organization-home__gallery-grid img {
   border: 3px solid var(--org-border);
   border-radius: 0;
   box-shadow: 8px 8px 0 var(--org-border);
@@ -196,5 +271,9 @@ onBeforeUnmount(() => {
 
 @media (max-width: 600px) {
   .organization-home__nav { padding-inline: .8rem; }
+}
+@media (max-width: 700px) {
+  .organization-home__content { grid-template-columns: minmax(0, 1fr); }
+  .organization-home__block--left,.organization-home__block--right,.organization-home__block--full { grid-column: 1; }
 }
 </style>
