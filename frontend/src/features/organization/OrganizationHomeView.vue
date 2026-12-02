@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse, OrganizationPageContent } from '@/api/types'
+import type {
+  ApiResponse,
+  OrganizationPageButtonDestination,
+  OrganizationPageContent,
+} from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
 
 const tenant = useTenantStore()
@@ -29,6 +33,15 @@ async function loadPage(): Promise<void> {
 
 function handleImageError(url: string): void {
   failedImages.value = [...failedImages.value, url]
+}
+
+function buttonLocation(destination: OrganizationPageButtonDestination | null | undefined): RouteLocationRaw {
+  const params = { tenantSlug: tenant.slug ?? '' }
+
+  if (destination === 'home') return { name: 'organization-home', params }
+  if (destination === 'reviews') return { name: 'organization-reviews', params }
+
+  return { name: 'booking', params }
 }
 
 watch(
@@ -101,19 +114,9 @@ onBeforeUnmount(() => {
           </figure>
 
           <div v-else-if="block.type === 'button'" class="organization-home__button-row">
-            <a
-              v-if="block.url"
-              class="organization-home__cta"
-              :href="block.url"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ block.label || 'Подробнее' }}
-            </a>
             <RouterLink
-              v-else
               class="organization-home__cta"
-              :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }"
+              :to="buttonLocation(block.destination)"
             >
               {{ block.label || 'Записаться' }}
             </RouterLink>

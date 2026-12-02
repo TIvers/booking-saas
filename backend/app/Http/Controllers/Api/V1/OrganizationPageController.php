@@ -20,6 +20,8 @@ class OrganizationPageController
 
     private const BLOCK_TYPES = ['heading', 'text', 'image', 'button', 'services', 'divider'];
 
+    private const BUTTON_DESTINATIONS = ['booking', 'home', 'reviews'];
+
     public function show(Request $request): JsonResponse
     {
         $tenant = $this->tenant($request);
@@ -288,17 +290,29 @@ class OrganizationPageController
         $page = $request->validate([
             'theme' => ['required', 'string', Rule::in(self::THEMES)],
             'blocks' => ['required', 'array', 'max:30'],
-            'blocks.*' => ['required', 'array:id,type,title,body,url,label,align'],
+            'blocks.*' => ['required', 'array:id,type,title,body,url,destination,label,align'],
             'blocks.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
             'blocks.*.type' => ['required', 'string', Rule::in(self::BLOCK_TYPES)],
             'blocks.*.title' => ['nullable', 'string', 'max:120'],
             'blocks.*.body' => ['nullable', 'string', 'max:5000'],
             'blocks.*.url' => ['nullable', 'url', 'max:2048'],
+            'blocks.*.destination' => ['nullable', Rule::in(self::BUTTON_DESTINATIONS)],
             'blocks.*.label' => ['nullable', 'string', 'max:80'],
             'blocks.*.align' => ['nullable', Rule::in(['left', 'center'])],
         ]);
 
         foreach ($page['blocks'] as $index => $block) {
+            if ($block['type'] === 'button') {
+                if (! empty($block['url'])) {
+                    throw ValidationException::withMessages([
+                        "blocks.{$index}.url" => ['Для кнопки выберите страницу организации вместо внешней ссылки.'],
+                    ]);
+                }
+
+                $page['blocks'][$index]['url'] = null;
+                $page['blocks'][$index]['destination'] = $block['destination'] ?? 'booking';
+            }
+
             $scheme = isset($block['url']) ? parse_url($block['url'], PHP_URL_SCHEME) : null;
             if ($scheme !== null && ! in_array(strtolower($scheme), ['http', 'https'], true)) {
                 throw ValidationException::withMessages([

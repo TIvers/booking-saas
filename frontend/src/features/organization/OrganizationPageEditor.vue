@@ -6,6 +6,7 @@ import type {
   ApiResponse,
   ManagedOrganizationPage,
   OrganizationPageBlock,
+  OrganizationPageButtonDestination,
   OrganizationPageBlockType,
   OrganizationPageDraft,
   OrganizationPageDraftResponse,
@@ -30,7 +31,17 @@ const hasPublishedPage = ref(false)
 const selectedBlockId = ref('')
 const draggedBlockIndex = ref<number | null>(null)
 const draggedBlockType = ref<OrganizationPageBlockType | null>(null)
+const dragOverIndex = ref<number | null>(null)
+const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const MAX_BLOCKS = 30
+const buttonDestinations: Array<{
+  value: OrganizationPageButtonDestination
+  label: string
+}> = [
+  { value: 'booking', label: 'Страница записи' },
+  { value: 'home', label: 'Главная организации' },
+  { value: 'reviews', label: 'Отзывы' },
+]
 
 const palette: Array<{
   type: OrganizationPageBlockType
@@ -78,6 +89,7 @@ const pageTemplates = computed(() => {
           title: null,
           body: null,
           url: null,
+          destination: 'booking',
           label: 'Записаться',
           align: 'left',
         },
@@ -109,6 +121,7 @@ const pageTemplates = computed(() => {
           title: null,
           body: null,
           url: null,
+          destination: 'booking',
           label: 'Посмотреть услуги',
           align: 'left',
         },
@@ -148,6 +161,7 @@ const pageTemplates = computed(() => {
           title: null,
           body: null,
           url: null,
+          destination: 'booking',
           label: 'Записаться',
           align: 'left',
         },
@@ -170,19 +184,35 @@ const hasUnsavedChanges = computed(() => {
   if (!saved) return false
 
   return draftName.value.trim() !== saved.name
-    || JSON.stringify(page.value) !== JSON.stringify({
+    || JSON.stringify(normalizedPage(page.value)) !== JSON.stringify({
       theme: saved.theme,
-      blocks: saved.blocks,
+      blocks: saved.blocks.map(normalizeBlock),
     })
 })
+
+function normalizeBlock(block: OrganizationPageBlock): OrganizationPageBlock {
+  if (block.type !== 'button') return { ...block }
+
+  return {
+    ...block,
+    url: null,
+    destination: block.destination ?? 'booking',
+  }
+}
+
+function normalizedPage(
+  value: Pick<OrganizationPageDraft, 'theme' | 'blocks'>,
+): Pick<OrganizationPageDraft, 'theme' | 'blocks'> {
+  return {
+    theme: value.theme,
+    blocks: value.blocks.map(normalizeBlock),
+  }
+}
 
 function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void {
   selectedDraftId.value = draft.id
   draftName.value = draft.name
-  page.value = {
-    theme: draft.theme,
-    blocks: draft.blocks.map((block) => ({ ...block })),
-  }
+  page.value = normalizedPage(draft)
   if (selectFirstBlock) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
   applyPreviewTheme()
 }
@@ -241,6 +271,7 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
       title: null,
       body: null,
       url: null,
+      destination: 'booking',
       label: 'Записаться',
       align: 'left',
     },
@@ -304,14 +335,23 @@ function addFromPalette(type: OrganizationPageBlockType): void {
 
 function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): void {
   draggedBlockType.value = type
+  dragOverIndex.value = null
   event.dataTransfer?.setData('text/plain', type)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
 
 function startBlockDrag(event: DragEvent, index: number): void {
   draggedBlockIndex.value = index
+  dragOverIndex.value = null
   event.dataTransfer?.setData('text/plain', String(index))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function showDropTarget(index: number, event: DragEvent): void {
+  event.preventDefault()
+  if (draggedBlockType.value || draggedBlockIndex.value !== null) {
+    dragOverIndex.value = index
+  }
 }
 
 function dropAt(index: number, event: DragEvent): void {
@@ -329,11 +369,13 @@ function dropAt(index: number, event: DragEvent): void {
 
   draggedBlockIndex.value = null
   draggedBlockType.value = null
+  dragOverIndex.value = null
 }
 
 function endDrag(): void {
   draggedBlockIndex.value = null
   draggedBlockType.value = null
+  dragOverIndex.value = null
 }
 
 function moveSelectedBlock(offset: number): void {
@@ -630,84 +672,125 @@ onBeforeUnmount(() => {
       <section class="editor-canvas">
         <div class="editor-canvas__toolbar">
           <span>Предпросмотр страницы</span>
-          <span class="editor-canvas__device">▣ Десктоп</span>
-        </div>
-        <div class="page-preview">
-          <header class="page-preview__nav">
-            <strong>{{ tenant.tenant?.name ?? 'Страница организации' }}</strong>
-            <RouterLink :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }">
-              Записаться <span aria-hidden="true">→</span>
-            </RouterLink>
-          </header>
-
-          <template v-for="(block, index) in page.blocks" :key="block.id">
+          <div class="editor-canvas__mode-switch" role="group" aria-label="Режим предпросмотра">
             <button
-              class="drop-target"
               type="button"
-              aria-label="Переместить блок сюда"
-              @dragover.prevent
-              @drop="dropAt(index, $event)"
+              :aria-pressed="previewMode === 'desktop'"
+              @click="previewMode = 'desktop'"
             >
-              <span>Перетащите блок сюда</span>
+              Десктоп
             </button>
-            <article
-              class="preview-block"
-              :class="[
-                `preview-block--${block.type}`,
-                `preview-block--align-${block.align ?? 'left'}`,
-                { 'preview-block--selected': selectedBlockId === block.id },
-              ]"
-              draggable="true"
-              @click="chooseBlock(block)"
-              @dragstart="startBlockDrag($event, index)"
-              @dragend="endDrag"
-              @dragover.prevent
-              @drop.stop="dropAt(index, $event)"
+            <button
+              type="button"
+              :aria-pressed="previewMode === 'mobile'"
+              @click="previewMode = 'mobile'"
             >
-              <span class="preview-block__handle" aria-hidden="true">⠿</span>
-              <template v-if="block.type === 'heading'">
-                <p class="preview-block__eyebrow">{{ tenant.tenant?.name }}</p>
-                <h1>{{ block.title || 'Заголовок страницы' }}</h1>
-                <p v-if="block.body">{{ block.body }}</p>
-              </template>
-              <template v-else-if="block.type === 'text'">
-                <h2 v-if="block.title">{{ block.title }}</h2>
-                <p>{{ block.body || 'Добавьте текст в настройках блока.' }}</p>
-              </template>
-              <template v-else-if="block.type === 'image'">
-                <img v-if="block.url" :src="block.url" :alt="block.title || 'Изображение организации'" />
-                <div v-else class="preview-block__image-placeholder">Добавьте ссылку на изображение в настройках</div>
-                <p v-if="block.title" class="preview-block__image-caption">{{ block.title }}</p>
-              </template>
-              <template v-else-if="block.type === 'button'">
-                <a class="preview-cta" href="#" @click.prevent>{{ block.label || 'Записаться' }}</a>
-              </template>
-              <template v-else-if="block.type === 'services'">
-                <h2>{{ block.title || 'Услуги' }}</h2>
-                <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
-                <RouterLink
-                  class="preview-cta"
-                  :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }"
-                >
-                  Посмотреть услуги
-                </RouterLink>
-              </template>
-              <div v-else class="preview-block__divider"></div>
-            </article>
-          </template>
-          <button
-            class="drop-target drop-target--end"
-            type="button"
-            aria-label="Добавить блок в конец страницы"
-            @dragover.prevent
-            @drop="dropAt(page.blocks.length, $event)"
-          >
-            <span>Перетащите блок сюда</span>
-          </button>
-          <p v-if="!page.blocks.length" class="page-preview__empty">
-            Добавьте блоки из панели слева, чтобы начать собирать страницу.
-          </p>
+              Мобильный
+            </button>
+            <button
+              type="button"
+              :aria-pressed="previewMode === 'telegram'"
+              @click="previewMode = 'telegram'"
+            >
+              Telegram WebApp
+            </button>
+          </div>
         </div>
+        <div class="preview-device" :class="`preview-device--${previewMode}`">
+          <div v-if="previewMode === 'telegram'" class="telegram-preview__chrome" aria-hidden="true">
+            <div class="telegram-preview__status">
+              <span>9:41</span>
+              <span>●●●  Wi-Fi  100%</span>
+            </div>
+            <div class="telegram-preview__appbar">
+              <span class="telegram-preview__back">‹</span>
+              <strong>{{ tenant.tenant?.name ?? 'Онлайн-запись' }}</strong>
+              <span class="telegram-preview__menu">···</span>
+            </div>
+          </div>
+          <div class="page-preview" :class="`page-preview--${previewMode}`">
+            <header class="page-preview__nav">
+              <strong>{{ tenant.tenant?.name ?? 'Страница организации' }}</strong>
+              <RouterLink :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }">
+                Записаться <span aria-hidden="true">→</span>
+              </RouterLink>
+            </header>
+
+            <template v-for="(block, index) in page.blocks" :key="block.id">
+              <button
+                class="drop-target"
+                :class="{ 'drop-target--active': dragOverIndex === index }"
+                type="button"
+                :aria-label="draggedBlockType ? 'Вставить блок сюда' : 'Переместить блок сюда'"
+                @dragover="showDropTarget(index, $event)"
+                @drop="dropAt(index, $event)"
+              >
+                <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить сюда' : 'Отпустите, чтобы переместить сюда' }}</span>
+              </button>
+              <article
+                class="preview-block"
+                :class="[
+                  `preview-block--${block.type}`,
+                  `preview-block--align-${block.align ?? 'left'}`,
+                  { 'preview-block--selected': selectedBlockId === block.id },
+                ]"
+                draggable="true"
+                @click="chooseBlock(block)"
+                @dragstart="startBlockDrag($event, index)"
+                @dragend="endDrag"
+                @dragover="showDropTarget(index, $event)"
+                @drop.stop="dropAt(index, $event)"
+              >
+                <span class="preview-block__handle" aria-hidden="true">⠿</span>
+                <template v-if="block.type === 'heading'">
+                  <p class="preview-block__eyebrow">{{ tenant.tenant?.name }}</p>
+                  <h1>{{ block.title || 'Заголовок страницы' }}</h1>
+                  <p v-if="block.body">{{ block.body }}</p>
+                </template>
+                <template v-else-if="block.type === 'text'">
+                  <h2 v-if="block.title">{{ block.title }}</h2>
+                  <p>{{ block.body || 'Добавьте текст в настройках блока.' }}</p>
+                </template>
+                <template v-else-if="block.type === 'image'">
+                  <img v-if="block.url" :src="block.url" :alt="block.title || 'Изображение организации'" />
+                  <div v-else class="preview-block__image-placeholder">Добавьте ссылку на изображение в настройках</div>
+                  <p v-if="block.title" class="preview-block__image-caption">{{ block.title }}</p>
+                </template>
+                <template v-else-if="block.type === 'button'">
+                  <a class="preview-cta" href="#" @click.prevent>{{ block.label || 'Записаться' }}</a>
+                </template>
+                <template v-else-if="block.type === 'services'">
+                  <h2>{{ block.title || 'Услуги' }}</h2>
+                  <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
+                  <RouterLink
+                    class="preview-cta"
+                    :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }"
+                  >
+                    Посмотреть услуги
+                  </RouterLink>
+                </template>
+                <div v-else class="preview-block__divider"></div>
+              </article>
+            </template>
+            <button
+              class="drop-target drop-target--end"
+              :class="{ 'drop-target--active': dragOverIndex === page.blocks.length }"
+              type="button"
+              :aria-label="draggedBlockType ? 'Вставить блок в конец страницы' : 'Переместить блок в конец страницы'"
+              @dragover="showDropTarget(page.blocks.length, $event)"
+              @drop="dropAt(page.blocks.length, $event)"
+            >
+              <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить в конец' : 'Отпустите, чтобы переместить в конец' }}</span>
+            </button>
+            <p v-if="!page.blocks.length" class="page-preview__empty">
+              Добавьте блоки из панели слева, чтобы начать собирать страницу.
+            </p>
+          </div>
+          <div v-if="previewMode === 'telegram'" class="telegram-preview__home-indicator" aria-hidden="true"></div>
+        </div>
+        <p v-if="previewMode === 'telegram'" class="telegram-preview__note">
+          Визуальная симуляция Telegram WebApp; оформление Telegram на устройстве может отличаться.
+        </p>
       </section>
 
       <aside class="editor-panel editor-panel--settings">
@@ -738,10 +821,14 @@ onBeforeUnmount(() => {
               <input v-model="selectedBlock.label" type="text" maxlength="80" placeholder="Записаться" />
             </label>
             <label class="editor-field">
-              <span>Ссылка (необязательно)</span>
-              <input v-model="selectedBlock.url" type="url" maxlength="2048" placeholder="По умолчанию — запись" />
+              <span>Страница организации</span>
+              <select v-model="selectedBlock.destination">
+                <option v-for="destination in buttonDestinations" :key="destination.value" :value="destination.value">
+                  {{ destination.label }}
+                </option>
+              </select>
             </label>
-            <p class="panel-hint">Если оставить ссылку пустой, кнопка откроет запись к организации.</p>
+            <p class="panel-hint">Кнопка ведёт только на выбранную страницу этой организации.</p>
           </template>
           <label v-if="selectedBlock.type === 'heading' || selectedBlock.type === 'text'" class="editor-field">
             <span>Выравнивание</span>
@@ -831,9 +918,25 @@ onBeforeUnmount(() => {
 .theme-choice--brutal { background: #fffdf2; border-radius: 0; box-shadow: 2px 2px 0 #171717; color: #171717; font-family: "Courier New", monospace; }
 .theme-choice--brutal .theme-choice__swatch { background: #f4cf2f; border-radius: 0; }
 .editor-canvas { min-width: 0; }
-.editor-canvas__toolbar { align-items: center; color: var(--theme-muted); display: flex; font-size: .75rem; justify-content: space-between; margin: 0 0 .5rem; }
-.editor-canvas__device { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 999px; padding: .25rem .55rem; }
+.editor-canvas__toolbar { align-items: center; color: var(--theme-muted); display: flex; flex-wrap: wrap; font-size: .75rem; gap: .5rem; justify-content: space-between; margin: 0 0 .5rem; }
+.editor-canvas__mode-switch { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 999px; display: flex; flex-wrap: wrap; gap: .2rem; padding: .2rem; }
+.editor-canvas__mode-switch button { background: transparent; border: 0; border-radius: 999px; color: var(--theme-muted); cursor: pointer; font: 650 .67rem var(--theme-body-font); padding: .38rem .55rem; }
+.editor-canvas__mode-switch button[aria-pressed="true"] { background: var(--theme-primary); color: var(--theme-page); }
+.preview-device { min-width: 0; }
+.preview-device--mobile,.preview-device--telegram { background: #17191c; border: 6px solid #17191c; border-radius: 2rem; box-shadow: 0 12px 32px rgb(0 0 0 / .2); margin: 0 auto; max-width: 24rem; overflow: hidden; padding: .55rem .35rem; width: 100%; }
+.preview-device--telegram { padding: .25rem .25rem .5rem; }
 .page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-height: 36rem; overflow: hidden; padding: 0 1.2rem 1.2rem; }
+.page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; height: min(72vh, 48rem); min-height: 34rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 .7rem .8rem; }
+.page-preview--mobile .page-preview__nav,.page-preview--telegram .page-preview__nav { margin-inline: -.7rem; padding-inline: .7rem; }
+.telegram-preview__chrome { background: #f5f5f5; color: #141414; font-family: Arial, sans-serif; }
+.telegram-preview__status { align-items: center; display: flex; font-size: .65rem; font-weight: 700; justify-content: space-between; min-height: 1.35rem; padding: 0 .8rem; }
+.telegram-preview__appbar { align-items: center; border-bottom: 1px solid #dedede; display: grid; font-size: .8rem; grid-template-columns: 2rem minmax(0, 1fr) 2rem; min-height: 2.7rem; padding: 0 .55rem; text-align: center; }
+.telegram-preview__appbar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.telegram-preview__back { color: #168acd; font-size: 1.7rem; line-height: 1; text-align: left; }
+.telegram-preview__menu { font-size: 1.2rem; letter-spacing: .05em; }
+.telegram-preview__home-indicator { background: #f5f5f5; height: .65rem; position: relative; }
+.telegram-preview__home-indicator::after { background: #161616; border-radius: 999px; content: ""; height: .22rem; left: 50%; position: absolute; top: .2rem; transform: translateX(-50%); width: 5rem; }
+.telegram-preview__note { color: var(--theme-muted); font-size: .65rem; line-height: 1.4; margin: .55rem auto 0; max-width: 24rem; text-align: center; }
 .page-preview__nav { align-items: center; border-bottom: 1px solid var(--theme-border); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; }
 .page-preview__nav a { color: var(--theme-primary); font-size: .75rem; font-weight: 750; text-decoration: none; }
 .preview-block { border: 1px solid transparent; border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
@@ -859,6 +962,8 @@ onBeforeUnmount(() => {
 .drop-target span { opacity: 0; }
 .drop-target:hover,.drop-target:focus-visible { background: var(--theme-surface-strong); height: 1.6rem; opacity: 1; }
 .drop-target:hover span,.drop-target:focus-visible span { opacity: 1; }
+.drop-target--active { background: var(--theme-surface-strong); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .45); height: 1.8rem; opacity: 1; }
+.drop-target--active span { opacity: 1; }
 .page-preview__empty { color: var(--theme-muted); padding: 3rem 1rem; text-align: center; }
 .settings-heading { align-items: start; display: flex; justify-content: space-between; }
 .settings-heading__index { background: var(--theme-surface-strong); border-radius: 50%; color: var(--theme-primary); font-size: .7rem; padding: .3rem .55rem; }

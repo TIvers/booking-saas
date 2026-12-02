@@ -3,6 +3,7 @@ export interface ApiResponse<T> {
 }
 
 export type OrganizationPageBlockType = 'heading' | 'text' | 'image' | 'button' | 'services' | 'divider'
+export type OrganizationPageButtonDestination = 'booking' | 'home' | 'reviews'
 
 export interface OrganizationPageBlock {
   id: string
@@ -10,6 +11,7 @@ export interface OrganizationPageBlock {
   title: string | null
   body: string | null
   url: string | null
+  destination?: OrganizationPageButtonDestination | null
   label: string | null
   align: 'left' | 'center' | null
 }

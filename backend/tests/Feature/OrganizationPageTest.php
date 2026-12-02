@@ -175,6 +175,61 @@ it('rejects unsupported themes and unsafe image links', function () {
         ->assertJsonValidationErrors(['blocks.1.url']);
 });
 
+it('restricts organization page buttons to internal destinations', function () {
+    $tenant = TenantFixtures::createTenant('page-button-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-button-owner']);
+    TenantFixtures::activate($tenant);
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+    $draftId = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->json('data.drafts.0.id');
+    $payload = [
+        'theme' => 'standard',
+        'blocks' => [[
+            'id' => 'reviews-link',
+            'type' => 'button',
+            'title' => null,
+            'body' => null,
+            'url' => null,
+            'destination' => 'reviews',
+            'label' => 'Отзывы',
+            'align' => 'left',
+        ]],
+    ];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Кнопка отзывов',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.draft.blocks.0.destination', 'reviews');
+
+    $payload['blocks'][0]['url'] = 'https://example.com';
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Внешняя ссылка',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['blocks.0.url']);
+
+    $payload['blocks'][0]['url'] = null;
+    $payload['blocks'][0]['destination'] = 'https://example.com';
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
+            ...$payload,
+            'name' => 'Произвольное назначение',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['blocks.0.destination']);
+});
+
 it('preserves an existing single draft when upgrading it to the draft collection', function () {
     $tenant = TenantFixtures::createTenant('page-legacy-test');
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-legacy-owner']);
