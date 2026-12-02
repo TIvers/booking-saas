@@ -35,6 +35,8 @@ import UserNotificationsView from '@/features/notifications/UserNotificationsVie
 import SupportView from '@/features/support/SupportView.vue'
 import SupportConversationView from '@/features/support/SupportConversationView.vue'
 import OrganizationReviewsView from '@/features/reviews/OrganizationReviewsView.vue'
+import OrganizationHomeView from '@/features/organization/OrganizationHomeView.vue'
+import OrganizationPageEditor from '@/features/organization/OrganizationPageEditor.vue'
 import OrganizationOnboardingView from '@/views/OrganizationOnboardingView.vue'
 import {
   clearTenantTelegramContext,
@@ -134,6 +136,11 @@ export const router = createRouter({
       path: '/t/:tenantSlug',
       name: 'booking',
       component: BookingWizard,
+    },
+    {
+      path: '/t/:tenantSlug/home',
+      name: 'organization-home',
+      component: OrganizationHomeView,
     },
     {
       path: '/t/:tenantSlug/reviews',
@@ -288,6 +295,12 @@ export const router = createRouter({
           path: 'payments',
           name: 'manage-payments',
           component: PaymentManagementView,
+          meta: { requiresOwner: true },
+        },
+        {
+          path: 'organization-page',
+          name: 'manage-organization-page',
+          component: OrganizationPageEditor,
           meta: { requiresOwner: true },
         },
       ],

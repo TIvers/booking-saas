@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
 use App\Http\Controllers\Api\V1\ManagePaymentController;
+use App\Http\Controllers\Api\V1\OrganizationPageController;
 use App\Http\Controllers\Api\V1\OrganizationPortalController;
 use App\Http\Controllers\Api\V1\OrganizationReviewController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
@@ -152,6 +153,7 @@ Route::prefix('v1')
         Route::post('/onboarding', [TenantOnboardingController::class, 'store'])
             ->middleware('throttle:3,1');
         Route::get('/tenant', [AuthController::class, 'tenant']);
+        Route::get('/organization-page', [OrganizationPageController::class, 'show']);
         Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
         Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
         Route::post('/auth/organization/login', [AuthController::class, 'loginOrganization'])
@@ -229,6 +231,9 @@ Route::prefix('v1')
 
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
             Route::get('/manage/dashboard', DashboardController::class);
+            Route::get('/manage/organization-page', [OrganizationPageController::class, 'manage']);
+            Route::put('/manage/organization-page/draft', [OrganizationPageController::class, 'saveDraft']);
+            Route::post('/manage/organization-page/publish', [OrganizationPageController::class, 'publish']);
             Route::get('/manage/payments', ManagePaymentController::class);
             Route::get('/manage/payments/account', [PaymentAccountController::class, 'show']);
             Route::put('/manage/payments/account', [PaymentAccountController::class, 'update']);

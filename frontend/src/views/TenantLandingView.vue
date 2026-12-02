@@ -14,6 +14,7 @@ import type {
 import {
   applySiteTheme,
   getSavedSiteTheme,
+  SITE_THEMES,
   type SiteTheme,
 } from '@/composables/useSiteTheme'
 
@@ -154,18 +155,6 @@ function reviewImagesDescription(review: PublicReview): string {
   return `${review.images.length} фото в отзыве`
 }
 
-const themes: Array<{
-  id: SiteTheme
-  name: string
-  description: string
-}> = [
-  { id: 'standard', name: 'Стандартный', description: 'Исходный стиль сервиса' },
-  { id: 'editorial', name: 'Редакция', description: 'Светлая типографика' },
-  { id: 'dark-bento', name: 'Тёмный bento', description: 'Глубокий и технологичный' },
-  { id: 'friendly', name: 'Дружелюбный', description: 'Мягкие формы и пастель' },
-  { id: 'brutal', name: 'Брутализм', description: 'Контраст и жёсткие рамки' },
-]
-
 async function selectMainTheme(theme: SiteTheme, event: MouseEvent): Promise<void> {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   await applySiteTheme(theme, rect.left + rect.width / 2, rect.top + rect.height / 2)
@@ -199,7 +188,7 @@ onMounted(load)
       </div>
       <div class="theme-options" role="group" aria-label="Стили главной страницы">
         <button
-          v-for="theme in themes"
+          v-for="theme in SITE_THEMES"
           :key="theme.id"
           type="button"
           class="theme-option"
@@ -236,7 +225,7 @@ onMounted(load)
         <article v-for="organization in organizations" :key="organization.id" class="organization-card">
           <RouterLink
             class="organization-card__main"
-            :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
+            :to="{ name: 'organization-home', params: { tenantSlug: organization.slug } }"
           >
             <span class="organization-icon" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -264,7 +253,7 @@ onMounted(load)
             class="organization-card__action"
             :to="{ name: 'booking', params: { tenantSlug: organization.slug } }"
           >
-            Перейти к услугам
+            Записаться
             <span aria-hidden="true">→</span>
           </RouterLink>
         </article>

@@ -1,5 +1,17 @@
 export type SiteTheme = 'standard' | 'editorial' | 'dark-bento' | 'friendly' | 'brutal'
 
+export const SITE_THEMES: Array<{
+  id: SiteTheme
+  name: string
+  description: string
+}> = [
+  { id: 'standard', name: 'Стандартный', description: 'Исходный стиль сервиса' },
+  { id: 'editorial', name: 'Редакция', description: 'Светлая типографика' },
+  { id: 'dark-bento', name: 'Тёмный bento', description: 'Глубокий и технологичный' },
+  { id: 'friendly', name: 'Дружелюбный', description: 'Мягкие формы и пастель' },
+  { id: 'brutal', name: 'Брутализм', description: 'Контраст и жёсткие рамки' },
+]
+
 const STORAGE_KEY = 'booking-saas-main-theme'
 
 const THEME_COLORS: Record<SiteTheme, string> = {

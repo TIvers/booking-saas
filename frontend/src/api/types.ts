@@ -2,6 +2,30 @@ export interface ApiResponse<T> {
   data: T
 }
 
+export type OrganizationPageBlockType = 'heading' | 'text' | 'image' | 'button' | 'services' | 'divider'
+
+export interface OrganizationPageBlock {
+  id: string
+  type: OrganizationPageBlockType
+  title: string | null
+  body: string | null
+  url: string | null
+  label: string | null
+  align: 'left' | 'center' | null
+}
+
+export interface OrganizationPageContent {
+  theme: import('@/composables/useSiteTheme').SiteTheme
+  blocks: OrganizationPageBlock[]
+  is_published: boolean
+}
+
+export interface ManagedOrganizationPage {
+  draft: Pick<OrganizationPageContent, 'theme' | 'blocks'>
+  published_at: string | null
+  is_published: boolean
+}
+
 export type TenantRole = 'owner' | 'manager' | 'staff' | 'customer'
 
 export interface Service {

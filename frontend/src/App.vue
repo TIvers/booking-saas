@@ -59,7 +59,9 @@ const brandLocation = computed(() =>
     ? bookingLocation.value
     : isGlobalCustomer.value
       ? { name: 'home' }
-      : bookingLocation.value,
+      : tenant.slug
+        ? { name: 'organization-home', params: { tenantSlug: tenant.slug } }
+        : { name: 'home' },
 )
 const brandName = computed(() =>
   !isGlobalCustomer.value && tenant.tenant?.name
@@ -284,6 +286,12 @@ onMounted(() => {
           </BaseButton>
         </template>
         <template v-else-if="tenant.tenant">
+          <RouterLink
+            v-if="!isTenantTelegramApp"
+            :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }"
+          >
+            Главная
+          </RouterLink>
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink :to="reviewsLocation">Отзывы</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
