@@ -347,11 +347,22 @@ function startBlockDrag(event: DragEvent, index: number): void {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
-function showDropTarget(index: number, event: DragEvent): void {
+function updateDropPosition(event: DragEvent): void {
   event.preventDefault()
-  if (draggedBlockType.value || draggedBlockIndex.value !== null) {
-    dragOverIndex.value = index
-  }
+  if (!draggedBlockType.value && draggedBlockIndex.value === null) return
+
+  const preview = event.currentTarget as HTMLElement
+  const blockElements = Array.from(preview.querySelectorAll<HTMLElement>('.preview-block'))
+  const insertionIndex = blockElements.findIndex((block) => {
+    const bounds = block.getBoundingClientRect()
+    return event.clientY < bounds.top + bounds.height / 2
+  })
+
+  dragOverIndex.value = insertionIndex < 0 ? page.value.blocks.length : insertionIndex
+}
+
+function dropAtCurrentPosition(event: DragEvent): void {
+  dropAt(dragOverIndex.value ?? page.value.blocks.length, event)
 }
 
 function dropAt(index: number, event: DragEvent): void {
@@ -708,7 +719,13 @@ onBeforeUnmount(() => {
               <span class="telegram-preview__menu">···</span>
             </div>
           </div>
-          <div class="page-preview" :class="`page-preview--${previewMode}`">
+          <div
+            class="page-preview"
+            :class="`page-preview--${previewMode}`"
+            @dragenter="updateDropPosition"
+            @dragover="updateDropPosition"
+            @drop="dropAtCurrentPosition"
+          >
             <header class="page-preview__nav">
               <strong>{{ tenant.tenant?.name ?? 'Страница организации' }}</strong>
               <RouterLink :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }">
@@ -722,8 +739,6 @@ onBeforeUnmount(() => {
                 :class="{ 'drop-target--active': dragOverIndex === index }"
                 type="button"
                 :aria-label="draggedBlockType ? 'Вставить блок сюда' : 'Переместить блок сюда'"
-                @dragover="showDropTarget(index, $event)"
-                @drop="dropAt(index, $event)"
               >
                 <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить сюда' : 'Отпустите, чтобы переместить сюда' }}</span>
               </button>
@@ -738,8 +753,6 @@ onBeforeUnmount(() => {
                 @click="chooseBlock(block)"
                 @dragstart="startBlockDrag($event, index)"
                 @dragend="endDrag"
-                @dragover="showDropTarget(index, $event)"
-                @drop.stop="dropAt(index, $event)"
               >
                 <span class="preview-block__handle" aria-hidden="true">⠿</span>
                 <template v-if="block.type === 'heading'">
@@ -777,8 +790,6 @@ onBeforeUnmount(() => {
               :class="{ 'drop-target--active': dragOverIndex === page.blocks.length }"
               type="button"
               :aria-label="draggedBlockType ? 'Вставить блок в конец страницы' : 'Переместить блок в конец страницы'"
-              @dragover="showDropTarget(page.blocks.length, $event)"
-              @drop="dropAt(page.blocks.length, $event)"
             >
               <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить в конец' : 'Отпустите, чтобы переместить в конец' }}</span>
             </button>
@@ -962,8 +973,9 @@ onBeforeUnmount(() => {
 .drop-target span { opacity: 0; }
 .drop-target:hover,.drop-target:focus-visible { background: var(--theme-surface-strong); height: 1.6rem; opacity: 1; }
 .drop-target:hover span,.drop-target:focus-visible span { opacity: 1; }
-.drop-target--active { background: var(--theme-surface-strong); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .45); height: 1.8rem; opacity: 1; }
-.drop-target--active span { opacity: 1; }
+.drop-target--active,.drop-target:hover.drop-target--active { background: transparent; height: .8rem; opacity: 1; overflow: visible; position: relative; z-index: 1; }
+.drop-target--active::before { border-top: 3px dashed var(--theme-primary); content: ""; inset-inline: 0; position: absolute; top: 50%; }
+.drop-target--active span { background: var(--theme-surface); color: var(--theme-primary); display: inline-block; font-weight: 800; opacity: 1; padding-inline: .45rem; position: relative; }
 .page-preview__empty { color: var(--theme-muted); padding: 3rem 1rem; text-align: center; }
 .settings-heading { align-items: start; display: flex; justify-content: space-between; }
 .settings-heading__index { background: var(--theme-surface-strong); border-radius: 50%; color: var(--theme-primary); font-size: .7rem; padding: .3rem .55rem; }
