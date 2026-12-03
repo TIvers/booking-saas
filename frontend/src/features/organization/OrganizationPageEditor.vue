@@ -799,52 +799,57 @@ function updateDropPosition(event: DragEvent): void {
 
   const preview = event.currentTarget as HTMLElement
   const blockElements = Array.from(preview.querySelectorAll<HTMLElement>('.preview-block'))
-  const insertionIndex = blockElements.findIndex((block) => {
-    const bounds = block.getBoundingClientRect()
-    return event.clientY < bounds.top + bounds.height / 2
-  })
-
-  dragOverIndex.value = insertionIndex < 0 ? page.value.blocks.length : insertionIndex
+  const visibleBlocks = blockElements.filter((block) => !block.classList.contains('preview-block--dragging'))
   const previewBounds = preview.getBoundingClientRect()
   const previewStyles = window.getComputedStyle(preview)
   const paddingLeft = Number.parseFloat(previewStyles.paddingLeft) || 0
   const paddingRight = Number.parseFloat(previewStyles.paddingRight) || 0
-  const paddingTop = Number.parseFloat(previewStyles.paddingTop) || 0
+  const borderTop = Number.parseFloat(previewStyles.borderTopWidth) || 0
   const contentWidth = Math.max(1, preview.clientWidth - paddingLeft - paddingRight)
   const relativeX = (event.clientX - previewBounds.left - paddingLeft) / contentWidth
-  const currentBlock = draggedBlockIndex.value === null
-    ? null
-    : page.value.blocks[draggedBlockIndex.value]
 
   if (relativeX <= 0.32) dragOverPosition.value = 'left'
   else if (relativeX >= 0.68) dragOverPosition.value = 'right'
-  else dragOverPosition.value = currentBlock?.position ?? 'full'
+  else dragOverPosition.value = 'full'
 
-  const isSidePosition = previewMode.value === 'desktop' && dragOverPosition.value !== 'full'
-  const gap = isSidePosition ? 12 : 0
-  const width = isSidePosition ? (contentWidth - gap) / 2 : contentWidth
-  const left = dragOverPosition.value === 'right' && isSidePosition
-    ? paddingLeft + contentWidth - width
-    : paddingLeft
+  const preferredBlocks = dragOverPosition.value === 'full'
+    ? visibleBlocks
+    : visibleBlocks.filter((block) =>
+        block.classList.contains(`preview-block--position-${dragOverPosition.value}`)
+        || block.classList.contains('preview-block--position-full'))
+  const isBelowPointer = (block: HTMLElement): boolean => {
+    const bounds = block.getBoundingClientRect()
+    return event.clientY < bounds.top + bounds.height / 2
+  }
+  const insertionBlock = preferredBlocks.find(isBelowPointer) ?? visibleBlocks.find(isBelowPointer)
+
+  dragOverIndex.value = insertionBlock
+    ? Number(insertionBlock.dataset.blockIndex)
+    : page.value.blocks.length
+
+  const targetSlot = preview.querySelector<HTMLElement>(
+    `.drop-target[data-drop-index="${dragOverIndex.value}"]`,
+  )
+  if (!targetSlot) return
+  const slotTop = targetSlot.getBoundingClientRect().top - previewBounds.top - borderTop + preview.scrollTop
   const sourceHeight = draggedBlockIndex.value === null
     ? 120
     : blockElements[draggedBlockIndex.value]?.offsetHeight ?? 120
-  const height = Math.max(72, Math.min(sourceHeight, 180))
-  const navigation = preview.querySelector<HTMLElement>('.page-preview__nav')
-  const contentTop = navigation
-    ? navigation.getBoundingClientRect().bottom - previewBounds.top + preview.scrollTop
-    : paddingTop
-  const top = Math.max(
-    contentTop,
-    event.clientY - previewBounds.top + preview.scrollTop - height / 2,
-  )
+  const height = Math.max(72, sourceHeight)
+  const isSidePosition = previewMode.value === 'desktop' && dragOverPosition.value !== 'full'
+  const width = isSidePosition
+    ? contentWidth / 2 - (Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16) * 0.4
+    : contentWidth
+  const left = dragOverPosition.value === 'right' && isSidePosition
+    ? paddingLeft + contentWidth - width
+    : paddingLeft
 
   dragPreviewStyle.value = {
     boxSizing: 'border-box',
-    top: `${top}px`,
-    left: `${left}px`,
-    width: `${width}px`,
     height: `${height}px`,
+    left: `${left}px`,
+    top: `${Math.max(0, slotTop)}px`,
+    width: `${width}px`,
   }
 }
 
@@ -1296,7 +1301,9 @@ onBeforeUnmount(() => {
 
             <template v-for="(block, index) in page.blocks" :key="block.id">
               <button
+                v-if="draggedBlockIndex !== index"
                 class="drop-target"
+                :data-drop-index="index"
                 :class="{
                   'drop-target--active': dragOverIndex === index,
                   'drop-target--position-left': dragOverIndex === index && dragOverPosition === 'left',
@@ -1311,6 +1318,7 @@ onBeforeUnmount(() => {
               </button>
               <article
                 class="preview-block"
+                :data-block-index="index"
                 :class="[
                   `preview-block--${block.type}`,
                   `preview-block--align-${block.align ?? 'left'}`,
@@ -1382,6 +1390,7 @@ onBeforeUnmount(() => {
             </template>
             <button
               class="drop-target drop-target--end"
+              :data-drop-index="page.blocks.length"
               :class="{
                 'drop-target--active': dragOverIndex === page.blocks.length,
                 'drop-target--position-left': dragOverIndex === page.blocks.length && dragOverPosition === 'left',
@@ -1657,8 +1666,7 @@ onBeforeUnmount(() => {
 .drop-target span { opacity: 0; }
 .drop-target:focus-visible:not(.drop-target--active) { height: 1.2rem; opacity: 1; outline: 2px solid var(--theme-primary); }
 .drop-target:focus-visible:not(.drop-target--active) span { opacity: 1; }
-.drop-target--active,.drop-target:hover.drop-target--active { align-items: center; background: color-mix(in srgb, var(--theme-primary) 8%, var(--theme-surface)); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 10%, transparent); color: var(--theme-primary); display: flex; font-weight: 800; justify-content: center; margin: 0; opacity: 1; overflow: hidden; pointer-events: none; position: absolute; transition: none; z-index: 5; }
-.drop-target--active::before { content: none; }
+.drop-target--active,.drop-target:hover.drop-target--active { align-items: center; background: var(--theme-surface); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 10%, transparent); box-sizing: border-box; color: var(--theme-primary); display: flex; font-weight: 800; justify-content: center; margin: 0; opacity: 1; overflow: hidden; pointer-events: none; position: absolute; transition: none; z-index: 5; }
 .drop-target--active span { color: var(--theme-primary); font-size: .72rem; line-height: 1.4; opacity: 1; padding: .5rem; position: static; }
 .drop-target--end { clear: both; }
 .page-preview__empty { color: var(--theme-muted); padding: 3rem 1rem; text-align: center; }
@@ -1679,7 +1687,7 @@ onBeforeUnmount(() => {
 .remove-block { color: #a23a2d; margin-top: .5rem; width: 100%; }
 .published-note { border-top: 1px solid var(--theme-border); color: var(--theme-muted); font-size: .7rem; margin: 1rem 0 0; padding-top: .75rem; }
 .settings-empty { padding: .5rem 0; }
-.preview-block--dragging { opacity: .25; }
+.preview-block--dragging { opacity: 0; pointer-events: none; position: absolute; }
 
 :global(:root[data-site-theme="brutal"]) .editor-panel,
 :global(:root[data-site-theme="brutal"]) .page-preview {
