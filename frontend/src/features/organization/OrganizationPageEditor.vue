@@ -858,11 +858,18 @@ function updateDropPosition(event: DragEvent): void {
     ? Number(insertionBlock.dataset.blockIndex)
     : page.value.blocks.length
 
-  const targetSlot = preview.querySelector<HTMLElement>(
-    `.drop-target[data-drop-index="${dragOverIndex.value}"]`,
-  )
-  if (!targetSlot) return
-  const slotTop = targetSlot.getBoundingClientRect().top - previewBounds.top - borderTop + preview.scrollTop
+  const navigation = preview.querySelector<HTMLElement>('.page-preview__nav')
+  const navigationBottom = navigation
+    ? navigation.getBoundingClientRect().bottom
+      + (Number.parseFloat(window.getComputedStyle(navigation).marginBottom) || 0)
+    : previewBounds.top + borderTop
+  const insertionTop = insertionBlock
+    ? insertionBlock.getBoundingClientRect().top
+    : visibleBlocks.reduce((bottom, block) => {
+        const marginBottom = Number.parseFloat(window.getComputedStyle(block).marginBottom) || 0
+        return Math.max(bottom, block.getBoundingClientRect().bottom + marginBottom)
+      }, navigationBottom)
+  const slotTop = insertionTop - previewBounds.top - borderTop + preview.scrollTop
   const sourceHeight = draggedBlockIndex.value === null
     ? 120
     : blockElements[draggedBlockIndex.value]?.offsetHeight ?? 120
@@ -1334,9 +1341,8 @@ onBeforeUnmount(() => {
 
             <template v-for="(block, index) in page.blocks" :key="block.id">
               <button
-                v-if="draggedBlockIndex !== index"
+                v-if="dragOverIndex === index && draggedBlockIndex !== index"
                 class="drop-target"
-                :data-drop-index="index"
                 :class="{
                   'drop-target--active': dragOverIndex === index,
                   'drop-target--position-left': dragOverIndex === index && dragOverPosition === 'left',
@@ -1429,8 +1435,8 @@ onBeforeUnmount(() => {
               </article>
             </template>
             <button
+              v-if="dragOverIndex === page.blocks.length"
               class="drop-target drop-target--end"
-              :data-drop-index="page.blocks.length"
               :class="{
                 'drop-target--active': dragOverIndex === page.blocks.length,
                 'drop-target--position-left': dragOverIndex === page.blocks.length && dragOverPosition === 'left',
