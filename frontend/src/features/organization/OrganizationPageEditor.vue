@@ -42,11 +42,13 @@ const notice = ref('')
 const publishedAt = ref<string | null>(null)
 const hasPublishedPage = ref(false)
 const selectedBlockId = ref('')
+const previewElement = ref<HTMLElement | null>(null)
 const draggedBlockIndex = ref<number | null>(null)
 const draggedBlockType = ref<OrganizationPageBlockType | null>(null)
 const dragOverIndex = ref<number | null>(null)
 const dragOverPosition = ref<OrganizationPagePosition>('full')
 const dragPreviewStyle = ref<Record<string, string>>({})
+const schematicBlockStyles = ref<Record<string, Record<string, string>>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const isDragInProgress = computed(() => draggedBlockIndex.value !== null || draggedBlockType.value !== null)
 const MAX_BLOCKS = 30
@@ -780,7 +782,30 @@ function addFromPalette(type: OrganizationPageBlockType): void {
   addBlock(type)
 }
 
+function captureSchematicBlockStyles(): void {
+  const preview = previewElement.value
+  if (!preview) return
+
+  const styles: Record<string, Record<string, string>> = {}
+  const blockElements = Array.from(preview.querySelectorAll<HTMLElement>('.preview-block'))
+
+  for (const element of blockElements) {
+    const block = page.value.blocks[Number(element.dataset.blockIndex)]
+    if (!block) continue
+
+    const bounds = element.getBoundingClientRect()
+    styles[block.id] = {
+      boxSizing: 'border-box',
+      height: `${bounds.height}px`,
+      width: `${bounds.width}px`,
+    }
+  }
+
+  schematicBlockStyles.value = styles
+}
+
 function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): void {
+  captureSchematicBlockStyles()
   draggedBlockType.value = type
   dragOverIndex.value = null
   dragOverPosition.value = 'full'
@@ -790,6 +815,7 @@ function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): vo
 }
 
 function startBlockDrag(event: DragEvent, index: number): void {
+  captureSchematicBlockStyles()
   draggedBlockIndex.value = index
   dragOverIndex.value = null
   dragOverPosition.value = page.value.blocks[index]?.position ?? 'full'
@@ -890,6 +916,7 @@ function clearDragState(): void {
   dragOverIndex.value = null
   dragOverPosition.value = 'full'
   dragPreviewStyle.value = {}
+  schematicBlockStyles.value = {}
 }
 
 function endDrag(): void {
@@ -1291,6 +1318,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div
+            ref="previewElement"
             class="page-preview"
             :class="`page-preview--${previewMode}`"
             @dragenter="updateDropPosition"
@@ -1332,6 +1360,7 @@ onBeforeUnmount(() => {
                   { 'preview-block--dragging': draggedBlockIndex === index },
                   { 'preview-block--dragging-schematic': isDragInProgress && draggedBlockIndex !== index },
                 ]"
+                :style="isDragInProgress && draggedBlockIndex !== index ? schematicBlockStyles[block.id] : undefined"
                 draggable="true"
                 @click="chooseBlock(block)"
                 @dragstart="startBlockDrag($event, index)"
@@ -1698,7 +1727,7 @@ onBeforeUnmount(() => {
 .remove-block { color: #a23a2d; margin-top: .5rem; width: 100%; }
 .published-note { border-top: 1px solid var(--theme-border); color: var(--theme-muted); font-size: .7rem; margin: 1rem 0 0; padding-top: .75rem; }
 .settings-empty { padding: .5rem 0; }
-.preview-block--dragging-schematic { align-items: center; background: #fff; border: 2px solid #26312d; border-radius: calc(var(--theme-radius) * .65); box-sizing: border-box; color: #26312d; cursor: default; display: flex; justify-content: center; min-height: 5rem; padding: .75rem; pointer-events: none; text-align: center; }
+.preview-block--dragging-schematic { align-items: center; background: #fff; border: 2px solid #26312d; border-radius: calc(var(--theme-radius) * .65); box-sizing: border-box; color: #26312d; cursor: default; display: flex; justify-content: center; padding: .75rem; pointer-events: none; text-align: center; }
 .preview-block__drag-label { font-size: .75rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
 .preview-block--dragging { opacity: 0; pointer-events: none; position: absolute; }
 
