@@ -128,7 +128,7 @@ h1 {
 .management--organization-page {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 1.2rem;
   height: 100%;
   min-height: 0;
 }

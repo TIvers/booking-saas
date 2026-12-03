@@ -1178,7 +1178,7 @@ input:focus-visible {
   min-height: 0;
   overflow: hidden;
   padding-bottom: 0.5rem;
-  padding-top: 0.5rem;
+  padding-top: 1rem;
 }
 
 .site-main--organization-editor > .management {
@@ -1192,7 +1192,7 @@ input:focus-visible {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     padding-left: max(0.8rem, env(safe-area-inset-left));
     padding-right: max(0.8rem, env(safe-area-inset-right));
-    padding-top: 0.4rem;
+    padding-top: 0.7rem;
   }
 }
 </style>
