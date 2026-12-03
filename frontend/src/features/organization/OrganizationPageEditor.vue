@@ -45,6 +45,8 @@ const selectedBlockId = ref('')
 const draggedBlockIndex = ref<number | null>(null)
 const draggedBlockType = ref<OrganizationPageBlockType | null>(null)
 const dragOverIndex = ref<number | null>(null)
+const dragOverPosition = ref<OrganizationPagePosition>('full')
+const dragPreviewStyle = ref<Record<string, string>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const MAX_BLOCKS = 30
 const MAX_IMAGES = 5
@@ -53,6 +55,17 @@ const variantNames: Record<OrganizationPageVariant, string> = {
   mobile: 'Мобильный',
   telegram: 'Telegram WebApp',
 }
+const positionNames: Record<OrganizationPagePosition, string> = {
+  left: 'слева',
+  right: 'справа',
+  full: 'на всю ширину',
+}
+const dragPreviewLabel = computed(() => {
+  const label = `Расположение: ${positionNames[dragOverPosition.value]} · на этом уровне`
+  return previewMode.value === 'desktop' || dragOverPosition.value === 'full'
+    ? label
+    : `${label}; в этом предпросмотре он займёт всю ширину`
+})
 const buttonDestinations: Array<{
   value: OrganizationPageButtonDestination
   label: string
@@ -765,6 +778,8 @@ function addFromPalette(type: OrganizationPageBlockType): void {
 function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): void {
   draggedBlockType.value = type
   dragOverIndex.value = null
+  dragOverPosition.value = 'full'
+  dragPreviewStyle.value = {}
   event.dataTransfer?.setData('text/plain', type)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
@@ -772,6 +787,8 @@ function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): vo
 function startBlockDrag(event: DragEvent, index: number): void {
   draggedBlockIndex.value = index
   dragOverIndex.value = null
+  dragOverPosition.value = page.value.blocks[index]?.position ?? 'full'
+  dragPreviewStyle.value = {}
   event.dataTransfer?.setData('text/plain', String(index))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
@@ -788,6 +805,47 @@ function updateDropPosition(event: DragEvent): void {
   })
 
   dragOverIndex.value = insertionIndex < 0 ? page.value.blocks.length : insertionIndex
+  const previewBounds = preview.getBoundingClientRect()
+  const previewStyles = window.getComputedStyle(preview)
+  const paddingLeft = Number.parseFloat(previewStyles.paddingLeft) || 0
+  const paddingRight = Number.parseFloat(previewStyles.paddingRight) || 0
+  const paddingTop = Number.parseFloat(previewStyles.paddingTop) || 0
+  const contentWidth = Math.max(1, preview.clientWidth - paddingLeft - paddingRight)
+  const relativeX = (event.clientX - previewBounds.left - paddingLeft) / contentWidth
+  const currentBlock = draggedBlockIndex.value === null
+    ? null
+    : page.value.blocks[draggedBlockIndex.value]
+
+  if (relativeX <= 0.32) dragOverPosition.value = 'left'
+  else if (relativeX >= 0.68) dragOverPosition.value = 'right'
+  else dragOverPosition.value = currentBlock?.position ?? 'full'
+
+  const isSidePosition = previewMode.value === 'desktop' && dragOverPosition.value !== 'full'
+  const gap = isSidePosition ? 12 : 0
+  const width = isSidePosition ? (contentWidth - gap) / 2 : contentWidth
+  const left = dragOverPosition.value === 'right' && isSidePosition
+    ? paddingLeft + contentWidth - width
+    : paddingLeft
+  const sourceHeight = draggedBlockIndex.value === null
+    ? 120
+    : blockElements[draggedBlockIndex.value]?.offsetHeight ?? 120
+  const height = Math.max(72, Math.min(sourceHeight, 180))
+  const navigation = preview.querySelector<HTMLElement>('.page-preview__nav')
+  const contentTop = navigation
+    ? navigation.getBoundingClientRect().bottom - previewBounds.top + preview.scrollTop
+    : paddingTop
+  const top = Math.max(
+    contentTop,
+    event.clientY - previewBounds.top + preview.scrollTop - height / 2,
+  )
+
+  dragPreviewStyle.value = {
+    boxSizing: 'border-box',
+    top: `${top}px`,
+    left: `${left}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  }
 }
 
 function dropAtCurrentPosition(event: DragEvent): void {
@@ -797,25 +855,35 @@ function dropAtCurrentPosition(event: DragEvent): void {
 function dropAt(index: number, event: DragEvent): void {
   event.preventDefault()
   if (draggedBlockType.value) {
+    const blockCount = page.value.blocks.length
     addBlock(draggedBlockType.value, index)
+    if (page.value.blocks.length > blockCount) {
+      const newBlock = page.value.blocks.find((block) => block.id === selectedBlockId.value)
+      if (newBlock) newBlock.position = dragOverPosition.value
+    }
   } else if (draggedBlockIndex.value !== null) {
     const [block] = page.value.blocks.splice(draggedBlockIndex.value, 1)
     if (block) {
       const target = draggedBlockIndex.value < index ? index - 1 : index
+      block.position = dragOverPosition.value
       page.value.blocks.splice(Math.max(0, target), 0, block)
       selectedBlockId.value = block.id
     }
   }
 
+  clearDragState()
+}
+
+function clearDragState(): void {
   draggedBlockIndex.value = null
   draggedBlockType.value = null
   dragOverIndex.value = null
+  dragOverPosition.value = 'full'
+  dragPreviewStyle.value = {}
 }
 
 function endDrag(): void {
-  draggedBlockIndex.value = null
-  draggedBlockType.value = null
-  dragOverIndex.value = null
+  clearDragState()
 }
 
 function moveSelectedBlock(offset: number): void {
@@ -1229,11 +1297,17 @@ onBeforeUnmount(() => {
             <template v-for="(block, index) in page.blocks" :key="block.id">
               <button
                 class="drop-target"
-                :class="{ 'drop-target--active': dragOverIndex === index }"
+                :class="{
+                  'drop-target--active': dragOverIndex === index,
+                  'drop-target--position-left': dragOverIndex === index && dragOverPosition === 'left',
+                  'drop-target--position-right': dragOverIndex === index && dragOverPosition === 'right',
+                  'drop-target--position-full': dragOverIndex === index && dragOverPosition === 'full',
+                }"
+                :style="dragOverIndex === index ? dragPreviewStyle : undefined"
                 type="button"
-                :aria-label="draggedBlockType ? 'Вставить блок сюда' : 'Переместить блок сюда'"
+                :aria-label="dragPreviewLabel"
               >
-                <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить сюда' : 'Отпустите, чтобы переместить сюда' }}</span>
+                <span>{{ dragPreviewLabel }}</span>
               </button>
               <article
                 class="preview-block"
@@ -1242,6 +1316,7 @@ onBeforeUnmount(() => {
                   `preview-block--align-${block.align ?? 'left'}`,
                   blockPosition(block.position),
                   { 'preview-block--selected': selectedBlockId === block.id },
+                  { 'preview-block--dragging': draggedBlockIndex === index },
                 ]"
                 draggable="true"
                 @click="chooseBlock(block)"
@@ -1307,11 +1382,17 @@ onBeforeUnmount(() => {
             </template>
             <button
               class="drop-target drop-target--end"
-              :class="{ 'drop-target--active': dragOverIndex === page.blocks.length }"
+              :class="{
+                'drop-target--active': dragOverIndex === page.blocks.length,
+                'drop-target--position-left': dragOverIndex === page.blocks.length && dragOverPosition === 'left',
+                'drop-target--position-right': dragOverIndex === page.blocks.length && dragOverPosition === 'right',
+                'drop-target--position-full': dragOverIndex === page.blocks.length && dragOverPosition === 'full',
+              }"
+              :style="dragOverIndex === page.blocks.length ? dragPreviewStyle : undefined"
               type="button"
-              :aria-label="draggedBlockType ? 'Вставить блок в конец страницы' : 'Переместить блок в конец страницы'"
+              :aria-label="dragPreviewLabel"
             >
-              <span>{{ draggedBlockType ? 'Отпустите, чтобы вставить в конец' : 'Отпустите, чтобы переместить в конец' }}</span>
+              <span>{{ dragPreviewLabel }}</span>
             </button>
             <p v-if="!page.blocks.length" class="page-preview__empty">
               Добавьте блоки из панели слева, чтобы начать собирать страницу.
@@ -1529,7 +1610,7 @@ onBeforeUnmount(() => {
 .preview-device { min-width: 0; }
 .preview-device--mobile,.preview-device--telegram { background: #17191c; border: 6px solid #17191c; border-radius: 2rem; box-shadow: 0 12px 32px rgb(0 0 0 / .2); margin: 0 auto; max-width: 24rem; overflow: hidden; padding: .55rem .35rem; width: 100%; }
 .preview-device--telegram { padding: .25rem .25rem .5rem; }
-.page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-height: 36rem; overflow: hidden; padding: 0 1.2rem 1.2rem; }
+.page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-height: 36rem; overflow: hidden; padding: 0 1.2rem 1.2rem; position: relative; }
 .page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; height: min(72vh, 48rem); min-height: 34rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 .7rem .8rem; }
 .page-preview--mobile .preview-block--position-left,.page-preview--mobile .preview-block--position-right,.page-preview--telegram .preview-block--position-left,.page-preview--telegram .preview-block--position-right { clear: none; float: none; width: 100%; }
 .page-preview--mobile .page-preview__nav,.page-preview--telegram .page-preview__nav { margin-inline: -.7rem; padding-inline: .7rem; }
@@ -1572,13 +1653,13 @@ onBeforeUnmount(() => {
 .preview-gallery img { aspect-ratio: 4 / 3; border-radius: calc(var(--theme-radius) * .4); display: block; object-fit: cover; width: 100%; }
 .preview-cta { background: var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); color: var(--theme-page); display: inline-flex; font-size: .8rem; font-weight: 750; margin-top: .8rem; padding: .7rem 1rem; text-decoration: none; }
 .preview-block__divider { border-top: 1px solid var(--theme-border); }
-.drop-target { background: transparent; border: 0; color: var(--theme-muted); cursor: copy; display: block; font-size: .6rem; height: .65rem; margin: 0; opacity: .25; overflow: hidden; padding: 0; text-align: center; transition: all .15s ease; width: 100%; }
+.drop-target { background: transparent; border: 0; color: var(--theme-muted); cursor: copy; display: block; font-size: .6rem; height: 0; margin: 0; opacity: 0; overflow: hidden; padding: 0; pointer-events: none; position: relative; text-align: center; transition: none; width: 100%; }
 .drop-target span { opacity: 0; }
-.drop-target:hover,.drop-target:focus-visible { background: var(--theme-surface-strong); height: 1.6rem; opacity: 1; }
-.drop-target:hover span,.drop-target:focus-visible span { opacity: 1; }
-.drop-target--active,.drop-target:hover.drop-target--active { background: transparent; height: .8rem; opacity: 1; overflow: visible; position: relative; z-index: 1; }
-.drop-target--active::before { border-top: 3px dashed var(--theme-primary); content: ""; inset-inline: 0; position: absolute; top: 50%; }
-.drop-target--active span { background: var(--theme-surface); color: var(--theme-primary); display: inline-block; font-weight: 800; opacity: 1; padding-inline: .45rem; position: relative; }
+.drop-target:focus-visible:not(.drop-target--active) { height: 1.2rem; opacity: 1; outline: 2px solid var(--theme-primary); }
+.drop-target:focus-visible:not(.drop-target--active) span { opacity: 1; }
+.drop-target--active,.drop-target:hover.drop-target--active { align-items: center; background: color-mix(in srgb, var(--theme-primary) 8%, var(--theme-surface)); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 10%, transparent); color: var(--theme-primary); display: flex; font-weight: 800; justify-content: center; margin: 0; opacity: 1; overflow: hidden; pointer-events: none; position: absolute; transition: none; z-index: 5; }
+.drop-target--active::before { content: none; }
+.drop-target--active span { color: var(--theme-primary); font-size: .72rem; line-height: 1.4; opacity: 1; padding: .5rem; position: static; }
 .drop-target--end { clear: both; }
 .page-preview__empty { color: var(--theme-muted); padding: 3rem 1rem; text-align: center; }
 .settings-heading { align-items: start; display: flex; justify-content: space-between; }
@@ -1598,6 +1679,7 @@ onBeforeUnmount(() => {
 .remove-block { color: #a23a2d; margin-top: .5rem; width: 100%; }
 .published-note { border-top: 1px solid var(--theme-border); color: var(--theme-muted); font-size: .7rem; margin: 1rem 0 0; padding-top: .75rem; }
 .settings-empty { padding: .5rem 0; }
+.preview-block--dragging { opacity: .25; }
 
 :global(:root[data-site-theme="brutal"]) .editor-panel,
 :global(:root[data-site-theme="brutal"]) .page-preview {

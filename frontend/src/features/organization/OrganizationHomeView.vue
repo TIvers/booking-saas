@@ -31,41 +31,6 @@ const activeBlocks = computed(() =>
   page.value?.layouts?.[activeVariant.value] ?? page.value?.blocks ?? [],
 )
 
-const activeBlockRows = computed(() => {
-  let row = 1
-  const occupiedPositions = new Set<'left' | 'right'>()
-
-  return activeBlocks.value.map((block) => {
-    const position = block.position ?? 'full'
-    if (position === 'full') {
-      if (occupiedPositions.size > 0) {
-        row++
-        occupiedPositions.clear()
-      }
-
-      return row++
-    }
-
-    if (occupiedPositions.has(position)) {
-      row++
-      occupiedPositions.clear()
-    }
-
-    const blockRow = row
-    occupiedPositions.add(position)
-    if (occupiedPositions.size === 2) {
-      row++
-      occupiedPositions.clear()
-    }
-
-    return blockRow
-  })
-})
-
-function organizationPageRow(index: number): number {
-  return activeBlockRows.value[index] ?? 1
-}
-
 function imageSource(imageId: string): string {
   const slug = encodeURIComponent(tenant.slug ?? '')
   return `/api/v1/organization-page/images/${encodeURIComponent(imageId)}?tenant=${slug}`
@@ -160,12 +125,11 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="organization-home__content">
-        <template v-for="(block, index) in activeBlocks" :key="block.id">
+        <template v-for="block in activeBlocks" :key="block.id">
           <section
             v-if="block.type === 'heading'"
             class="organization-home__hero"
             :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
-            :style="{ gridRow: organizationPageRow(index) }"
           >
             <p class="organization-home__eyebrow">{{ tenant.tenant?.name }}</p>
             <h1>{{ block.title || 'Заголовок страницы' }}</h1>
@@ -176,13 +140,12 @@ onBeforeUnmount(() => {
             v-else-if="block.type === 'text'"
             class="organization-home__text"
             :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
-            :style="{ gridRow: organizationPageRow(index) }"
           >
             <h2 v-if="block.title">{{ block.title }}</h2>
             <p>{{ block.body }}</p>
           </section>
 
-          <figure v-else-if="block.type === 'image'" class="organization-home__image" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <figure v-else-if="block.type === 'image'" class="organization-home__image" :class="organizationPagePosition(block.position)">
             <img
               v-if="(block.image_id || block.url) && !failedImages.includes(block.image_id ?? block.url ?? '')"
               :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
@@ -193,7 +156,7 @@ onBeforeUnmount(() => {
             <figcaption v-if="block.title">{{ block.title }}</figcaption>
           </figure>
 
-          <div v-else-if="block.type === 'button'" class="organization-home__button-row" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <div v-else-if="block.type === 'button'" class="organization-home__button-row" :class="organizationPagePosition(block.position)">
             <RouterLink
               class="organization-home__cta"
               :to="buttonLocation(block.destination)"
@@ -202,7 +165,7 @@ onBeforeUnmount(() => {
             </RouterLink>
           </div>
 
-          <section v-else-if="block.type === 'services'" class="organization-home__services" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <section v-else-if="block.type === 'services'" class="organization-home__services" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Наши услуги' }}</h2>
             <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
             <RouterLink
@@ -213,24 +176,24 @@ onBeforeUnmount(() => {
             </RouterLink>
           </section>
 
-          <section v-else-if="block.type === 'contacts'" class="organization-home__contacts" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <section v-else-if="block.type === 'contacts'" class="organization-home__contacts" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Контакты' }}</h2>
             <a v-if="block.phone" :href="`tel:${block.phone}`">{{ block.phone }}</a>
             <a v-if="block.email" :href="`mailto:${block.email}`">{{ block.email }}</a>
             <p v-if="block.address">{{ block.address }}</p>
           </section>
 
-          <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Часы работы' }}</h2>
             <p>{{ block.body }}</p>
           </section>
 
-          <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position)">
             <h2>{{ block.title || 'Как нас найти' }}</h2>
             <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
           </section>
 
-          <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }">
+          <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position)">
             <h2 v-if="block.title">{{ block.title }}</h2>
             <div class="organization-home__gallery-grid">
               <template v-for="imageId in block.image_ids ?? []" :key="imageId">
@@ -245,7 +208,7 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <hr v-else-if="block.type === 'divider'" class="organization-home__divider" :class="organizationPagePosition(block.position)" :style="{ gridRow: organizationPageRow(index) }" />
+          <hr v-else-if="block.type === 'divider'" class="organization-home__divider" :class="organizationPagePosition(block.position)" />
         </template>
         <p v-if="!activeBlocks.length" class="organization-home__state">
           Страница пока не заполнена. Организация скоро добавит сюда информацию.
@@ -271,10 +234,10 @@ onBeforeUnmount(() => {
 .organization-home__nav { align-items: center; background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); display: flex; justify-content: space-between; margin-bottom: 1rem; padding: .85rem 1.2rem; }
 .organization-home__brand { color: var(--org-text); font-family: var(--theme-heading-font); font-size: 1rem; font-weight: 800; text-decoration: none; }
 .organization-home__nav-action { color: var(--org-primary); font-weight: 750; text-decoration: none; }
-.organization-home__content { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.organization-home__block--full { grid-column: 1 / -1; }
-.organization-home__block--left { grid-column: 1; }
-.organization-home__block--right { grid-column: 2; }
+.organization-home__content { display: flow-root; }
+.organization-home__block--full { clear: both; margin-bottom: 1rem; width: 100%; }
+.organization-home__block--left { clear: left; float: left; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--right { clear: right; float: right; margin-bottom: 1rem; width: calc(50% - .5rem); }
 .organization-home__hero,.organization-home__text,.organization-home__services { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); padding: clamp(1.3rem, 5vw, 3rem); }
 .organization-home__hero { background: linear-gradient(130deg, var(--org-surface), var(--theme-surface-strong)); min-height: 17rem; }
 .organization-home__eyebrow { color: var(--org-primary); font-size: .7rem; font-weight: 800; letter-spacing: .14em; margin: 0 0 .6rem; text-transform: uppercase; }
@@ -282,7 +245,7 @@ onBeforeUnmount(() => {
 .organization-home__lead,.organization-home__text p,.organization-home__services p { color: var(--org-muted); font-size: 1rem; line-height: 1.65; margin: .8rem 0 0; max-width: 46rem; white-space: pre-wrap; }
 .organization-home__cta { background: var(--org-primary); border: 1px solid var(--org-primary); border-radius: calc(var(--org-radius) * .6); color: var(--org-page); display: inline-flex; font-weight: 750; margin-top: 1.1rem; padding: .8rem 1.1rem; text-decoration: none; }
 .organization-home__text h2,.organization-home__services h2 { color: var(--org-text); font-family: var(--theme-heading-font); font-size: clamp(1.3rem, 3vw, 2rem); margin: 0; }
-.organization-home__image { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); margin: 0; overflow: hidden; }
+.organization-home__image { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); margin: 0 0 1rem; overflow: hidden; }
 .organization-home__image img { display: block; max-height: 40rem; object-fit: cover; width: 100%; }
 .organization-home__image figcaption { color: var(--org-muted); padding: .7rem 1rem; }
 .organization-home__button-row { text-align: center; }
@@ -324,7 +287,6 @@ onBeforeUnmount(() => {
   .organization-home__nav { padding-inline: .8rem; }
 }
 @media (max-width: 700px) {
-  .organization-home__content { grid-template-columns: minmax(0, 1fr); }
-  .organization-home__block--left,.organization-home__block--right,.organization-home__block--full { grid-column: 1; grid-row: auto !important; }
+  .organization-home__block--left,.organization-home__block--right { clear: none; float: none; width: 100%; }
 }
 </style>
