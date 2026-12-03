@@ -5,7 +5,7 @@ import { usePlatformAuthStore } from '@/stores/platformAuth'
 import BookingWizard from '@/features/booking/BookingWizard.vue'
 import BookingSettingsView from '@/features/settings/BookingSettingsView.vue'
 import AccountView from '@/features/account/AccountView.vue'
-import CustomerProfileLayout from '@/features/account/CustomerProfileLayout.vue'
+import ProfileLayout from '@/features/account/ProfileLayout.vue'
 import BusinessScheduleView from '@/features/schedule/BusinessScheduleView.vue'
 import BookingsCalendar from '@/features/bookings/BookingsCalendar.vue'
 import BookingsList from '@/features/bookings/BookingsList.vue'
@@ -98,7 +98,7 @@ export const router = createRouter({
     },
     {
       path: '/profile',
-      component: CustomerProfileLayout,
+      component: ProfileLayout,
       meta: { requiresCustomer: true },
       children: [
         { path: '', redirect: { name: 'customer-profile-personal' } },
@@ -170,12 +170,27 @@ export const router = createRouter({
     {
       path: '/t/:tenantSlug/account',
       name: 'account',
-      component: AccountView,
+      component: ProfileLayout,
       meta: { requiresAuthenticated: true },
+      children: [
+        { path: '', redirect: { name: 'account-profile-personal' } },
+        {
+          path: 'personal',
+          name: 'account-profile-personal',
+          component: AccountView,
+          props: { section: 'personal' },
+        },
+        {
+          path: 'security',
+          name: 'account-profile-security',
+          component: AccountView,
+          props: { section: 'security' },
+        },
+      ],
     },
     {
       path: '/t/:tenantSlug/profile',
-      component: CustomerProfileLayout,
+      component: ProfileLayout,
       meta: { requiresCustomer: true, requiresAuthenticated: true },
       children: [
         { path: '', redirect: { name: 'customer-tenant-profile-personal' } },
@@ -447,7 +462,7 @@ router.beforeEach(async (to, from) => {
   }
   if (
     auth.role === 'customer'
-    && to.name === 'account'
+    && to.matched.some((record) => record.name === 'account')
   ) {
     return {
       name: 'customer-tenant-profile-personal',

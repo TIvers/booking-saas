@@ -349,7 +349,7 @@ onMounted(() => {
       </form>
     </section>
 
-    <section class="account-card" aria-labelledby="email-title">
+    <section v-if="showPersonal" class="account-card" aria-labelledby="email-title">
       <div>
         <h2 id="email-title">Контактный email</h2>
         <p class="help-text">Подтверждённый адрес можно использовать для входа и восстановления доступа.</p>
@@ -382,7 +382,7 @@ onMounted(() => {
     </section>
 
     <section v-if="showSecurity" class="account-card" aria-labelledby="credentials-title">
-      <h2 id="credentials-title">Парольный вход</h2>
+      <h2 id="credentials-title">Логин и пароль</h2>
       <p class="help-text">
         Логин уникален для всей платформы. Для входа можно использовать его или подтверждённый email.
       </p>

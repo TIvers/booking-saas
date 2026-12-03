@@ -729,7 +729,7 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   background: var(--theme-surface);
 }
-:root[data-site-theme="brutal"] .customer-profile__menu,
+:root[data-site-theme="brutal"] .profile-layout__menu,
 :root[data-site-theme="brutal"] .account-card,
 :root[data-site-theme="brutal"] .booking-card,
 :root[data-site-theme="brutal"] .customer-bookings .state-card {
@@ -737,7 +737,7 @@ onMounted(() => {
   border-radius: 0;
   box-shadow: 8px 8px 0 var(--theme-border);
 }
-:root[data-site-theme="brutal"] .customer-profile__menu a.router-link-active,
+:root[data-site-theme="brutal"] .profile-layout__menu a.router-link-active,
 :root[data-site-theme="brutal"] .booking-card__status {
   background: var(--theme-accent);
   border: 2px solid var(--theme-border);

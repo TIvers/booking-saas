@@ -2,39 +2,56 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { RouterLink, RouterView } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const auth = useAuthStore()
 const tenantSlug = computed(() =>
   typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : null,
 )
 
-function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
+function profileLocation(section: 'personal' | 'security' | 'orders') {
   if (!tenantSlug.value) {
     return { name: `customer-profile-${section}` }
   }
 
+  const routePrefix = auth.role === 'customer'
+    ? 'customer-tenant-profile'
+    : 'account-profile'
+
   return {
-    name: `customer-tenant-profile-${section}`,
+    name: `${routePrefix}-${section}`,
     params: { tenantSlug: tenantSlug.value },
   }
 }
 </script>
 
 <template>
-  <section class="customer-profile">
-    <header class="customer-profile__heading">
+  <section class="profile-layout">
+    <header class="profile-layout__heading">
       <h1>Профиль</h1>
-      <p>Управляйте личными данными и записями.</p>
+      <p>
+        {{
+          auth.role === 'customer'
+            ? 'Управляйте личными данными и записями.'
+            : 'Управляйте личными данными и настройками входа.'
+        }}
+      </p>
     </header>
 
-    <div class="customer-profile__layout">
-      <nav class="customer-profile__menu" aria-label="Меню профиля">
-        <RouterLink :to="tenantProfileLocation('personal')">Личные данные</RouterLink>
-        <RouterLink :to="tenantProfileLocation('security')">Логин и пароль</RouterLink>
-        <RouterLink :to="tenantProfileLocation('orders')">Записи</RouterLink>
+    <div class="profile-layout__content">
+      <nav class="profile-layout__menu" aria-label="Меню профиля">
+        <RouterLink :to="profileLocation('personal')">Личные данные</RouterLink>
+        <RouterLink :to="profileLocation('security')">Логин и пароль</RouterLink>
+        <RouterLink
+          v-if="auth.role === 'customer'"
+          :to="profileLocation('orders')"
+        >
+          Записи
+        </RouterLink>
       </nav>
 
-      <div class="customer-profile__content">
+      <div class="profile-layout__section">
         <RouterView />
       </div>
     </div>
@@ -42,33 +59,33 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
 </template>
 
 <style scoped>
-.customer-profile {
+.profile-layout {
   display: grid;
   gap: 1.25rem;
   margin: 0 auto;
   max-width: 76rem;
 }
 
-.customer-profile__heading h1 {
+.profile-layout__heading h1 {
   color: var(--theme-text);
   font-size: clamp(1.7rem, 4vw, 2.4rem);
   font-family: var(--theme-heading-font);
   margin: 0;
 }
 
-.customer-profile__heading p {
+.profile-layout__heading p {
   color: var(--theme-muted);
   margin: 0.35rem 0 0;
 }
 
-.customer-profile__layout {
+.profile-layout__content {
   align-items: start;
   display: grid;
   gap: 1.25rem;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
 }
 
-.customer-profile__menu {
+.profile-layout__menu {
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
   border-radius: var(--theme-radius);
@@ -80,7 +97,7 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
   top: 1rem;
 }
 
-.customer-profile__menu a {
+.profile-layout__menu a {
   border-radius: calc(var(--theme-radius) * 0.7);
   color: var(--theme-muted);
   font-weight: 650;
@@ -88,26 +105,26 @@ function tenantProfileLocation(section: 'personal' | 'security' | 'orders') {
   text-decoration: none;
 }
 
-.customer-profile__menu a.router-link-active {
+.profile-layout__menu a.router-link-active {
   background: var(--theme-surface-strong);
   color: var(--theme-primary);
 }
 
-.customer-profile__content {
+.profile-layout__section {
   min-width: 0;
 }
 
 @media (max-width: 720px) {
-  .customer-profile__layout {
+  .profile-layout__content {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .customer-profile__menu {
+  .profile-layout__menu {
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
     position: static;
   }
 
-  .customer-profile__menu a {
+  .profile-layout__menu a {
     text-align: center;
   }
 }
