@@ -236,8 +236,8 @@ onBeforeUnmount(() => {
 .organization-home__nav-action { color: var(--org-primary); font-weight: 750; text-decoration: none; }
 .organization-home__content { display: flow-root; }
 .organization-home__block--full { clear: both; margin-bottom: 1rem; width: 100%; }
-.organization-home__block--left { clear: left; float: left; margin-bottom: 1rem; width: calc(50% - .5rem); }
-.organization-home__block--right { clear: right; float: right; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--left { clear: none; float: left; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--right { clear: none; float: right; margin-bottom: 1rem; width: calc(50% - .5rem); }
 .organization-home__hero,.organization-home__text,.organization-home__services { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); padding: clamp(1.3rem, 5vw, 3rem); }
 .organization-home__hero { background: linear-gradient(130deg, var(--org-surface), var(--theme-surface-strong)); min-height: 17rem; }
 .organization-home__eyebrow { color: var(--org-primary); font-size: .7rem; font-weight: 800; letter-spacing: .14em; margin: 0 0 .6rem; text-transform: uppercase; }

@@ -1681,8 +1681,8 @@ onBeforeUnmount(() => {
 .page-preview__nav { align-items: center; border-bottom: 1px solid var(--theme-border); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; }
 .page-preview__nav a { color: var(--theme-primary); font-size: .75rem; font-weight: 750; text-decoration: none; }
 .preview-block { border: 1px solid transparent; border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
-.preview-block--position-left { clear: left; float: left; margin-right: auto; width: calc(50% - .4rem); }
-.preview-block--position-right { clear: right; float: right; margin-left: auto; width: calc(50% - .4rem); }
+.preview-block--position-left { clear: none; float: left; margin-right: auto; width: calc(50% - .4rem); }
+.preview-block--position-right { clear: none; float: right; margin-left: auto; width: calc(50% - .4rem); }
 .preview-block--position-full { clear: both; width: 100%; }
 .preview-block:hover { border-color: var(--theme-border); }
 .preview-block--selected { border: 2px solid var(--theme-primary); }
