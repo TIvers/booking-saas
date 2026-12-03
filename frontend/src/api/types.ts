@@ -41,6 +41,7 @@ export interface OrganizationPageBlock {
   address?: string | null
   location_ids?: number[] | null
   position?: OrganizationPagePosition | null
+  row_id?: string | null
   label: string | null
   align: 'left' | 'center' | null
 }

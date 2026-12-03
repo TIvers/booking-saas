@@ -47,6 +47,8 @@ const draggedBlockIndex = ref<number | null>(null)
 const draggedBlockType = ref<OrganizationPageBlockType | null>(null)
 const dragOverIndex = ref<number | null>(null)
 const dragOverPosition = ref<OrganizationPagePosition>('full')
+const dragOverRowId = ref<string | null>(null)
+const dragOverPartnerIndex = ref<number | null>(null)
 const dragPreviewStyle = ref<Record<string, string>>({})
 const schematicBlockStyles = ref<Record<string, Record<string, string>>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
@@ -64,7 +66,10 @@ const positionNames: Record<OrganizationPagePosition, string> = {
   full: 'на всю ширину',
 }
 const dragPreviewLabel = computed(() => {
-  const label = `Расположение: ${positionNames[dragOverPosition.value]} · на этом уровне`
+  const rowPlacement = dragOverPartnerIndex.value === null
+    ? 'отдельный уровень'
+    : 'на уровне соседнего блока'
+  const label = `Расположение: ${positionNames[dragOverPosition.value]} · ${rowPlacement}`
   return previewMode.value === 'desktop' || dragOverPosition.value === 'full'
     ? label
     : `${label}; в этом предпросмотре он займёт всю ширину`
@@ -405,6 +410,7 @@ function normalizeBlock(block: OrganizationPageBlock): OrganizationPageBlock {
   const normalized: OrganizationPageBlock = {
     ...block,
     position: block.position ?? 'full',
+    row_id: block.row_id ?? null,
     image_ids: block.type === 'gallery' ? [...(block.image_ids ?? [])] : block.image_ids,
   }
   if (block.type === 'button') {
@@ -415,7 +421,11 @@ function normalizeBlock(block: OrganizationPageBlock): OrganizationPageBlock {
 }
 
 function cloneBlocks(blocks: OrganizationPageBlock[]): OrganizationPageBlock[] {
-  return blocks.map(normalizeBlock)
+  return blocks.map((block) => {
+    const normalized = normalizeBlock(block)
+    normalized.row_id = normalized.row_id || normalized.id
+    return normalized
+  })
 }
 
 function normalizedLayouts(
@@ -625,11 +635,44 @@ function blockPosition(position: OrganizationPagePosition | null | undefined): s
   return `preview-block--position-${position ?? 'full'}`
 }
 
+function needsColumnStartClear(index: number): boolean {
+  const block = page.value.blocks[index]
+  if (!block || block.position === 'full') return false
+
+  const rowBlocks = page.value.blocks.filter((candidate) => candidate.row_id === block.row_id)
+  const firstRowIndex = page.value.blocks.findIndex((candidate) => candidate.row_id === block.row_id)
+  const isPairedRow = rowBlocks.length === 2
+    && page.value.blocks[firstRowIndex + 1]?.row_id === block.row_id
+    && rowBlocks.some((candidate) => candidate.position !== block.position && candidate.position !== 'full')
+  if (isPairedRow) return false
+
+  const previousFullBlock = page.value.blocks
+    .slice(0, index)
+    .map((candidate, candidateIndex) => ({ candidate, candidateIndex }))
+    .filter(({ candidate }) => candidate.position === 'full')
+    .pop()?.candidateIndex ?? -1
+
+  return !page.value.blocks
+    .slice(previousFullBlock + 1, index)
+    .some((candidate) => candidate.position === block.position)
+}
+
 function cloneTemplate(template: (typeof pageTemplates.value)[number]): void {
-  page.value.blocks = template.blocks.map((block) => normalizeBlock({
+  const templateBlocks: OrganizationPageBlock[] = template.blocks.map((block) => ({
     ...block,
     id: crypto.randomUUID(),
   }))
+  for (let index = 0; index < templateBlocks.length - 1; index++) {
+    const block = templateBlocks[index]
+    const next = templateBlocks[index + 1]
+    if ((block.position === 'left' && next.position === 'right')
+      || (block.position === 'right' && next.position === 'left')) {
+      block.row_id = block.id
+      next.row_id = block.id
+      index++
+    }
+  }
+  page.value.blocks = cloneBlocks(templateBlocks)
   selectedBlockId.value = page.value.blocks[0]?.id ?? ''
   error.value = ''
   notice.value = `Шаблон «${template.title}» применён к варианту «${variantNames[previewMode.value]}». Сохраните черновик, чтобы не потерять изменения.`
@@ -735,7 +778,8 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
     },
   }
 
-  return normalizeBlock({ id: crypto.randomUUID(), ...content[type] })
+  const id = crypto.randomUUID()
+  return normalizeBlock({ id, row_id: id, ...content[type] })
 }
 
 function selectDraftFromEvent(event: Event): void {
@@ -809,6 +853,8 @@ function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): vo
   draggedBlockType.value = type
   dragOverIndex.value = null
   dragOverPosition.value = 'full'
+  dragOverRowId.value = null
+  dragOverPartnerIndex.value = null
   dragPreviewStyle.value = {}
   event.dataTransfer?.setData('text/plain', type)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
@@ -819,6 +865,8 @@ function startBlockDrag(event: DragEvent, index: number): void {
   draggedBlockIndex.value = index
   dragOverIndex.value = null
   dragOverPosition.value = page.value.blocks[index]?.position ?? 'full'
+  dragOverRowId.value = null
+  dragOverPartnerIndex.value = null
   dragPreviewStyle.value = {}
   event.dataTransfer?.setData('text/plain', String(index))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
@@ -843,6 +891,37 @@ function updateDropPosition(event: DragEvent): void {
   else if (relativeX >= 0.68) dragOverPosition.value = 'right'
   else dragOverPosition.value = 'full'
 
+  const partnerPosition = dragOverPosition.value === 'left'
+    ? 'right'
+    : dragOverPosition.value === 'right'
+      ? 'left'
+      : null
+  const potentialPartner = partnerPosition
+    ? visibleBlocks.find((block) => {
+        if (!block.classList.contains(`preview-block--position-${partnerPosition}`)) return false
+        const bounds = block.getBoundingClientRect()
+        const snapDistance = Math.max(14, Math.min(28, bounds.height * 0.18))
+        return Math.abs(event.clientY - (bounds.top + bounds.height / 2)) <= snapDistance
+      })
+    : undefined
+  const partnerRowId = potentialPartner?.dataset.rowId
+  const rowAlreadyHasPosition = partnerRowId
+    ? visibleBlocks.some((block) =>
+        block.dataset.rowId === partnerRowId
+        && block.classList.contains(`preview-block--position-${dragOverPosition.value}`))
+    : false
+  const partnerBounds = potentialPartner?.getBoundingClientRect()
+  const targetSideOccupied = partnerBounds
+    ? visibleBlocks.some((block) => {
+        if (!block.classList.contains(`preview-block--position-${dragOverPosition.value}`)) return false
+        const bounds = block.getBoundingClientRect()
+        return bounds.top < partnerBounds.bottom && bounds.bottom > partnerBounds.top
+      })
+    : false
+  const partnerBlock = rowAlreadyHasPosition || targetSideOccupied ? undefined : potentialPartner
+  dragOverPartnerIndex.value = partnerBlock ? Number(partnerBlock.dataset.blockIndex) : null
+  dragOverRowId.value = partnerBlock?.dataset.rowId ?? null
+
   const preferredBlocks = dragOverPosition.value === 'full'
     ? visibleBlocks
     : visibleBlocks.filter((block) =>
@@ -852,7 +931,7 @@ function updateDropPosition(event: DragEvent): void {
     const bounds = block.getBoundingClientRect()
     return event.clientY < bounds.top + bounds.height / 2
   }
-  const insertionBlock = preferredBlocks.find(isBelowPointer) ?? visibleBlocks.find(isBelowPointer)
+  const insertionBlock = partnerBlock ?? preferredBlocks.find(isBelowPointer) ?? visibleBlocks.find(isBelowPointer)
 
   dragOverIndex.value = insertionBlock
     ? Number(insertionBlock.dataset.blockIndex)
@@ -899,16 +978,30 @@ function dropAt(index: number, event: DragEvent): void {
   event.preventDefault()
   if (draggedBlockType.value) {
     const blockCount = page.value.blocks.length
-    addBlock(draggedBlockType.value, index)
+    const partnerIndex = dragOverPartnerIndex.value
+    const partner = partnerIndex === null ? undefined : page.value.blocks[partnerIndex]
+    const insertionIndex = partner && partnerIndex !== null
+      ? pairedInsertionIndex(partnerIndex, dragOverPosition.value, partner.position ?? 'full')
+      : index
+    addBlock(draggedBlockType.value, insertionIndex)
     if (page.value.blocks.length > blockCount) {
       const newBlock = page.value.blocks.find((block) => block.id === selectedBlockId.value)
-      if (newBlock) newBlock.position = dragOverPosition.value
+      if (newBlock) {
+        newBlock.position = dragOverPosition.value
+        newBlock.row_id = dragOverRowId.value ?? newBlock.id
+      }
     }
   } else if (draggedBlockIndex.value !== null) {
-    const [block] = page.value.blocks.splice(draggedBlockIndex.value, 1)
+    const sourceIndex = draggedBlockIndex.value
+    const partnerIndex = dragOverPartnerIndex.value
+    const partner = partnerIndex === null ? undefined : page.value.blocks[partnerIndex]
+    const [block] = page.value.blocks.splice(sourceIndex, 1)
     if (block) {
-      const target = draggedBlockIndex.value < index ? index - 1 : index
       block.position = dragOverPosition.value
+      const target = partner && partnerIndex !== null
+        ? pairedInsertionIndex(partnerIndex, dragOverPosition.value, partner.position ?? 'full', sourceIndex)
+        : sourceIndex < index ? index - 1 : index
+      block.row_id = dragOverRowId.value ?? (dragOverPosition.value === 'full' ? block.id : crypto.randomUUID())
       page.value.blocks.splice(Math.max(0, target), 0, block)
       selectedBlockId.value = block.id
     }
@@ -917,11 +1010,27 @@ function dropAt(index: number, event: DragEvent): void {
   clearDragState()
 }
 
+function pairedInsertionIndex(
+  partnerIndex: number,
+  position: OrganizationPagePosition,
+  partnerPosition: OrganizationPagePosition,
+  sourceIndex: number | null = null,
+): number {
+  const adjustedPartnerIndex = sourceIndex !== null && sourceIndex < partnerIndex
+    ? partnerIndex - 1
+    : partnerIndex
+  const insertBeforePartner = position === 'left' && partnerPosition === 'right'
+
+  return adjustedPartnerIndex + (insertBeforePartner ? 0 : 1)
+}
+
 function clearDragState(): void {
   draggedBlockIndex.value = null
   draggedBlockType.value = null
   dragOverIndex.value = null
   dragOverPosition.value = 'full'
+  dragOverRowId.value = null
+  dragOverPartnerIndex.value = null
   dragPreviewStyle.value = {}
   schematicBlockStyles.value = {}
 }
@@ -936,7 +1045,12 @@ function moveSelectedBlock(offset: number): void {
   if (from < 0 || to < 0 || to >= page.value.blocks.length) return
 
   const [block] = page.value.blocks.splice(from, 1)
-  if (block) page.value.blocks.splice(to, 0, block)
+  if (block) {
+    if (page.value.blocks.some((candidate) => candidate.row_id === block.row_id)) {
+      block.row_id = crypto.randomUUID()
+    }
+    page.value.blocks.splice(to, 0, block)
+  }
 }
 
 function removeSelectedBlock(): void {
@@ -1365,7 +1479,9 @@ onBeforeUnmount(() => {
                   { 'preview-block--selected': selectedBlockId === block.id },
                   { 'preview-block--dragging': draggedBlockIndex === index },
                   { 'preview-block--dragging-schematic': isDragInProgress && draggedBlockIndex !== index },
+                  { 'preview-block--row-start': needsColumnStartClear(index) },
                 ]"
+                :data-row-id="block.row_id ?? block.id"
                 :style="isDragInProgress && draggedBlockIndex !== index ? schematicBlockStyles[block.id] : undefined"
                 draggable="true"
                 @click="chooseBlock(block)"
@@ -1681,9 +1797,10 @@ onBeforeUnmount(() => {
 .page-preview__nav { align-items: center; border-bottom: 1px solid var(--theme-border); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; }
 .page-preview__nav a { color: var(--theme-primary); font-size: .75rem; font-weight: 750; text-decoration: none; }
 .preview-block { border: 1px solid transparent; border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
-.preview-block--position-left { clear: none; float: left; margin-right: auto; width: calc(50% - .4rem); }
-.preview-block--position-right { clear: none; float: right; margin-left: auto; width: calc(50% - .4rem); }
+.preview-block--position-left { clear: left; float: left; margin-right: auto; width: calc(50% - .4rem); }
+.preview-block--position-right { clear: right; float: right; margin-left: auto; width: calc(50% - .4rem); }
 .preview-block--position-full { clear: both; width: 100%; }
+.preview-block--row-start { clear: both; }
 .preview-block:hover { border-color: var(--theme-border); }
 .preview-block--selected { border: 2px solid var(--theme-primary); }
 .preview-block--align-center { text-align: center; }

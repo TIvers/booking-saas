@@ -498,6 +498,7 @@ class OrganizationPageController
 
                 $layouts[$variant][] = $block;
             }
+            $layouts[$variant] = $this->normaliseLayoutRows($layouts[$variant]);
         }
 
         unset($page['blocks']);
@@ -507,6 +508,28 @@ class OrganizationPageController
         $page['layouts'] = $layouts;
 
         return $page;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $blocks
+     * @return array<int, array<string, mixed>>
+     */
+    private function normaliseLayoutRows(array $blocks): array
+    {
+        $blocks = array_values($blocks);
+
+        foreach ($blocks as $index => $block) {
+            $rowId = $block['row_id'] ?? null;
+            if (is_string($rowId) && preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $rowId) === 1) {
+                continue;
+            }
+
+            $blocks[$index]['row_id'] = is_string($block['id'] ?? null)
+                ? $block['id']
+                : (string) Str::uuid();
+        }
+
+        return $blocks;
     }
 
     /**
@@ -566,9 +589,10 @@ class OrganizationPageController
                 'layouts.telegram' => ['required', 'array', 'max:30'],
                 'layouts.*.*' => [
                     'required',
-                    'array:id,type,title,body,url,destination,label,align,position,image_id,image_ids,phone,email,address,location_ids',
+                    'array:id,type,title,body,url,destination,label,align,position,row_id,image_id,image_ids,phone,email,address,location_ids',
                 ],
                 'layouts.*.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'layouts.*.*.row_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
                 'layouts.*.*.type' => ['required', 'string', Rule::in(self::BLOCK_TYPES)],
                 'layouts.*.*.title' => ['nullable', 'string', 'max:120'],
                 'layouts.*.*.body' => ['nullable', 'string', 'max:5000'],
@@ -648,6 +672,7 @@ class OrganizationPageController
                     ]);
                 }
             }
+            $page['layouts'][$variant] = $this->normaliseLayoutRows($page['layouts'][$variant]);
         }
 
         return $page;

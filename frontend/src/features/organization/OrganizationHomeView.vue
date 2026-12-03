@@ -36,8 +36,31 @@ function imageSource(imageId: string): string {
   return `/api/v1/organization-page/images/${encodeURIComponent(imageId)}?tenant=${slug}`
 }
 
-function organizationPagePosition(position: string | null | undefined): string {
-  return `organization-home__block--${position ?? 'full'}`
+function organizationPagePosition(position: string | null | undefined, index: number): string[] {
+  const classes = [`organization-home__block--${position ?? 'full'}`]
+  if (position === 'full') return classes
+
+  const block = activeBlocks.value[index]
+  if (!block) return classes
+
+  const rowBlocks = activeBlocks.value.filter((candidate) => candidate.row_id === block.row_id)
+  const firstRowIndex = activeBlocks.value.findIndex((candidate) => candidate.row_id === block.row_id)
+  const isPairedRow = rowBlocks.length === 2
+    && activeBlocks.value[firstRowIndex + 1]?.row_id === block.row_id
+    && rowBlocks.some((candidate) => candidate.position !== block.position && candidate.position !== 'full')
+  if (isPairedRow) return classes
+
+  const previousFullBlock = activeBlocks.value
+    .slice(0, index)
+    .map((candidate, candidateIndex) => ({ candidate, candidateIndex }))
+    .filter(({ candidate }) => candidate.position === 'full')
+    .pop()?.candidateIndex ?? -1
+  const hasPreviousSameSideBlock = activeBlocks.value
+    .slice(previousFullBlock + 1, index)
+    .some((candidate) => candidate.position === position)
+
+  if (!hasPreviousSameSideBlock) classes.push('organization-home__block--row-start')
+  return classes
 }
 
 function locationsForMap(locationIds: number[] | null | undefined): OrganizationLocation[] {
@@ -125,11 +148,11 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="organization-home__content">
-        <template v-for="block in activeBlocks" :key="block.id">
+        <template v-for="(block, index) in activeBlocks" :key="block.id">
           <section
             v-if="block.type === 'heading'"
             class="organization-home__hero"
-            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
+            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position, index)]"
           >
             <p class="organization-home__eyebrow">{{ tenant.tenant?.name }}</p>
             <h1>{{ block.title || 'Заголовок страницы' }}</h1>
@@ -139,13 +162,13 @@ onBeforeUnmount(() => {
           <section
             v-else-if="block.type === 'text'"
             class="organization-home__text"
-            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position)]"
+            :class="[`organization-home__align--${block.align ?? 'left'}`, organizationPagePosition(block.position, index)]"
           >
             <h2 v-if="block.title">{{ block.title }}</h2>
             <p>{{ block.body }}</p>
           </section>
 
-          <figure v-else-if="block.type === 'image'" class="organization-home__image" :class="organizationPagePosition(block.position)">
+          <figure v-else-if="block.type === 'image'" class="organization-home__image" :class="organizationPagePosition(block.position, index)">
             <img
               v-if="(block.image_id || block.url) && !failedImages.includes(block.image_id ?? block.url ?? '')"
               :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
@@ -156,7 +179,7 @@ onBeforeUnmount(() => {
             <figcaption v-if="block.title">{{ block.title }}</figcaption>
           </figure>
 
-          <div v-else-if="block.type === 'button'" class="organization-home__button-row" :class="organizationPagePosition(block.position)">
+          <div v-else-if="block.type === 'button'" class="organization-home__button-row" :class="organizationPagePosition(block.position, index)">
             <RouterLink
               class="organization-home__cta"
               :to="buttonLocation(block.destination)"
@@ -165,7 +188,7 @@ onBeforeUnmount(() => {
             </RouterLink>
           </div>
 
-          <section v-else-if="block.type === 'services'" class="organization-home__services" :class="organizationPagePosition(block.position)">
+          <section v-else-if="block.type === 'services'" class="organization-home__services" :class="organizationPagePosition(block.position, index)">
             <h2>{{ block.title || 'Наши услуги' }}</h2>
             <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
             <RouterLink
@@ -176,24 +199,24 @@ onBeforeUnmount(() => {
             </RouterLink>
           </section>
 
-          <section v-else-if="block.type === 'contacts'" class="organization-home__contacts" :class="organizationPagePosition(block.position)">
+          <section v-else-if="block.type === 'contacts'" class="organization-home__contacts" :class="organizationPagePosition(block.position, index)">
             <h2>{{ block.title || 'Контакты' }}</h2>
             <a v-if="block.phone" :href="`tel:${block.phone}`">{{ block.phone }}</a>
             <a v-if="block.email" :href="`mailto:${block.email}`">{{ block.email }}</a>
             <p v-if="block.address">{{ block.address }}</p>
           </section>
 
-          <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position)">
+          <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position, index)">
             <h2>{{ block.title || 'Часы работы' }}</h2>
             <p>{{ block.body }}</p>
           </section>
 
-          <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position)">
+          <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position, index)">
             <h2>{{ block.title || 'Как нас найти' }}</h2>
             <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
           </section>
 
-          <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position)">
+          <section v-else-if="block.type === 'gallery'" class="organization-home__gallery" :class="organizationPagePosition(block.position, index)">
             <h2 v-if="block.title">{{ block.title }}</h2>
             <div class="organization-home__gallery-grid">
               <template v-for="imageId in block.image_ids ?? []" :key="imageId">
@@ -208,7 +231,7 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <hr v-else-if="block.type === 'divider'" class="organization-home__divider" :class="organizationPagePosition(block.position)" />
+          <hr v-else-if="block.type === 'divider'" class="organization-home__divider" :class="organizationPagePosition(block.position, index)" />
         </template>
         <p v-if="!activeBlocks.length" class="organization-home__state">
           Страница пока не заполнена. Организация скоро добавит сюда информацию.
@@ -236,8 +259,9 @@ onBeforeUnmount(() => {
 .organization-home__nav-action { color: var(--org-primary); font-weight: 750; text-decoration: none; }
 .organization-home__content { display: flow-root; }
 .organization-home__block--full { clear: both; margin-bottom: 1rem; width: 100%; }
-.organization-home__block--left { clear: none; float: left; margin-bottom: 1rem; width: calc(50% - .5rem); }
-.organization-home__block--right { clear: none; float: right; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--left { clear: left; float: left; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--right { clear: right; float: right; margin-bottom: 1rem; width: calc(50% - .5rem); }
+.organization-home__block--row-start { clear: both; }
 .organization-home__hero,.organization-home__text,.organization-home__services { background: var(--org-surface); border: 1px solid var(--org-border); border-radius: var(--org-radius); box-shadow: var(--org-shadow); padding: clamp(1.3rem, 5vw, 3rem); }
 .organization-home__hero { background: linear-gradient(130deg, var(--org-surface), var(--theme-surface-strong)); min-height: 17rem; }
 .organization-home__eyebrow { color: var(--org-primary); font-size: .7rem; font-weight: 800; letter-spacing: .14em; margin: 0 0 .6rem; text-transform: uppercase; }

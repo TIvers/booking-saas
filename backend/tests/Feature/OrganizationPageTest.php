@@ -296,6 +296,28 @@ it('saves and publishes independent layouts for each page variant', function () 
         ->assertOk()
         ->json('data.drafts.0.id');
     $desktop = organizationPageTestPayload()['blocks'];
+    $desktop[] = [
+        'id' => 'about-left',
+        'type' => 'text',
+        'position' => 'left',
+        'row_id' => 'about-row',
+    ];
+    $desktop[] = [
+        'id' => 'about-right',
+        'type' => 'services',
+        'position' => 'right',
+        'row_id' => 'about-row',
+    ];
+    $desktop[] = [
+        'id' => 'legacy-left',
+        'type' => 'text',
+        'position' => 'left',
+    ];
+    $desktop[] = [
+        'id' => 'legacy-right',
+        'type' => 'services',
+        'position' => 'right',
+    ];
     $mobile = [[
         'id' => 'mobile-title',
         'type' => 'heading',
@@ -329,6 +351,10 @@ it('saves and publishes independent layouts for each page variant', function () 
             ],
         ])
         ->assertOk()
+        ->assertJsonPath('data.draft.layouts.desktop.2.row_id', 'about-row')
+        ->assertJsonPath('data.draft.layouts.desktop.3.row_id', 'about-row')
+        ->assertJsonPath('data.draft.layouts.desktop.4.row_id', 'legacy-left')
+        ->assertJsonPath('data.draft.layouts.desktop.5.row_id', 'legacy-right')
         ->assertJsonPath('data.draft.layouts.mobile.0.title', 'Мобильная версия')
         ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram');
 
