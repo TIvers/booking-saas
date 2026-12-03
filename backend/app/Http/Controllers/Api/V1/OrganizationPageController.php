@@ -589,7 +589,7 @@ class OrganizationPageController
                 'layouts.telegram' => ['required', 'array', 'max:30'],
                 'layouts.*.*' => [
                     'required',
-                    'array:id,type,title,body,url,destination,label,align,position,row_id,image_id,image_ids,phone,email,address,location_ids',
+                    'array:id,type,title,body,url,destination,label,align,position,row_id,hours_mode,image_id,image_ids,phone,email,address,location_ids',
                 ],
                 'layouts.*.*.id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
                 'layouts.*.*.row_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/D'],
@@ -600,6 +600,7 @@ class OrganizationPageController
                 'layouts.*.*.destination' => ['nullable', Rule::in(self::BUTTON_DESTINATIONS)],
                 'layouts.*.*.align' => ['nullable', Rule::in(['left', 'center'])],
                 'layouts.*.*.position' => ['nullable', Rule::in(['left', 'right', 'full'])],
+                'layouts.*.*.hours_mode' => ['nullable', Rule::in(['manual', 'weekdays_weekends', 'today_tomorrow'])],
                 'layouts.*.*.image_id' => ['nullable', 'uuid', $imageExists],
                 'layouts.*.*.image_ids' => ['sometimes', 'array', 'max:'.self::MAX_IMAGES],
                 'layouts.*.*.image_ids.*' => ['required', 'uuid', $imageExists],

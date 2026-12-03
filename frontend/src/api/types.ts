@@ -16,6 +16,16 @@ export type OrganizationPageBlockType =
 export type OrganizationPageButtonDestination = 'booking' | 'home' | 'reviews'
 export type OrganizationPageVariant = 'desktop' | 'mobile' | 'telegram'
 export type OrganizationPagePosition = 'left' | 'right' | 'full'
+export type OrganizationHoursMode = 'manual' | 'weekdays_weekends' | 'today_tomorrow'
+
+export interface OrganizationWorkSchedule {
+  weekday: number
+  is_closed: boolean
+  start_time: string | null
+  end_time: string | null
+  lunch_start_time: string | null
+  lunch_end_time: string | null
+}
 
 export interface OrganizationLocation {
   id: number
@@ -25,6 +35,7 @@ export interface OrganizationLocation {
   latitude: number | null
   longitude: number | null
   is_active: boolean
+  work_schedules?: OrganizationWorkSchedule[]
 }
 
 export interface OrganizationPageBlock {
@@ -42,6 +53,7 @@ export interface OrganizationPageBlock {
   location_ids?: number[] | null
   position?: OrganizationPagePosition | null
   row_id?: string | null
+  hours_mode?: OrganizationHoursMode | null
   label: string | null
   align: 'left' | 'center' | null
 }

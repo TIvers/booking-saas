@@ -20,7 +20,36 @@ class LocationController
     public function index(): JsonResponse
     {
         return response()->json([
-            'data' => Location::query()->orderBy('name')->get(),
+            'data' => Location::query()
+                ->with(['workSchedules' => fn ($query) => $query
+                    ->orderBy('weekday')
+                    ->select([
+                        'id',
+                        'location_id',
+                        'weekday',
+                        'is_closed',
+                        'start_time',
+                        'end_time',
+                        'lunch_start_time',
+                        'lunch_end_time',
+                    ])])
+                ->orderBy('name')
+                ->get()
+                ->map(static function (Location $location): array {
+                    $data = $location->toArray();
+                    $data['work_schedules'] = $location->workSchedules->isEmpty()
+                        ? LocationWorkSchedule::defaultWeek()
+                        : $location->workSchedules->map(static fn (LocationWorkSchedule $schedule): array => [
+                            'weekday' => $schedule->weekday,
+                            'is_closed' => $schedule->is_closed,
+                            'start_time' => $schedule->start_time,
+                            'end_time' => $schedule->end_time,
+                            'lunch_start_time' => $schedule->lunch_start_time,
+                            'lunch_end_time' => $schedule->lunch_end_time,
+                        ])->all();
+
+                    return $data;
+                }),
         ]);
     }
 

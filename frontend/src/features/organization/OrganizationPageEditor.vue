@@ -19,6 +19,7 @@ import type {
 import { SITE_THEMES } from '@/composables/useSiteTheme'
 import { useTenantStore } from '@/stores/tenant'
 import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
+import { organizationHoursLines } from '@/features/organization/organizationHours'
 
 const tenant = useTenantStore()
 const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'>>({ theme: 'standard', blocks: [] })
@@ -411,6 +412,7 @@ function normalizeBlock(block: OrganizationPageBlock): OrganizationPageBlock {
     ...block,
     position: block.position ?? 'full',
     row_id: block.row_id ?? null,
+    hours_mode: block.type === 'hours' ? block.hours_mode ?? 'manual' : block.hours_mode,
     image_ids: block.type === 'gallery' ? [...(block.image_ids ?? [])] : block.image_ids,
   }
   if (block.type === 'button') {
@@ -589,6 +591,13 @@ function activeLocations(): OrganizationLocation[] {
   return locations.value.filter((location) => location.is_active)
 }
 
+function hoursLocations(block: OrganizationPageBlock): OrganizationLocation[] {
+  const active = activeLocations()
+  if (block.location_ids == null) return active
+
+  return active.filter((location) => block.location_ids?.includes(location.id))
+}
+
 function locationsForMap(locationIds: number[] | null | undefined): OrganizationLocation[] {
   const active = activeLocations()
   if (locationIds == null) return active
@@ -597,16 +606,16 @@ function locationsForMap(locationIds: number[] | null | undefined): Organization
 }
 
 function toggleAllLocations(block: OrganizationPageBlock, event: Event): void {
-  if (block.type !== 'map') return
+  if (block.type !== 'map' && block.type !== 'hours') return
   block.location_ids = (event.target as HTMLInputElement).checked ? null : []
 }
 
-function toggleMapLocation(
+function toggleBlockLocation(
   block: OrganizationPageBlock,
   locationId: number,
   event: Event,
 ): void {
-  if (block.type !== 'map') return
+  if (block.type !== 'map' && block.type !== 'hours') return
 
   const selectedIds = new Set(block.location_ids ?? activeLocations().map((location) => location.id))
   if ((event.target as HTMLInputElement).checked) selectedIds.add(locationId)
@@ -754,6 +763,7 @@ function createBlock(type: OrganizationPageBlockType): OrganizationPageBlock {
       type,
       title: 'Часы работы',
       body: 'Пн–Пт: 09:00–18:00\nСб–Вс: выходной',
+      hours_mode: 'weekdays_weekends',
       url: null,
       label: null,
       align: 'left',
@@ -1533,7 +1543,21 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else-if="block.type === 'hours'">
                     <h2>{{ block.title || 'Часы работы' }}</h2>
-                    <p>{{ block.body || 'Укажите график работы.' }}</p>
+                    <p v-if="(block.hours_mode ?? 'manual') === 'manual'">
+                      {{ block.body || 'Укажите график работы.' }}
+                    </p>
+                    <template v-else>
+                      <div v-for="location in hoursLocations(block)" :key="location.id" class="preview-hours-location">
+                        <strong>{{ location.name }}</strong>
+                        <p
+                          v-for="line in organizationHoursLines(location, block.hours_mode === 'today_tomorrow' ? 'today_tomorrow' : 'weekdays_weekends')"
+                          :key="line"
+                        >
+                          {{ line }}
+                        </p>
+                      </div>
+                      <p v-if="!hoursLocations(block).length">Выберите действующие филиалы, чтобы показать их расписание.</p>
+                    </template>
                   </template>
                   <template v-else-if="block.type === 'map'">
                     <h2>{{ block.title || 'Как нас найти' }}</h2>
@@ -1594,10 +1618,42 @@ onBeforeUnmount(() => {
             <span>Текст</span>
             <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Добавьте описание" />
           </label>
-          <label v-if="selectedBlock.type === 'hours'" class="editor-field">
-            <span>График работы</span>
-            <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Пн–Пт: 09:00–18:00" />
-          </label>
+          <template v-if="selectedBlock.type === 'hours'">
+            <label class="editor-field">
+              <span>Источник и формат графика</span>
+              <select v-model="selectedBlock.hours_mode">
+                <option value="weekdays_weekends">Расписание филиалов: дни недели</option>
+                <option value="today_tomorrow">Расписание филиалов: сегодня и завтра</option>
+                <option value="manual">Ввести вручную</option>
+              </select>
+            </label>
+            <label v-if="selectedBlock.hours_mode === 'manual'" class="editor-field">
+              <span>График работы</span>
+              <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Пн–Пт: 09:00–18:00" />
+            </label>
+            <div v-else class="editor-field">
+              <span>Филиалы для отображения</span>
+              <label class="location-option">
+                <input
+                  type="checkbox"
+                  :checked="selectedBlock.location_ids == null"
+                  @change="toggleAllLocations(selectedBlock, $event)"
+                />
+                <span>Все действующие филиалы</span>
+              </label>
+              <div v-if="selectedBlock.location_ids != null" class="location-options">
+                <label v-for="location in activeLocations()" :key="location.id" class="location-option">
+                  <input
+                    type="checkbox"
+                    :checked="selectedBlock.location_ids.includes(location.id)"
+                    @change="toggleBlockLocation(selectedBlock, location.id, $event)"
+                  />
+                  <span>{{ location.name }}</span>
+                </label>
+                <p v-if="!activeLocations().length" class="panel-hint">Нет действующих филиалов.</p>
+              </div>
+            </div>
+          </template>
           <template v-if="selectedBlock.type === 'contacts'">
             <label class="editor-field">
               <span>Телефон</span>
@@ -1627,7 +1683,7 @@ onBeforeUnmount(() => {
                 <input
                   type="checkbox"
                   :checked="selectedBlock.location_ids.includes(location.id)"
-                  @change="toggleMapLocation(selectedBlock, location.id, $event)"
+                  @change="toggleBlockLocation(selectedBlock, location.id, $event)"
                 />
                 <span>{{ location.name }}{{ location.address ? ` — ${location.address}` : '' }}</span>
               </label>
@@ -1820,6 +1876,8 @@ onBeforeUnmount(() => {
 .preview-block--contacts,.preview-block--hours,.preview-block--map { background: var(--theme-surface-strong); }
 .preview-block--contacts h2,.preview-block--hours h2,.preview-block--map h2,.preview-block--gallery h2 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: 1.1rem; margin: 0 0 .45rem; }
 .preview-block--contacts p,.preview-block--hours p,.preview-block--map p { color: var(--theme-muted); line-height: 1.5; margin: .25rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.preview-hours-location { display: grid; gap: .25rem; margin-top: .5rem; }
+.preview-hours-location strong { color: var(--theme-text); font-size: .75rem; }
 .preview-block--map .preview-cta { text-decoration: none; }
 .preview-gallery { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); }
 .preview-gallery img { aspect-ratio: 4 / 3; border-radius: calc(var(--theme-radius) * .4); display: block; object-fit: cover; width: 100%; }

@@ -34,6 +34,13 @@ it('gives a newly created location the standard weekday hours', function () {
         ->assertJsonPath('data.work_schedules.0.end_time', '18:00:00')
         ->assertJsonPath('data.work_schedules.5.is_closed', true)
         ->assertJsonPath('data.work_schedules.6.is_closed', true);
+
+    $this->withHeaders($headers)
+        ->getJson('/api/v1/locations')
+        ->assertOk()
+        ->assertJsonPath('data.0.work_schedules.0.weekday', 1)
+        ->assertJsonPath('data.0.work_schedules.0.start_time', '10:00:00')
+        ->assertJsonPath('data.0.work_schedules.6.is_closed', true);
 });
 
 it('limits employee slots to location hours and blocks location closure dates', function () {

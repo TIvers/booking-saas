@@ -318,6 +318,13 @@ it('saves and publishes independent layouts for each page variant', function () 
         'type' => 'services',
         'position' => 'right',
     ];
+    $desktop[] = [
+        'id' => 'hours-block',
+        'type' => 'hours',
+        'title' => 'График',
+        'body' => null,
+        'hours_mode' => 'today_tomorrow',
+    ];
     $mobile = [[
         'id' => 'mobile-title',
         'type' => 'heading',
@@ -355,6 +362,7 @@ it('saves and publishes independent layouts for each page variant', function () 
         ->assertJsonPath('data.draft.layouts.desktop.3.row_id', 'about-row')
         ->assertJsonPath('data.draft.layouts.desktop.4.row_id', 'legacy-left')
         ->assertJsonPath('data.draft.layouts.desktop.5.row_id', 'legacy-right')
+        ->assertJsonPath('data.draft.layouts.desktop.6.hours_mode', 'today_tomorrow')
         ->assertJsonPath('data.draft.layouts.mobile.0.title', 'Мобильная версия')
         ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram');
 

@@ -10,6 +10,7 @@ import type {
 } from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
 import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
+import { organizationHoursLines } from '@/features/organization/organizationHours'
 
 const tenant = useTenantStore()
 const page = ref<OrganizationPageContent | null>(null)
@@ -64,6 +65,13 @@ function organizationPagePosition(position: string | null | undefined, index: nu
 }
 
 function locationsForMap(locationIds: number[] | null | undefined): OrganizationLocation[] {
+  const activeLocations = locations.value.filter((location) => location.is_active)
+  if (locationIds == null) return activeLocations
+
+  return activeLocations.filter((location) => locationIds.includes(location.id))
+}
+
+function locationsForHours(locationIds: number[] | null | undefined): OrganizationLocation[] {
   const activeLocations = locations.value.filter((location) => location.is_active)
   if (locationIds == null) return activeLocations
 
@@ -208,7 +216,19 @@ onBeforeUnmount(() => {
 
           <section v-else-if="block.type === 'hours'" class="organization-home__hours" :class="organizationPagePosition(block.position, index)">
             <h2>{{ block.title || 'Часы работы' }}</h2>
-            <p>{{ block.body }}</p>
+            <p v-if="(block.hours_mode ?? 'manual') === 'manual'">{{ block.body }}</p>
+            <template v-else>
+              <div v-for="location in locationsForHours(block.location_ids)" :key="location.id" class="organization-home__hours-location">
+                <h3>{{ location.name }}</h3>
+                <p
+                  v-for="line in organizationHoursLines(location, block.hours_mode === 'today_tomorrow' ? 'today_tomorrow' : 'weekdays_weekends')"
+                  :key="line"
+                >
+                  {{ line }}
+                </p>
+              </div>
+              <p v-if="!locationsForHours(block.location_ids).length">График филиалов пока не настроен.</p>
+            </template>
           </section>
 
           <section v-else-if="block.type === 'map'" class="organization-home__map" :class="organizationPagePosition(block.position, index)">
@@ -278,6 +298,8 @@ onBeforeUnmount(() => {
 .organization-home__contacts h2,.organization-home__hours h2,.organization-home__map h2,.organization-home__gallery h2 { color: var(--org-text); font-family: var(--theme-heading-font); font-size: 1.2rem; margin: 0; }
 .organization-home__contacts a,.organization-home__map a { color: var(--org-primary); overflow-wrap: anywhere; }
 .organization-home__contacts p,.organization-home__hours p,.organization-home__map p { color: var(--org-muted); line-height: 1.6; margin: 0; white-space: pre-wrap; }
+.organization-home__hours-location { display: grid; gap: .35rem; }
+.organization-home__hours-location h3 { color: var(--org-text); font-size: .9rem; margin: 0; }
 .organization-home__gallery { display: grid; gap: .7rem; }
 .organization-home__gallery-grid { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .organization-home__gallery-grid img { aspect-ratio: 4 / 3; border: 1px solid var(--org-border); border-radius: var(--org-radius); display: block; object-fit: cover; width: 100%; }
