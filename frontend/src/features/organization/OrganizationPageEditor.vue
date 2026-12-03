@@ -1937,7 +1937,7 @@ onBeforeUnmount(() => {
             title="Удалить блок"
             aria-label="Удалить блок"
             @click="removeSelectedBlock"
-          >🗑</button>
+          >Удалить блок</button>
         </template>
         <div v-else class="settings-empty">
           <h3>Настройки страницы</h3>
@@ -2799,9 +2799,27 @@ onBeforeUnmount(() => {
 }
 
 .remove-block {
+  background: #b42318;
+  border: 1px solid #b42318;
+  border-radius: calc(var(--theme-radius) * 0.45);
+  color: #fff;
+  cursor: pointer;
   display: block;
+  font: 700 0.72rem var(--theme-body-font);
   margin: 0.35rem 0 0 auto;
+  min-height: 32px;
+  padding: 0.35rem 0.65rem;
   width: auto;
+}
+
+.remove-block:hover {
+  background: #8f1d14;
+  border-color: #8f1d14;
+}
+
+.remove-block:focus-visible {
+  outline: 2px solid #b42318;
+  outline-offset: 2px;
 }
 
 .editor-mobile-toolbar {
