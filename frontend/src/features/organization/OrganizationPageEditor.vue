@@ -48,6 +48,7 @@ const dragOverIndex = ref<number | null>(null)
 const dragOverPosition = ref<OrganizationPagePosition>('full')
 const dragPreviewStyle = ref<Record<string, string>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
+const isDragInProgress = computed(() => draggedBlockIndex.value !== null || draggedBlockType.value !== null)
 const MAX_BLOCKS = 30
 const MAX_IMAGES = 5
 const variantNames: Record<OrganizationPageVariant, string> = {
@@ -92,6 +93,10 @@ const palette: Array<{
   { type: 'map', icon: '⌖', title: 'Филиалы на карте', description: 'Адреса действующих филиалов' },
   { type: 'gallery', icon: '▧', title: 'Галерея', description: 'Подборка загруженных фото' },
 ]
+
+function blockTypeLabel(type: OrganizationPageBlockType): string {
+  return palette.find((item) => item.type === type)?.title ?? 'Блок'
+}
 
 type PageTemplateBlock = Omit<OrganizationPageBlock, 'id'>
 
@@ -1325,67 +1330,73 @@ onBeforeUnmount(() => {
                   blockPosition(block.position),
                   { 'preview-block--selected': selectedBlockId === block.id },
                   { 'preview-block--dragging': draggedBlockIndex === index },
+                  { 'preview-block--dragging-schematic': isDragInProgress && draggedBlockIndex !== index },
                 ]"
                 draggable="true"
                 @click="chooseBlock(block)"
                 @dragstart="startBlockDrag($event, index)"
                 @dragend="endDrag"
               >
-                <span class="preview-block__handle" aria-hidden="true">⠿</span>
-                <template v-if="block.type === 'heading'">
-                  <p class="preview-block__eyebrow">{{ tenant.tenant?.name }}</p>
-                  <h1>{{ block.title || 'Заголовок страницы' }}</h1>
-                  <p v-if="block.body">{{ block.body }}</p>
+                <template v-if="isDragInProgress && draggedBlockIndex !== index">
+                  <span class="preview-block__drag-label">{{ blockTypeLabel(block.type) }}</span>
                 </template>
-                <template v-else-if="block.type === 'text'">
-                  <h2 v-if="block.title">{{ block.title }}</h2>
-                  <p>{{ block.body || 'Добавьте текст в настройках блока.' }}</p>
+                <template v-else>
+                  <span class="preview-block__handle" aria-hidden="true">⠿</span>
+                  <template v-if="block.type === 'heading'">
+                    <p class="preview-block__eyebrow">{{ tenant.tenant?.name }}</p>
+                    <h1>{{ block.title || 'Заголовок страницы' }}</h1>
+                    <p v-if="block.body">{{ block.body }}</p>
+                  </template>
+                  <template v-else-if="block.type === 'text'">
+                    <h2 v-if="block.title">{{ block.title }}</h2>
+                    <p>{{ block.body || 'Добавьте текст в настройках блока.' }}</p>
+                  </template>
+                  <template v-else-if="block.type === 'image'">
+                    <img
+                      v-if="block.image_id || block.url"
+                      :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
+                      :alt="block.title || 'Изображение организации'"
+                    />
+                    <div v-else class="preview-block__image-placeholder">Выберите фото из библиотеки организации</div>
+                    <p v-if="block.title" class="preview-block__image-caption">{{ block.title }}</p>
+                  </template>
+                  <template v-else-if="block.type === 'button'">
+                    <a class="preview-cta" href="#" @click.prevent>{{ block.label || 'Записаться' }}</a>
+                  </template>
+                  <template v-else-if="block.type === 'services'">
+                    <h2>{{ block.title || 'Услуги' }}</h2>
+                    <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
+                    <RouterLink
+                      class="preview-cta"
+                      :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }"
+                    >
+                      Посмотреть услуги
+                    </RouterLink>
+                  </template>
+                  <template v-else-if="block.type === 'contacts'">
+                    <h2>{{ block.title || 'Контакты' }}</h2>
+                    <p v-if="block.phone">Телефон: {{ block.phone }}</p>
+                    <p v-if="block.email">Email: {{ block.email }}</p>
+                    <p v-if="block.address">Адрес: {{ block.address }}</p>
+                    <p v-if="!block.phone && !block.email && !block.address">Добавьте телефон, email или адрес.</p>
+                  </template>
+                  <template v-else-if="block.type === 'hours'">
+                    <h2>{{ block.title || 'Часы работы' }}</h2>
+                    <p>{{ block.body || 'Укажите график работы.' }}</p>
+                  </template>
+                  <template v-else-if="block.type === 'map'">
+                    <h2>{{ block.title || 'Как нас найти' }}</h2>
+                    <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
+                  </template>
+                  <template v-else-if="block.type === 'gallery'">
+                    <h2>{{ block.title || 'Галерея' }}</h2>
+                    <div v-if="block.image_ids?.length" class="preview-gallery">
+                      <img v-for="imageId in block.image_ids" :key="imageId" :src="imageSource(imageId)" alt="Фото организации" />
+                    </div>
+                    <div v-else class="preview-block__image-placeholder">Выберите фотографии из библиотеки организации</div>
+                  </template>
+                  <div v-else-if="block.type === 'divider'" class="preview-block__divider"></div>
                 </template>
-                <template v-else-if="block.type === 'image'">
-                  <img
-                    v-if="block.image_id || block.url"
-                    :src="block.image_id ? imageSource(block.image_id) : (block.url ?? '')"
-                    :alt="block.title || 'Изображение организации'"
-                  />
-                  <div v-else class="preview-block__image-placeholder">Выберите фото из библиотеки организации</div>
-                  <p v-if="block.title" class="preview-block__image-caption">{{ block.title }}</p>
-                </template>
-                <template v-else-if="block.type === 'button'">
-                  <a class="preview-cta" href="#" @click.prevent>{{ block.label || 'Записаться' }}</a>
-                </template>
-                <template v-else-if="block.type === 'services'">
-                  <h2>{{ block.title || 'Услуги' }}</h2>
-                  <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
-                  <RouterLink
-                    class="preview-cta"
-                    :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }"
-                  >
-                    Посмотреть услуги
-                  </RouterLink>
-                </template>
-                <template v-else-if="block.type === 'contacts'">
-                  <h2>{{ block.title || 'Контакты' }}</h2>
-                  <p v-if="block.phone">Телефон: {{ block.phone }}</p>
-                  <p v-if="block.email">Email: {{ block.email }}</p>
-                  <p v-if="block.address">Адрес: {{ block.address }}</p>
-                  <p v-if="!block.phone && !block.email && !block.address">Добавьте телефон, email или адрес.</p>
-                </template>
-                <template v-else-if="block.type === 'hours'">
-                  <h2>{{ block.title || 'Часы работы' }}</h2>
-                  <p>{{ block.body || 'Укажите график работы.' }}</p>
-                </template>
-                <template v-else-if="block.type === 'map'">
-                  <h2>{{ block.title || 'Как нас найти' }}</h2>
-                  <OrganizationBranchMap :locations="locationsForMap(block.location_ids)" />
-                </template>
-                <template v-else-if="block.type === 'gallery'">
-                  <h2>{{ block.title || 'Галерея' }}</h2>
-                  <div v-if="block.image_ids?.length" class="preview-gallery">
-                    <img v-for="imageId in block.image_ids" :key="imageId" :src="imageSource(imageId)" alt="Фото организации" />
-                  </div>
-                  <div v-else class="preview-block__image-placeholder">Выберите фотографии из библиотеки организации</div>
-                </template>
-                <div v-else-if="block.type === 'divider'" class="preview-block__divider"></div>
               </article>
             </template>
             <button
@@ -1687,6 +1698,8 @@ onBeforeUnmount(() => {
 .remove-block { color: #a23a2d; margin-top: .5rem; width: 100%; }
 .published-note { border-top: 1px solid var(--theme-border); color: var(--theme-muted); font-size: .7rem; margin: 1rem 0 0; padding-top: .75rem; }
 .settings-empty { padding: .5rem 0; }
+.preview-block--dragging-schematic { align-items: center; background: #fff; border: 2px solid #26312d; border-radius: calc(var(--theme-radius) * .65); box-sizing: border-box; color: #26312d; cursor: default; display: flex; justify-content: center; min-height: 5rem; padding: .75rem; pointer-events: none; text-align: center; }
+.preview-block__drag-label { font-size: .75rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
 .preview-block--dragging { opacity: 0; pointer-events: none; position: absolute; }
 
 :global(:root[data-site-theme="brutal"]) .editor-panel,
