@@ -17,6 +17,9 @@ const tenant = useTenantStore()
 const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
 const router = useRouter()
+const isOrganizationEditorRoute = computed(
+  () => router.currentRoute.value.name === 'manage-organization-page',
+)
 const isTelegramWebApp = computed(() => Boolean(window.Telegram?.WebApp))
 const isTenantTelegramApp = computed(() => isTenantTelegramWebApp())
 const mainTelegramUsername = ref('')
@@ -340,7 +343,7 @@ onMounted(() => {
       </nav>
     </header>
 
-    <main class="site-main">
+    <main class="site-main" :class="{ 'site-main--organization-editor': isOrganizationEditorRoute }">
       <div v-if="platformAuth.impersonating" class="impersonation-banner" role="status">
         <span>Вы вошли в организацию в режиме платформенного доступа.</span>
         <BaseButton variant="secondary" @click="stopImpersonation">
@@ -1166,6 +1169,30 @@ input:focus-visible {
 
   .app-shell--telegram .site-footer {
     display: none;
+  }
+}
+
+.site-main--organization-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.site-main--organization-editor > .management {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+@media (max-width: 540px) {
+  .site-main--organization-editor {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    padding-left: max(0.8rem, env(safe-area-inset-left));
+    padding-right: max(0.8rem, env(safe-area-inset-right));
+    padding-top: 0.4rem;
   }
 }
 </style>

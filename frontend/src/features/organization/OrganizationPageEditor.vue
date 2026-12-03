@@ -53,6 +53,8 @@ const dragOverPartnerIndex = ref<number | null>(null)
 const dragPreviewStyle = ref<Record<string, string>>({})
 const schematicBlockStyles = ref<Record<string, Record<string, string>>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
+const activePanelTab = ref<'blocks' | 'media' | 'style' | 'templates'>('blocks')
+const activeEditorDrawer = ref<'blocks' | 'settings' | null>(null)
 const isDragInProgress = computed(() => draggedBlockIndex.value !== null || draggedBlockType.value !== null)
 const DRAG_SCROLL_EDGE_SIZE = 88
 const DRAG_SCROLL_MAX_STEP = 18
@@ -79,6 +81,11 @@ const dragPreviewLabel = computed(() => {
     ? label
     : `${label}; в этом предпросмотре он займёт всю ширину`
 })
+
+function toggleEditorDrawer(panel: 'blocks' | 'settings'): void {
+  activeEditorDrawer.value = activeEditorDrawer.value === panel ? null : panel
+}
+
 const buttonDestinations: Array<{
   value: OrganizationPageButtonDestination
   label: string
@@ -1292,35 +1299,89 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="organization-editor">
-    <header class="organization-editor__header">
-      <div>
-        <p class="eyebrow">СТРАНИЦА ОРГАНИЗАЦИИ</p>
-        <h2>Редактор страницы</h2>
-        <p class="organization-editor__description">
-          Соберите страницу из блоков, настройте стиль и опубликуйте её для клиентов.
-        </p>
+    <header class="organization-editor__topbar">
+      <div class="organization-editor__drafts">
+        <div class="organization-editor__identity">
+          <h2>Редактор страницы</h2>
+        </div>
+        <section v-if="drafts.length" class="draft-manager">
+          <label class="draft-manager__field draft-manager__field--select">
+            <span class="sr-only">Выбранный черновик</span>
+            <select
+              :value="selectedDraftId"
+              aria-label="Выбранный черновик"
+              :disabled="saving || publishing || creatingDraft || deletingDraft"
+              @change="selectDraftFromEvent"
+            >
+              <option v-for="draft in drafts" :key="draft.id" :value="draft.id">
+                {{ draft.name }}
+              </option>
+            </select>
+          </label>
+          <label class="draft-manager__field draft-manager__field--name">
+            <span class="sr-only">Название черновика</span>
+            <input
+              v-model="draftName"
+              aria-label="Название черновика"
+              type="text"
+              maxlength="80"
+              placeholder="Название…"
+              :disabled="saving || publishing || creatingDraft || deletingDraft"
+            />
+          </label>
+          <div class="draft-manager__actions">
+            <button
+              type="button"
+              :title="`Создать черновик (${drafts.length}/3)`"
+              aria-label="Создать черновик"
+              :disabled="drafts.length >= 3 || !selectedDraft || creatingDraft || deletingDraft || saving || publishing"
+              @click="createDraft"
+            >
+              {{ creatingDraft ? 'Создаём…' : '＋' }}
+            </button>
+            <button
+              type="button"
+              title="Удалить выбранный черновик"
+              aria-label="Удалить выбранный черновик"
+              :disabled="drafts.length <= 1 || creatingDraft || deletingDraft || saving || publishing"
+              @click="deleteCurrentDraft"
+            >
+              {{ deletingDraft ? 'Удаляем…' : '🗑' }}
+            </button>
+          </div>
+          <p v-if="hasUnsavedChanges" class="draft-manager__unsaved">
+            Есть несохранённые изменения
+          </p>
+        </section>
       </div>
       <div class="organization-editor__actions">
         <span class="organization-editor__publication">
           {{ hasPublishedPage ? 'Есть опубликованная версия' : 'Пока не опубликована' }}
         </span>
+        <span v-if="publishedAt" class="organization-editor__published-date">
+          Опубликовано {{ new Date(publishedAt).toLocaleDateString('ru-RU') }}
+        </span>
         <RouterLink
           class="editor-button editor-button--quiet"
+          title="Открыть страницу организации"
           :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }"
         >
-          Открыть страницу
+          Открыть
         </RouterLink>
         <button
           class="editor-button"
           type="button"
+          title="Сохранить черновик"
+          aria-label="Сохранить черновик"
           :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
           @click="saveDraft"
         >
-          {{ saving ? 'Сохраняем…' : 'Сохранить черновик' }}
+          {{ saving ? 'Сохраняем…' : 'Сохранить' }}
         </button>
         <button
           class="editor-button editor-button--primary"
           type="button"
+          title="Опубликовать страницу"
           :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
           @click="publishPage"
         >
@@ -1334,83 +1395,85 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="editor-loading" role="status">Загружаем редактор…</div>
     <template v-else>
-      <section v-if="drafts.length" class="draft-manager">
-        <label class="draft-manager__field">
-          <span>Выбранный черновик</span>
-          <select
-            :value="selectedDraftId"
-            :disabled="saving || publishing || creatingDraft || deletingDraft"
-            @change="selectDraftFromEvent"
-          >
-            <option v-for="draft in drafts" :key="draft.id" :value="draft.id">
-              {{ draft.name }}
-            </option>
-          </select>
-        </label>
-        <label class="draft-manager__field">
-          <span>Название</span>
-          <input
-            v-model="draftName"
-            type="text"
-            maxlength="80"
-            placeholder="Например, Летняя версия"
-            :disabled="saving || publishing || creatingDraft || deletingDraft"
-          />
-        </label>
-        <div class="draft-manager__actions">
-          <button
-            type="button"
-            :disabled="drafts.length >= 3 || !selectedDraft || creatingDraft || deletingDraft || saving || publishing"
-            @click="createDraft"
-          >
-            {{ creatingDraft ? 'Создаём…' : `Создать черновик (${drafts.length}/3)` }}
-          </button>
-          <button
-            type="button"
-            :disabled="drafts.length <= 1 || creatingDraft || deletingDraft || saving || publishing"
-            @click="deleteCurrentDraft"
-          >
-            {{ deletingDraft ? 'Удаляем…' : 'Удалить выбранный' }}
-          </button>
-        </div>
-        <p v-if="hasUnsavedChanges" class="draft-manager__unsaved">
-          Есть несохранённые изменения
-        </p>
-      </section>
-
       <div class="editor-workspace">
-      <aside class="editor-panel editor-panel--blocks">
-        <div class="template-picker">
-          <h3>Быстрый старт</h3>
-          <p class="panel-hint">Выберите готовую структуру страницы.</p>
-          <article v-for="template in pageTemplates" :key="template.id" class="page-template">
-            <strong>{{ template.title }}</strong>
-            <p>{{ template.description }}</p>
-            <button type="button" @click="applyTemplate(template)">Использовать</button>
-          </article>
-        </div>
-
-        <div class="block-picker">
-          <h3>Добавить блок</h3>
-          <p class="panel-hint">Перетащите блок в предпросмотр или нажмите на него. До 30 блоков.</p>
+      <aside
+        id="editor-blocks-panel"
+        class="editor-panel editor-panel--blocks"
+        :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'blocks' }"
+        aria-label="Блоки, медиа, стиль и шаблоны"
+      >
+        <div class="editor-panel__tabs" role="tablist" aria-label="Панели редактора">
           <button
-            v-for="item in palette"
-            :key="item.type"
             type="button"
-            class="palette-block"
-            draggable="true"
-            @click="addFromPalette(item.type)"
-            @dragstart="startPaletteDrag($event, item.type)"
-            @dragend="endDrag"
-          >
-            <span class="palette-block__icon" aria-hidden="true">{{ item.icon }}</span>
-            <span>
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.description }}</small>
-            </span>
-          </button>
+            role="tab"
+            id="editor-tab-blocks"
+            aria-controls="editor-blocks-content"
+            :aria-selected="activePanelTab === 'blocks'"
+            @click="activePanelTab = 'blocks'"
+          >Блоки</button>
+          <button
+            type="button"
+            role="tab"
+            id="editor-tab-media"
+            aria-controls="editor-media-content"
+            :aria-selected="activePanelTab === 'media'"
+            @click="activePanelTab = 'media'"
+          >Медиа</button>
+          <button
+            type="button"
+            role="tab"
+            id="editor-tab-style"
+            aria-controls="editor-style-content"
+            :aria-selected="activePanelTab === 'style'"
+            @click="activePanelTab = 'style'"
+          >Стиль</button>
+          <button
+            type="button"
+            role="tab"
+            id="editor-tab-templates"
+            aria-controls="editor-templates-content"
+            :aria-selected="activePanelTab === 'templates'"
+            @click="activePanelTab = 'templates'"
+          >Шаблоны</button>
         </div>
 
+        <section
+          v-show="activePanelTab === 'blocks'"
+          id="editor-blocks-content"
+          class="editor-panel__section"
+          aria-labelledby="editor-tab-blocks"
+          role="tabpanel"
+        >
+          <div class="block-picker">
+            <h3>Добавить блок</h3>
+            <p class="panel-hint">Перетащите блок в предпросмотр или нажмите на него. До 30 блоков.</p>
+            <button
+              v-for="item in palette"
+              :key="item.type"
+              type="button"
+              class="palette-block"
+              :title="item.description"
+              draggable="true"
+              @click="addFromPalette(item.type)"
+              @dragstart="startPaletteDrag($event, item.type)"
+              @dragend="endDrag"
+            >
+              <span class="palette-block__icon" aria-hidden="true">{{ item.icon }}</span>
+              <span>
+                <strong>{{ item.title }}</strong>
+                <small>{{ item.description }}</small>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section
+          v-show="activePanelTab === 'media'"
+          id="editor-media-content"
+          class="editor-panel__section"
+          aria-labelledby="editor-tab-media"
+          role="tabpanel"
+        >
         <section class="media-library">
           <div class="media-library__heading">
             <div>
@@ -1421,6 +1484,7 @@ onBeforeUnmount(() => {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                aria-label="Загрузить изображение"
                 :disabled="uploadingImage || imageAssets.length >= MAX_IMAGES"
                 @change="uploadImage"
               />
@@ -1436,30 +1500,43 @@ onBeforeUnmount(() => {
                 type="button"
                 class="media-item__select"
                 :class="{ 'media-item__select--active': selectedBlock?.image_id === asset.id || selectedBlock?.image_ids?.includes(asset.id) }"
+                :aria-label="selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать изображение из галереи' : 'Добавить изображение в галерею') : 'Выбрать изображение'"
+                :title="selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать изображение'"
                 :disabled="selectedBlock?.type !== 'image' && selectedBlock?.type !== 'gallery'"
                 @click="selectImageForBlock(asset.id)"
               >
                 <img :src="imageSource(asset.id)" alt="Загруженное изображение" />
-                <span>{{ selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать' }}</span>
+                <span class="sr-only">{{ selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать' }}</span>
               </button>
-              <label class="media-item__replace">
+              <div class="media-item__actions">
+              <label class="media-item__replace" title="Заменить файл" aria-label="Заменить файл">
                 <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="replacingImageId === asset.id" @change="replaceImage(asset, $event)" />
-                {{ replacingImageId === asset.id ? 'Заменяем…' : 'Заменить файл' }}
+                <span aria-hidden="true">{{ replacingImageId === asset.id ? '…' : '↻' }}</span>
               </label>
               <button
                 class="media-item__delete"
                 type="button"
                 :disabled="asset.in_use || isImageUsedLocally(asset.id) || deletingImageId === asset.id"
                 :title="asset.in_use || isImageUsedLocally(asset.id) ? 'Сначала уберите изображение из всех черновиков и опубликованной страницы' : 'Удалить изображение'"
+                :aria-label="asset.in_use || isImageUsedLocally(asset.id) ? 'Нельзя удалить: изображение используется' : 'Удалить изображение'"
                 @click="deleteImage(asset)"
               >
-                {{ deletingImageId === asset.id ? 'Удаляем…' : 'Удалить' }}
+                {{ deletingImageId === asset.id ? '…' : '×' }}
               </button>
+              </div>
             </article>
           </div>
           <p v-else class="media-library__empty">Пока нет загруженных изображений.</p>
         </section>
+        </section>
 
+        <section
+          v-show="activePanelTab === 'style'"
+          id="editor-style-content"
+          class="editor-panel__section"
+          aria-labelledby="editor-tab-style"
+          role="tabpanel"
+        >
         <div class="theme-picker">
           <h3>Стиль страницы</h3>
           <button
@@ -1469,17 +1546,56 @@ onBeforeUnmount(() => {
             :class="[`theme-choice--${theme.id}`, { 'theme-choice--active': page.theme === theme.id }]"
             type="button"
             :aria-pressed="page.theme === theme.id"
+            :aria-label="theme.name"
+            :title="theme.name"
             @click="page.theme = theme.id; applyPreviewTheme()"
           >
             <span class="theme-choice__swatch" aria-hidden="true"><i></i><i></i><i></i></span>
             <span><strong>{{ theme.name }}</strong><small>{{ theme.description }}</small></span>
           </button>
         </div>
+        </section>
+
+        <section
+          v-show="activePanelTab === 'templates'"
+          id="editor-templates-content"
+          class="editor-panel__section"
+          aria-labelledby="editor-tab-templates"
+          role="tabpanel"
+        >
+          <div class="template-picker">
+            <h3>Быстрый старт</h3>
+            <p class="panel-hint">Выберите готовую структуру страницы.</p>
+            <article
+              v-for="template in pageTemplates"
+              :key="template.id"
+              class="page-template"
+              :title="template.description"
+            >
+              <strong>{{ template.title }}</strong>
+              <button type="button" title="Применить шаблон" @click="applyTemplate(template)">Применить</button>
+            </article>
+          </div>
+        </section>
       </aside>
 
       <section class="editor-canvas">
         <div class="editor-canvas__toolbar">
           <span>Предпросмотр страницы</span>
+          <div class="editor-canvas__panel-controls">
+            <button
+              type="button"
+              :aria-expanded="activeEditorDrawer === 'blocks'"
+              aria-controls="editor-blocks-panel"
+              @click="toggleEditorDrawer('blocks')"
+            >Блоки</button>
+            <button
+              type="button"
+              :aria-expanded="activeEditorDrawer === 'settings'"
+              aria-controls="editor-settings-panel"
+              @click="toggleEditorDrawer('settings')"
+            >Настройки</button>
+          </div>
           <div class="editor-canvas__mode-switch" role="group" aria-label="Режим предпросмотра">
             <button
               type="button"
@@ -1670,7 +1786,12 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <aside class="editor-panel editor-panel--settings">
+      <aside
+        id="editor-settings-panel"
+        class="editor-panel editor-panel--settings"
+        :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'settings' }"
+        aria-label="Настройки блока"
+      >
         <template v-if="selectedBlock">
           <div class="settings-heading">
             <div>
@@ -1686,7 +1807,7 @@ onBeforeUnmount(() => {
           </label>
           <label v-if="selectedBlock.type === 'heading' || selectedBlock.type === 'text' || selectedBlock.type === 'services'" class="editor-field">
             <span>Текст</span>
-            <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Добавьте описание" />
+            <textarea v-model="selectedBlock.body" rows="3" maxlength="5000" placeholder="Добавьте описание" />
           </label>
           <template v-if="selectedBlock.type === 'hours'">
             <label class="editor-field">
@@ -1699,7 +1820,7 @@ onBeforeUnmount(() => {
             </label>
             <label v-if="selectedBlock.hours_mode === 'manual'" class="editor-field">
               <span>График работы</span>
-              <textarea v-model="selectedBlock.body" rows="5" maxlength="5000" placeholder="Пн–Пт: 09:00–18:00" />
+              <textarea v-model="selectedBlock.body" rows="3" maxlength="5000" placeholder="Пн–Пт: 09:00–18:00" />
             </label>
             <div v-else class="editor-field">
               <span>Филиалы для отображения</span>
@@ -1774,14 +1895,23 @@ onBeforeUnmount(() => {
             <span>Фото</span>
             <p class="panel-hint">{{ selectedBlock.image_id ? 'Выберите другое фото в библиотеке слева.' : 'Выберите фото в библиотеке слева.' }}</p>
           </div>
-          <label v-if="selectedBlock.type !== 'divider'" class="editor-field">
-            <span>Расположение</span>
-            <select v-model="selectedBlock.position">
-              <option value="full">На всю ширину</option>
-              <option value="left">Левая колонка</option>
-              <option value="right">Правая колонка</option>
-            </select>
-          </label>
+          <div class="editor-field-grid">
+            <label v-if="selectedBlock.type !== 'divider'" class="editor-field">
+              <span>Расположение</span>
+              <select v-model="selectedBlock.position">
+                <option value="full">На всю ширину</option>
+                <option value="left">Левая колонка</option>
+                <option value="right">Правая колонка</option>
+              </select>
+            </label>
+            <label v-if="selectedBlock.type === 'heading' || selectedBlock.type === 'text'" class="editor-field">
+              <span>Выравнивание</span>
+              <select v-model="selectedBlock.align">
+                <option value="left">По левому краю</option>
+                <option value="center">По центру</option>
+              </select>
+            </label>
+          </div>
           <template v-if="selectedBlock.type === 'button'">
             <label class="editor-field">
               <span>Текст кнопки</span>
@@ -1797,29 +1927,32 @@ onBeforeUnmount(() => {
             </label>
             <p class="panel-hint">Кнопка ведёт только на выбранную страницу этой организации.</p>
           </template>
-          <label v-if="selectedBlock.type === 'heading' || selectedBlock.type === 'text'" class="editor-field">
-            <span>Выравнивание</span>
-            <select v-model="selectedBlock.align">
-              <option value="left">По левому краю</option>
-              <option value="center">По центру</option>
-            </select>
-          </label>
-
           <div class="block-actions">
             <button type="button" :disabled="selectedBlockIndex <= 0" @click="moveSelectedBlock(-1)">↑ Выше</button>
             <button type="button" :disabled="selectedBlockIndex >= page.blocks.length - 1" @click="moveSelectedBlock(1)">↓ Ниже</button>
           </div>
-          <button class="remove-block" type="button" @click="removeSelectedBlock">Удалить блок</button>
+          <button
+            class="remove-block"
+            type="button"
+            title="Удалить блок"
+            aria-label="Удалить блок"
+            @click="removeSelectedBlock"
+          >🗑</button>
         </template>
         <div v-else class="settings-empty">
           <h3>Настройки страницы</h3>
           <p class="panel-hint">Выберите блок в предпросмотре, чтобы изменить его содержимое.</p>
         </div>
-
-        <p v-if="publishedAt" class="published-note">
-          Опубликовано {{ new Date(publishedAt).toLocaleDateString('ru-RU') }}
-        </p>
       </aside>
+      </div>
+      <div class="editor-mobile-toolbar" role="group" aria-label="Действия редактора">
+        <button type="button" @click="toggleEditorDrawer('blocks')">＋ Блок</button>
+        <button type="button" @click="toggleEditorDrawer('settings')">Настройки</button>
+        <button
+          type="button"
+          :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
+          @click="saveDraft"
+        >{{ saving ? 'Сохраняем…' : 'Сохранить' }}</button>
       </div>
     </template>
   </section>
@@ -2053,5 +2186,817 @@ onBeforeUnmount(() => {
   .page-preview { padding-inline: .7rem; }
   .page-preview__nav { margin-inline: -.7rem; padding-inline: .7rem; }
   .preview-block--heading { padding: 1.5rem 1rem; }
+}
+
+.sr-only {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.organization-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.organization-editor__topbar {
+  align-items: center;
+  background: var(--theme-page);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  justify-content: space-between;
+  padding: 0.35rem 0.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.organization-editor__drafts {
+  align-items: center;
+  display: flex;
+  flex: 1 1 28rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  min-width: 0;
+}
+
+.organization-editor__identity h2 {
+  color: var(--theme-text);
+  font-family: var(--theme-heading-font);
+  font-size: 0.9rem;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.organization-editor__description,
+.organization-editor__header > div > .eyebrow {
+  display: none;
+}
+
+.organization-editor__actions {
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.organization-editor__publication,
+.organization-editor__published-date {
+  color: var(--theme-muted);
+  font-size: 0.68rem;
+  margin: 0 0.2rem 0 0;
+  white-space: nowrap;
+}
+
+.editor-button {
+  border-radius: calc(var(--theme-radius) * 0.45);
+  font-size: 0.7rem;
+  min-height: 28px;
+  padding: 0.3rem 0.55rem;
+  white-space: nowrap;
+}
+
+.draft-manager {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0;
+}
+
+.draft-manager__field {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.draft-manager__field--select select {
+  max-width: 180px;
+  min-width: 105px;
+}
+
+.draft-manager__field--name input {
+  max-width: 160px;
+  min-width: 100px;
+}
+
+.draft-manager__field select,
+.draft-manager__field input {
+  border-radius: calc(var(--theme-radius) * 0.4);
+  font-size: 0.72rem;
+  height: 28px;
+  padding: 0.25rem 0.4rem;
+}
+
+.draft-manager__actions {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
+
+.draft-manager__actions button {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.85rem;
+  height: 28px;
+  justify-content: center;
+  min-width: 28px;
+  padding: 0.2rem;
+}
+
+.draft-manager__unsaved {
+  flex-basis: 100%;
+  font-size: 0.65rem;
+  margin: 0;
+}
+
+.editor-workspace {
+  align-items: stretch;
+  display: grid;
+  flex: 1 1 0;
+  gap: 0.5rem;
+  grid-template-columns: 240px minmax(0, 1fr) 280px;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.editor-panel,
+.editor-canvas {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.5rem;
+}
+
+.editor-panel {
+  border-radius: calc(var(--theme-radius) * 0.7);
+}
+
+.editor-panel--blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.editor-panel__tabs {
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.15rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-bottom: 0.35rem;
+  position: sticky;
+  top: -0.5rem;
+  z-index: 2;
+}
+
+.editor-panel__tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--theme-radius) * 0.35);
+  color: var(--theme-muted);
+  cursor: pointer;
+  font: 650 0.65rem var(--theme-body-font);
+  min-height: 28px;
+  padding: 0.25rem 0.15rem;
+}
+
+.editor-panel__tabs button[aria-selected="true"] {
+  background: var(--theme-surface-strong);
+  color: var(--theme-primary);
+}
+
+.editor-panel__section,
+.template-picker,
+.block-picker,
+.theme-picker,
+.media-library {
+  min-width: 0;
+}
+
+.block-picker {
+  display: grid;
+  gap: 0.35rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.block-picker > h3,
+.block-picker > .panel-hint {
+  grid-column: 1 / -1;
+}
+
+.block-picker > h3,
+.template-picker > h3,
+.theme-picker > h3,
+.media-library h3 {
+  font-family: var(--theme-body-font);
+  font-size: 0.75rem;
+}
+
+.block-picker .panel-hint,
+.template-picker .panel-hint,
+.media-library .panel-hint {
+  font-size: 0.66rem;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.palette-block {
+  gap: 0.35rem;
+  margin: 0;
+  min-height: 34px;
+  overflow: hidden;
+  padding: 0.3rem 0.35rem;
+}
+
+.palette-block > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-block strong {
+  font-size: 0.68rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-block small {
+  display: none;
+}
+
+.palette-block__icon {
+  flex-basis: 20px;
+  height: 20px;
+  width: 20px;
+}
+
+.template-picker {
+  border: 0;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+}
+
+.page-template {
+  align-items: center;
+  display: flex;
+  gap: 0.4rem;
+  justify-content: space-between;
+  padding: 0.4rem;
+}
+
+.page-template strong {
+  font-size: 0.7rem;
+  min-width: 0;
+}
+
+.page-template p {
+  display: none;
+}
+
+.page-template button {
+  flex: 0 0 auto;
+  font-size: 0.65rem;
+  min-height: 26px;
+  padding: 0.25rem 0.4rem;
+}
+
+.media-library {
+  border: 0;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+}
+
+.media-library__heading {
+  align-items: center;
+}
+
+.media-library__upload {
+  font-size: 0.65rem;
+  min-height: 28px;
+  padding: 0.3rem 0.45rem;
+}
+
+.media-library__items {
+  gap: 0.35rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.media-item {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+}
+
+.media-item__select {
+  display: block;
+  width: 100%;
+}
+
+.media-item__select img {
+  aspect-ratio: 1;
+  border-radius: calc(var(--theme-radius) * 0.3);
+}
+
+.media-item__select--active img {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: -2px;
+}
+
+.media-item__actions {
+  align-items: center;
+  background: color-mix(in srgb, var(--theme-page) 88%, transparent);
+  bottom: 0.15rem;
+  display: flex;
+  gap: 0.15rem;
+  justify-content: center;
+  left: 0.15rem;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0.15rem;
+  transition: opacity 120ms ease;
+}
+
+.media-item:hover .media-item__actions,
+.media-item:focus-within .media-item__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.media-item__replace,
+.media-item__delete {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: calc(var(--theme-radius) * 0.35);
+  display: inline-flex;
+  font-size: 0.85rem;
+  height: 26px;
+  justify-content: center;
+  margin: 0;
+  min-width: 26px;
+  padding: 0.1rem;
+  position: relative;
+}
+
+.media-item__delete {
+  color: #a23a2d;
+}
+
+.media-item__replace input {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.theme-picker {
+  align-items: center;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+}
+
+.theme-picker > h3 {
+  flex-basis: 100%;
+}
+
+.theme-choice {
+  border-radius: 50%;
+  height: 28px;
+  justify-content: center;
+  padding: 2px;
+  width: 28px;
+}
+
+.theme-choice--active {
+  border-width: 2px;
+}
+
+.theme-choice__swatch {
+  border-radius: 50%;
+  flex-basis: auto;
+  height: 20px;
+  padding: 2px;
+  width: 20px;
+}
+
+.theme-choice > span:not(.theme-choice__swatch) {
+  display: none;
+}
+
+.editor-canvas {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.editor-canvas__toolbar {
+  flex: 0 0 auto;
+  gap: 0.35rem;
+  margin: 0 0 0.35rem;
+}
+
+.editor-canvas__toolbar > span {
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.editor-canvas__panel-controls {
+  display: none;
+}
+
+.editor-canvas__mode-switch {
+  gap: 0.1rem;
+  padding: 0.15rem;
+}
+
+.editor-canvas__mode-switch button {
+  font-size: 0.64rem;
+  min-height: 26px;
+  padding: 0.25rem 0.45rem;
+}
+
+.preview-device {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.preview-device--mobile,
+.preview-device--telegram {
+  max-height: 100%;
+  min-height: 0;
+}
+
+.page-preview {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.page-preview--mobile,
+.page-preview--telegram {
+  padding: 0 0.55rem 0.6rem;
+}
+
+.page-preview__nav {
+  margin: 0 -0.75rem 0.5rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.page-preview--mobile .page-preview__nav,
+.page-preview--telegram .page-preview__nav {
+  margin-inline: -0.55rem;
+  padding-inline: 0.55rem;
+}
+
+.preview-block {
+  margin: 0.2rem 0;
+  padding: 0.6rem 0.85rem;
+}
+
+.preview-block--heading {
+  min-height: 8rem;
+  padding: 0.9rem 1rem;
+}
+
+.preview-block--heading h1 {
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.page-preview :deep(.organization-branch-map__canvas) {
+  height: 150px;
+}
+
+.page-preview :deep(.organization-branch-map) {
+  gap: 0.4rem;
+}
+
+.page-preview :deep(.organization-branch-map__list) {
+  gap: 0.25rem;
+}
+
+.page-preview :deep(.organization-branch-map__list li) {
+  gap: 0.1rem;
+  padding: 0.4rem 0.55rem;
+}
+
+.page-preview :deep(.organization-branch-map__list p) {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-panel--settings {
+  display: block;
+}
+
+.settings-heading {
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.settings-heading h3 {
+  font-size: 0.82rem;
+}
+
+.settings-heading .panel-hint {
+  font-size: 0.65rem;
+  margin: 0.1rem 0 0;
+}
+
+.editor-field-grid {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.editor-field-grid > .editor-field:only-child {
+  grid-column: 1 / -1;
+}
+
+.editor-panel--settings .editor-field {
+  gap: 2px;
+  margin: 0 0 0.4rem;
+}
+
+.editor-panel--settings .editor-field > span {
+  font-size: 0.68rem;
+}
+
+.editor-panel--settings input,
+.editor-panel--settings select {
+  height: 30px;
+  padding: 0.2rem 0.4rem;
+}
+
+.editor-panel--settings textarea {
+  min-height: 70px;
+  padding: 0.35rem 0.45rem;
+}
+
+.editor-panel--settings .panel-hint {
+  font-size: 0.66rem;
+  line-height: 1.35;
+  margin: 0.2rem 0;
+}
+
+.location-options {
+  gap: 0.2rem;
+}
+
+.editor-panel--settings .location-option {
+  gap: 0.3rem;
+}
+
+.block-actions {
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+}
+
+.block-actions button,
+.remove-block {
+  min-height: 28px;
+  padding: 0.25rem 0.4rem;
+}
+
+.remove-block {
+  display: block;
+  margin: 0.35rem 0 0 auto;
+  width: auto;
+}
+
+.editor-mobile-toolbar {
+  display: none;
+}
+
+.editor-message {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.editor-loading {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.editor-panel button:focus-visible,
+.editor-panel a:focus-visible,
+.editor-canvas button:focus-visible,
+.editor-mobile-toolbar button:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+  .editor-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-canvas {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .editor-panel {
+    bottom: 0;
+    display: none;
+    max-height: 100%;
+    position: absolute;
+    top: 0;
+    width: min(340px, calc(100% - 1rem));
+    z-index: 5;
+  }
+
+  .editor-panel--blocks {
+    left: 0;
+  }
+
+  .editor-panel--settings {
+    right: 0;
+  }
+
+  .editor-panel--blocks.editor-panel--drawer-open {
+    display: flex;
+  }
+
+  .editor-panel--settings:has(.settings-heading) {
+    display: none;
+  }
+
+  #editor-settings-panel.editor-panel--drawer-open {
+    display: block;
+  }
+
+  .editor-canvas__panel-controls {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .editor-canvas__panel-controls button {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: calc(var(--theme-radius) * 0.4);
+    color: var(--theme-primary);
+    cursor: pointer;
+    font: 650 0.65rem var(--theme-body-font);
+    min-height: 28px;
+    padding: 0.25rem 0.45rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .organization-editor__topbar {
+    align-items: flex-start;
+    gap: 0.3rem;
+    padding: 0.35rem;
+  }
+
+  .organization-editor__drafts {
+    flex-basis: 100%;
+    gap: 0.25rem;
+  }
+
+  .organization-editor__identity h2 {
+    font-size: 0.8rem;
+  }
+
+  .organization-editor__actions {
+    align-items: center;
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .organization-editor__publication,
+  .organization-editor__published-date {
+    flex: 1 1 auto;
+    font-size: 0.63rem;
+  }
+
+  .organization-editor__actions .editor-button {
+    flex: 0 0 auto;
+  }
+
+  .draft-manager {
+    flex: 1 1 100%;
+  }
+
+  .draft-manager__field--select {
+    flex: 1 1 9rem;
+  }
+
+  .draft-manager__field--name {
+    flex: 1 1 7rem;
+  }
+
+  .draft-manager__field--select select,
+  .draft-manager__field--name input {
+    max-width: none;
+    width: 100%;
+  }
+
+  .editor-workspace {
+    flex: 1 1 0;
+  }
+
+  .editor-canvas__toolbar {
+    align-items: center;
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+
+  .editor-canvas__mode-switch {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .editor-canvas__mode-switch button {
+    flex: 1 1 auto;
+  }
+
+  .preview-device--mobile,
+  .preview-device--telegram {
+    border-width: 4px;
+    border-radius: 1.4rem;
+    padding: 0.3rem 0.2rem;
+  }
+
+  .editor-mobile-toolbar {
+    background: var(--theme-page);
+    border-top: 1px solid var(--theme-border);
+    display: grid;
+    flex: 0 0 auto;
+    gap: 0.35rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0.4rem 0 max(0.4rem, env(safe-area-inset-bottom));
+  }
+
+  .editor-mobile-toolbar button {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: calc(var(--theme-radius) * 0.45);
+    color: var(--theme-primary);
+    cursor: pointer;
+    font: 650 0.72rem var(--theme-body-font);
+    min-height: 40px;
+    padding: 0.35rem 0.25rem;
+  }
+
+  .editor-mobile-toolbar button:last-child {
+    background: var(--theme-primary);
+    border-color: var(--theme-primary);
+    color: var(--theme-page);
+  }
+
+  .media-item__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .media-item__replace,
+  .media-item__delete {
+    height: 30px;
+    min-width: 30px;
+  }
 }
 </style>

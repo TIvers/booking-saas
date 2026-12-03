@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, RouterView } from 'vue-router'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 
 const auth = useAuthStore()
 const tenantStore = useTenantStore()
+const route = useRoute()
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
+const isOrganizationPageEditor = computed(() => route.name === 'manage-organization-page')
 </script>
 
 <template>
-  <section class="management">
+  <section class="management" :class="{ 'management--organization-page': isOrganizationPageEditor }">
     <header class="management__heading">
       <div>
         <p class="eyebrow">УПРАВЛЕНИЕ ОРГАНИЗАЦИЕЙ</p>
@@ -121,5 +123,42 @@ h1 {
   color: #70551b;
   margin: 0;
   padding: 0.8rem 1rem;
+}
+
+.management--organization-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.management--organization-page .management__heading {
+  display: none;
+}
+
+.management--organization-page .management-nav {
+  gap: 0.15rem;
+  min-height: 0;
+  padding-bottom: 0.15rem;
+}
+
+.management--organization-page .management-nav a {
+  border-radius: 0.4rem;
+  font-size: 0.72rem;
+  padding: 0.35rem 0.55rem;
+}
+
+.management--organization-page .demo-payment-notice {
+  border-radius: 0.4rem;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  padding: 0.35rem 0.65rem;
+}
+
+.management--organization-page > :deep(.organization-editor) {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
 }
 </style>
