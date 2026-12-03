@@ -137,18 +137,6 @@ h1 {
   display: none;
 }
 
-.management--organization-page .management-nav {
-  gap: 0.15rem;
-  min-height: 0;
-  padding-bottom: 0.15rem;
-}
-
-.management--organization-page .management-nav a {
-  border-radius: 0.4rem;
-  font-size: 0.72rem;
-  padding: 0.35rem 0.55rem;
-}
-
 .management--organization-page .demo-payment-notice {
   border-radius: 0.4rem;
   font-size: 0.72rem;
