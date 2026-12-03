@@ -392,14 +392,23 @@ it('limits organization image uploads to five files', function () {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
     );
 
+    $imageId = null;
     foreach (range(1, 5) as $index) {
-        $this->actingAs($owner)
+        $response = $this->actingAs($owner)
             ->withHeaders($headers)
             ->post('/api/v1/manage/organization-page/images', [
                 'image' => UploadedFile::fake()->createWithContent("photo-{$index}.png", $png),
             ])
             ->assertCreated();
+
+        if ($index === 1) {
+            $imageId = $response->json('data.image');
+        }
     }
+
+    $this->get("/api/v1/organization-page/images/{$imageId}?tenant={$tenant->slug}")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png');
 
     $this->actingAs($owner)
         ->withHeaders($headers)

@@ -102,6 +102,7 @@ class SetPostgresTenantContext
             && (
                 $request->is('api/v1/support/attachments/*')
                 || $request->is('api/v1/reviews/*/images/*')
+                || $request->is('api/v1/organization-page/images/*')
             )
         ) {
             $slug = $request->query('tenant');
