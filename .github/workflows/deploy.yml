@@ -13,6 +13,27 @@ jobs:
   deploy:
     runs-on: [self-hosted, linux, x64, booking-saas]
     steps:
+      - name: Preserve uploads before checkout cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$GITHUB_WORKSPACE"
+          persistent="/var/lib/booking-saas/private"
+          mkdir -p "$workspace"
+          docker run --rm --user 0:0 \
+            -e RUNNER_UID="$(id -u)" \
+            -e RUNNER_GID="$(id -g)" \
+            -v "$workspace:/workspace" \
+            -v "$persistent:/persistent" \
+            php:8.4-fpm-alpine sh -euc '
+              legacy=/workspace/backend/storage/app/private
+              if [ -d "$legacy" ]; then
+                cp -a -n "$legacy/." /persistent/
+                chown -R "$RUNNER_UID:$RUNNER_GID" "$legacy"
+              fi
+              chown -R "$RUNNER_UID:$RUNNER_GID" /persistent
+            '
+
       - uses: actions/checkout@v4
 
       - name: Verify Docker
@@ -94,6 +115,7 @@ jobs:
           : "${DB_APP_PASSWORD:?Add the DB_APP_PASSWORD repository secret}"
           printf 'POSTGRES_DB=booking\nPOSTGRES_USER=booking\nPOSTGRES_PASSWORD=%s\nDB_APP_PASSWORD=%s\n' \
             "$POSTGRES_PASSWORD" "$DB_APP_PASSWORD" > .env
+          printf 'APP_PRIVATE_STORAGE_PATH=/var/lib/booking-saas/private\n' >> .env
 
       - name: Validate demo owner credentials
         shell: bash
@@ -115,6 +137,26 @@ jobs:
 
       - name: Build and start containers
         run: docker compose build --pull
+
+      - name: Grant upload storage permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_uid="$(id -u)"
+          docker compose run --rm --no-deps --user root \
+            -e RUNNER_UID="$runner_uid" app sh -euc '
+              php_uid="$(id -u www-data)"
+              upload_root=storage/app/private
+              mkdir -p "$upload_root/organization-pages"
+              setfacl -R -m "u:${php_uid}:rwX,u:${RUNNER_UID}:rwX" "$upload_root"
+              find "$upload_root" -type d -exec \
+                setfacl -m "d:u:${php_uid}:rwx,d:u:${RUNNER_UID}:rwx" {} +
+            '
+          docker compose run --rm --no-deps --user www-data app sh -euc '
+              probe="storage/app/private/organization-pages/.upload-permission-check-$$"
+            : > "$probe"
+            rm "$probe"
+          '
 
       - name: Install backend dependencies
         shell: bash

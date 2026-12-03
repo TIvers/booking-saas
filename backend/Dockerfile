@@ -1,6 +1,7 @@
 FROM php:8.4-fpm-alpine
 
 RUN apk add --no-cache \
+        acl \
         postgresql-dev \
         libpq \
         libzip-dev \
