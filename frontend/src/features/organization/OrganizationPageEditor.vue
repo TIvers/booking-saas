@@ -670,6 +670,28 @@ function needsColumnStartClear(index: number): boolean {
     .some((candidate) => candidate.position === block.position)
 }
 
+function needsDropTargetRowStart(): boolean {
+  if (dragOverPosition.value === 'full' || dragOverPartnerIndex.value !== null) return false
+
+  const sourceIndex = draggedBlockIndex.value
+  const insertionIndex = dragOverIndex.value ?? page.value.blocks.length
+  const blocks = sourceIndex === null
+    ? page.value.blocks
+    : page.value.blocks.filter((_, index) => index !== sourceIndex)
+  const adjustedInsertionIndex = sourceIndex !== null && sourceIndex < insertionIndex
+    ? insertionIndex - 1
+    : insertionIndex
+  const previousFullBlock = blocks
+    .slice(0, adjustedInsertionIndex)
+    .map((block, index) => ({ block, index }))
+    .filter(({ block }) => block.position === 'full')
+    .pop()?.index ?? -1
+
+  return !blocks
+    .slice(previousFullBlock + 1, adjustedInsertionIndex)
+    .some((block) => block.position === dragOverPosition.value)
+}
+
 function cloneTemplate(template: (typeof pageTemplates.value)[number]): void {
   const templateBlocks: OrganizationPageBlock[] = template.blocks.map((block) => ({
     ...block,
@@ -889,36 +911,20 @@ function trackDragPointer(event: DragEvent): void {
 function scrollAtDragEdge(): void {
   dragScrollFrame = null
   const pointer = dragPointerPosition
-  if (!pointer || !isDragInProgress.value) return
-
   const preview = previewElement.value
-  if (preview) {
-    const bounds = preview.getBoundingClientRect()
-    const insidePreview = pointer.x >= bounds.left
-      && pointer.x <= bounds.right
-      && pointer.y >= bounds.top
-      && pointer.y <= bounds.bottom
-    const previewStyles = window.getComputedStyle(preview)
-    const previewIsScrollable = /(auto|scroll)/.test(previewStyles.overflowY)
-      && preview.scrollHeight > preview.clientHeight
+  if (!pointer || !preview || !isDragInProgress.value) return
 
-    if (insidePreview && previewIsScrollable) {
-      const step = getEdgeScrollStep(pointer.y, bounds.top, bounds.bottom)
-      const previousScrollTop = preview.scrollTop
-      if (step !== 0) preview.scrollTop += step
-      if (preview.scrollTop !== previousScrollTop) {
-        dragScrollFrame = window.requestAnimationFrame(scrollAtDragEdge)
-        return
-      }
-    }
-  }
+  const bounds = preview.getBoundingClientRect()
+  const insidePreview = pointer.x >= bounds.left
+    && pointer.x <= bounds.right
+    && pointer.y >= bounds.top
+    && pointer.y <= bounds.bottom
+  if (!insidePreview || preview.scrollHeight <= preview.clientHeight) return
 
-  const viewportStep = getEdgeScrollStep(pointer.y, 0, window.innerHeight)
-  if (viewportStep === 0) return
-
-  const previousScrollY = window.scrollY
-  window.scrollBy({ top: viewportStep, behavior: 'auto' })
-  if (window.scrollY !== previousScrollY) {
+  const step = getEdgeScrollStep(pointer.y, bounds.top, bounds.bottom)
+  const previousScrollTop = preview.scrollTop
+  if (step !== 0) preview.scrollTop += step
+  if (preview.scrollTop !== previousScrollTop) {
     dragScrollFrame = window.requestAnimationFrame(scrollAtDragEdge)
   }
 }
@@ -966,7 +972,6 @@ function updateDropPosition(event: DragEvent): void {
   const previewStyles = window.getComputedStyle(preview)
   const paddingLeft = Number.parseFloat(previewStyles.paddingLeft) || 0
   const paddingRight = Number.parseFloat(previewStyles.paddingRight) || 0
-  const borderTop = Number.parseFloat(previewStyles.borderTopWidth) || 0
   const contentWidth = Math.max(1, preview.clientWidth - paddingLeft - paddingRight)
   const relativeX = (event.clientX - previewBounds.left - paddingLeft) / contentWidth
 
@@ -1020,18 +1025,6 @@ function updateDropPosition(event: DragEvent): void {
     ? Number(insertionBlock.dataset.blockIndex)
     : page.value.blocks.length
 
-  const navigation = preview.querySelector<HTMLElement>('.page-preview__nav')
-  const navigationBottom = navigation
-    ? navigation.getBoundingClientRect().bottom
-      + (Number.parseFloat(window.getComputedStyle(navigation).marginBottom) || 0)
-    : previewBounds.top + borderTop
-  const insertionTop = insertionBlock
-    ? insertionBlock.getBoundingClientRect().top
-    : visibleBlocks.reduce((bottom, block) => {
-        const marginBottom = Number.parseFloat(window.getComputedStyle(block).marginBottom) || 0
-        return Math.max(bottom, block.getBoundingClientRect().bottom + marginBottom)
-      }, navigationBottom)
-  const slotTop = insertionTop - previewBounds.top - borderTop + preview.scrollTop
   const sourceHeight = draggedBlockIndex.value === null
     ? 120
     : blockElements[draggedBlockIndex.value]?.offsetHeight ?? 120
@@ -1040,15 +1033,10 @@ function updateDropPosition(event: DragEvent): void {
   const width = isSidePosition
     ? contentWidth / 2 - (Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16) * 0.4
     : contentWidth
-  const left = dragOverPosition.value === 'right' && isSidePosition
-    ? paddingLeft + contentWidth - width
-    : paddingLeft
 
   dragPreviewStyle.value = {
     boxSizing: 'border-box',
     height: `${height}px`,
-    left: `${left}px`,
-    top: `${Math.max(0, slotTop)}px`,
     width: `${width}px`,
   }
 }
@@ -1552,6 +1540,7 @@ onBeforeUnmount(() => {
                   'drop-target--position-left': dragOverIndex === index && dragOverPosition === 'left',
                   'drop-target--position-right': dragOverIndex === index && dragOverPosition === 'right',
                   'drop-target--position-full': dragOverIndex === index && dragOverPosition === 'full',
+                  'drop-target--row-start': dragOverIndex === index && needsDropTargetRowStart(),
                 }"
                 :style="dragOverIndex === index ? dragPreviewStyle : undefined"
                 type="button"
@@ -1662,6 +1651,7 @@ onBeforeUnmount(() => {
                 'drop-target--position-left': dragOverIndex === page.blocks.length && dragOverPosition === 'left',
                 'drop-target--position-right': dragOverIndex === page.blocks.length && dragOverPosition === 'right',
                 'drop-target--position-full': dragOverIndex === page.blocks.length && dragOverPosition === 'full',
+                'drop-target--row-start': dragOverIndex === page.blocks.length && needsDropTargetRowStart(),
               }"
               :style="dragOverIndex === page.blocks.length ? dragPreviewStyle : undefined"
               type="button"
@@ -1917,9 +1907,10 @@ onBeforeUnmount(() => {
 .preview-device { min-width: 0; }
 .preview-device--mobile,.preview-device--telegram { background: #17191c; border: 6px solid #17191c; border-radius: 2rem; box-shadow: 0 12px 32px rgb(0 0 0 / .2); margin: 0 auto; max-width: 24rem; overflow: hidden; padding: .55rem .35rem; width: 100%; }
 .preview-device--telegram { padding: .25rem .25rem .5rem; }
-.page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); min-height: 36rem; overflow: hidden; padding: 0 1.2rem 1.2rem; position: relative; }
-.page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; height: min(72vh, 48rem); min-height: 34rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 .7rem .8rem; }
+.page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); height: min(72vh, 48rem); min-height: min(34rem, 55vh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.2rem 1.2rem; position: relative; }
+.page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; padding: 0 .7rem .8rem; }
 .page-preview--mobile .preview-block--position-left,.page-preview--mobile .preview-block--position-right,.page-preview--telegram .preview-block--position-left,.page-preview--telegram .preview-block--position-right { clear: none; float: none; width: 100%; }
+.page-preview--mobile .drop-target--position-left,.page-preview--mobile .drop-target--position-right,.page-preview--telegram .drop-target--position-left,.page-preview--telegram .drop-target--position-right { clear: none; float: none; width: 100%; }
 .page-preview--mobile .page-preview__nav,.page-preview--telegram .page-preview__nav { margin-inline: -.7rem; padding-inline: .7rem; }
 .telegram-preview__chrome { background: #f5f5f5; color: #141414; font-family: Arial, sans-serif; }
 .telegram-preview__status { align-items: center; display: flex; font-size: .65rem; font-weight: 700; justify-content: space-between; min-height: 1.35rem; padding: 0 .8rem; }
@@ -1963,13 +1954,15 @@ onBeforeUnmount(() => {
 .preview-gallery img { aspect-ratio: 4 / 3; border-radius: calc(var(--theme-radius) * .4); display: block; object-fit: cover; width: 100%; }
 .preview-cta { background: var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); color: var(--theme-page); display: inline-flex; font-size: .8rem; font-weight: 750; margin-top: .8rem; padding: .7rem 1rem; text-decoration: none; }
 .preview-block__divider { border-top: 1px solid var(--theme-border); }
-.drop-target { background: transparent; border: 0; color: var(--theme-muted); cursor: copy; display: block; font-size: .6rem; height: 0; margin: 0; opacity: 0; overflow: hidden; padding: 0; pointer-events: none; position: relative; text-align: center; transition: none; width: 100%; }
+.drop-target { background: transparent; border: 0; color: var(--theme-muted); cursor: copy; display: block; font-size: .6rem; height: 0; margin: .25rem 0; opacity: 0; overflow: hidden; padding: 0; pointer-events: none; position: relative; text-align: center; transition: none; width: 100%; }
 .drop-target span { opacity: 0; }
 .drop-target:focus-visible:not(.drop-target--active) { height: 1.2rem; opacity: 1; outline: 2px solid var(--theme-primary); }
 .drop-target:focus-visible:not(.drop-target--active) span { opacity: 1; }
-.drop-target--active,.drop-target:hover.drop-target--active { align-items: center; background: var(--theme-surface); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 10%, transparent); box-sizing: border-box; color: var(--theme-primary); display: flex; font-weight: 800; justify-content: center; margin: 0; opacity: 1; overflow: hidden; pointer-events: none; position: absolute; transition: none; z-index: 5; }
+.drop-target--active,.drop-target:hover.drop-target--active { align-items: center; background: var(--theme-surface); border: 2px dashed var(--theme-primary); border-radius: calc(var(--theme-radius) * .55); box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 10%, transparent); box-sizing: border-box; color: var(--theme-primary); display: flex; font-weight: 800; justify-content: center; margin: .25rem 0; opacity: 1; overflow: hidden; pointer-events: none; position: relative; transition: none; }
 .drop-target--active span { color: var(--theme-primary); font-size: .72rem; line-height: 1.4; opacity: 1; padding: .5rem; position: static; }
-.drop-target--end { clear: both; }
+.drop-target--position-left { clear: left; float: left; margin-right: auto; }
+.drop-target--position-right { clear: right; float: right; margin-left: auto; }
+.drop-target--position-full,.drop-target--row-start { clear: both; }
 .page-preview__empty { color: var(--theme-muted); padding: 3rem 1rem; text-align: center; }
 .settings-heading { align-items: start; display: flex; justify-content: space-between; }
 .settings-heading__index { background: var(--theme-surface-strong); border-radius: 50%; color: var(--theme-primary); font-size: .7rem; padding: .3rem .55rem; }
