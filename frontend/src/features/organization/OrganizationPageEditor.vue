@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type {
@@ -54,6 +54,10 @@ const dragPreviewStyle = ref<Record<string, string>>({})
 const schematicBlockStyles = ref<Record<string, Record<string, string>>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const isDragInProgress = computed(() => draggedBlockIndex.value !== null || draggedBlockType.value !== null)
+const DRAG_SCROLL_EDGE_SIZE = 88
+const DRAG_SCROLL_MAX_STEP = 18
+let dragPointerPosition: { x: number; y: number } | null = null
+let dragScrollFrame: number | null = null
 const MAX_BLOCKS = 30
 const MAX_IMAGES = 5
 const variantNames: Record<OrganizationPageVariant, string> = {
@@ -858,6 +862,75 @@ function captureSchematicBlockStyles(): void {
   schematicBlockStyles.value = styles
 }
 
+function getEdgeScrollStep(position: number, start: number, end: number): number {
+  const edgeSize = Math.min(DRAG_SCROLL_EDGE_SIZE, (end - start) / 3)
+  if (edgeSize <= 0) return 0
+
+  if (position < start + edgeSize) {
+    return -Math.max(1, Math.ceil(((start + edgeSize - position) / edgeSize) * DRAG_SCROLL_MAX_STEP))
+  }
+
+  if (position > end - edgeSize) {
+    return Math.max(1, Math.ceil(((position - (end - edgeSize)) / edgeSize) * DRAG_SCROLL_MAX_STEP))
+  }
+
+  return 0
+}
+
+function trackDragPointer(event: DragEvent): void {
+  if (!isDragInProgress.value) return
+
+  dragPointerPosition = { x: event.clientX, y: event.clientY }
+  if (dragScrollFrame === null) {
+    dragScrollFrame = window.requestAnimationFrame(scrollAtDragEdge)
+  }
+}
+
+function scrollAtDragEdge(): void {
+  dragScrollFrame = null
+  const pointer = dragPointerPosition
+  if (!pointer || !isDragInProgress.value) return
+
+  const preview = previewElement.value
+  if (preview) {
+    const bounds = preview.getBoundingClientRect()
+    const insidePreview = pointer.x >= bounds.left
+      && pointer.x <= bounds.right
+      && pointer.y >= bounds.top
+      && pointer.y <= bounds.bottom
+    const previewStyles = window.getComputedStyle(preview)
+    const previewIsScrollable = /(auto|scroll)/.test(previewStyles.overflowY)
+      && preview.scrollHeight > preview.clientHeight
+
+    if (insidePreview && previewIsScrollable) {
+      const step = getEdgeScrollStep(pointer.y, bounds.top, bounds.bottom)
+      const previousScrollTop = preview.scrollTop
+      if (step !== 0) preview.scrollTop += step
+      if (preview.scrollTop !== previousScrollTop) {
+        dragScrollFrame = window.requestAnimationFrame(scrollAtDragEdge)
+        return
+      }
+    }
+  }
+
+  const viewportStep = getEdgeScrollStep(pointer.y, 0, window.innerHeight)
+  if (viewportStep === 0) return
+
+  const previousScrollY = window.scrollY
+  window.scrollBy({ top: viewportStep, behavior: 'auto' })
+  if (window.scrollY !== previousScrollY) {
+    dragScrollFrame = window.requestAnimationFrame(scrollAtDragEdge)
+  }
+}
+
+function stopDragAutoScroll(): void {
+  dragPointerPosition = null
+  if (dragScrollFrame !== null) {
+    window.cancelAnimationFrame(dragScrollFrame)
+    dragScrollFrame = null
+  }
+}
+
 function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): void {
   captureSchematicBlockStyles()
   draggedBlockType.value = type
@@ -1035,6 +1108,7 @@ function pairedInsertionIndex(
 }
 
 function clearDragState(): void {
+  stopDragAutoScroll()
   draggedBlockIndex.value = null
   draggedBlockType.value = null
   dragOverIndex.value = null
@@ -1217,7 +1291,13 @@ async function publishPage(): Promise<void> {
 
 watch(() => tenant.slug, loadPage, { immediate: true })
 
+onMounted(() => {
+  window.addEventListener('dragover', trackDragPointer)
+})
+
 onBeforeUnmount(() => {
+  window.removeEventListener('dragover', trackDragPointer)
+  stopDragAutoScroll()
   if (tenant.slug) document.documentElement.dataset.siteTheme = 'standard'
 })
 </script>

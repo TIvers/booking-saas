@@ -162,7 +162,7 @@ async function saveUsername(): Promise<void> {
 
   try {
     await auth.updateUsername(username.value.trim())
-    credentialsMessage.value = 'Глобальный логин сохранён.'
+    credentialsMessage.value = 'Логин сохранён.'
   } catch (error) {
     credentialsError.value = getApiProblem(error, 'Не удалось сохранить логин.').message
   } finally {
@@ -384,11 +384,11 @@ onMounted(() => {
     <section v-if="showSecurity" class="account-card" aria-labelledby="credentials-title">
       <h2 id="credentials-title">Логин и пароль</h2>
       <p class="help-text">
-        Логин уникален для всей платформы. Для входа можно использовать его или подтверждённый email.
+        Используется для входа как и email.
       </p>
       <form class="account-form" @submit.prevent="saveUsername">
         <label class="field">
-          <span>Глобальный логин</span>
+          <span>Логин</span>
           <input
             v-model.trim="username"
             required
