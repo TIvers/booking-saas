@@ -2620,7 +2620,7 @@ onBeforeUnmount(() => {
 .editor-canvas {
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
   padding: 0;
 }
 
@@ -2652,22 +2652,22 @@ onBeforeUnmount(() => {
 
 .preview-device {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
 .preview-device--mobile,
 .preview-device--telegram {
+  max-height: 100%;
   min-height: 0;
 }
 
 .page-preview {
-  flex: 0 0 auto;
-  height: min(72vh, 48rem);
-  min-height: 240px;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
   padding: 0 0.75rem 0.75rem;
-  resize: vertical;
 }
 
 .page-preview--mobile,
