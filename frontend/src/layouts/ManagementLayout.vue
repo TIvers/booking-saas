@@ -133,13 +133,6 @@ h1 {
   min-height: 0;
 }
 
-.management--organization-page .demo-payment-notice {
-  border-radius: 0.4rem;
-  font-size: 0.72rem;
-  line-height: 1.25;
-  padding: 0.35rem 0.65rem;
-}
-
 .management--organization-page > :deep(.organization-editor) {
   flex: 1 1 auto;
   height: 100%;
