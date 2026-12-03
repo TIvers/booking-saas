@@ -1176,14 +1176,15 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding-bottom: 0.5rem;
   padding-top: 1rem;
 }
 
 .site-main--organization-editor > .management {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
+  min-height: 100%;
   width: 100%;
 }
 

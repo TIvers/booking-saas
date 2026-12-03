@@ -2202,9 +2202,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
   font-size: 13px;
 }
 
@@ -2331,12 +2331,12 @@ onBeforeUnmount(() => {
 .editor-workspace {
   align-items: stretch;
   display: grid;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   gap: 0.5rem;
   grid-template-columns: 240px minmax(0, 1fr) 280px;
   height: auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   position: relative;
 }
 
@@ -2620,7 +2620,7 @@ onBeforeUnmount(() => {
 .editor-canvas {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   padding: 0;
 }
 
@@ -2652,7 +2652,7 @@ onBeforeUnmount(() => {
 
 .preview-device {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   flex-direction: column;
   min-height: 0;
 }
@@ -2664,9 +2664,9 @@ onBeforeUnmount(() => {
 }
 
 .page-preview {
-  flex: 1 1 auto;
-  height: 100%;
-  min-height: 0;
+  flex: 0 0 auto;
+  height: min(80vh, 60rem);
+  min-height: 320px;
   padding: 0 0.75rem 0.75rem;
 }
 

@@ -129,13 +129,13 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  min-height: 100%;
 }
 
 .management--organization-page > :deep(.organization-editor) {
-  flex: 1 1 auto;
-  height: 100%;
-  min-height: 0;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 100%;
 }
 </style>
