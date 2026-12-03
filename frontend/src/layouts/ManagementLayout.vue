@@ -133,10 +133,6 @@ h1 {
   min-height: 0;
 }
 
-.management--organization-page .management__heading {
-  display: none;
-}
-
 .management--organization-page .demo-payment-notice {
   border-radius: 0.4rem;
   font-size: 0.72rem;
