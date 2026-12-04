@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
 .organization-home__gallery-grid img { aspect-ratio: 4 / 3; border: 1px solid var(--org-border); border-radius: var(--org-radius); display: block; object-fit: cover; width: 100%; }
 .organization-home__align--center { text-align: center; }
 .organization-home__align--center h1,.organization-home__align--center p { margin-left: auto; margin-right: auto; }
-.organization-home__footer { align-items: center; border-top: 1px solid var(--org-border); color: var(--org-muted); display: flex; flex-wrap: wrap; gap: .7rem 1rem; justify-content: space-between; margin-top: 1.5rem; padding: 1rem .25rem; }
+.organization-home__footer { align-items: center; background: var(--theme-surface-strong); border-top: 1px solid var(--org-border); color: var(--org-muted); display: flex; flex-wrap: wrap; gap: .7rem 1rem; justify-content: space-between; margin-top: 1.5rem; padding: 1rem .25rem; }
 .organization-home__footer a { color: var(--org-primary); }
 
 :global(:root[data-site-theme="brutal"]) .organization-home__nav,
