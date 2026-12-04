@@ -1674,7 +1674,7 @@ onBeforeUnmount(() => {
                   { 'preview-block--selected': selectedBlockId === block.id },
                   { 'preview-block--dragging': draggedBlockIndex === index },
                   { 'preview-block--dragging-schematic': isDragInProgress && draggedBlockIndex !== index },
-                  { 'preview-block--row-start': needsColumnStartClear(index) },
+                  { 'preview-block--row-start': !isDragInProgress && needsColumnStartClear(index) },
                 ]"
                 :data-row-id="block.row_id ?? block.id"
                 :style="isDragInProgress && draggedBlockIndex !== index ? schematicBlockStyles[block.id] : undefined"
