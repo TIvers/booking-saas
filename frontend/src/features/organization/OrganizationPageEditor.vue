@@ -22,7 +22,11 @@ import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap
 import { organizationHoursLines } from '@/features/organization/organizationHours'
 
 const tenant = useTenantStore()
-const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'>>({ theme: 'standard', blocks: [] })
+const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'> & { same_layout: boolean }>({
+  theme: 'standard',
+  same_layout: true,
+  blocks: [],
+})
 const layouts = ref<OrganizationPageLayouts>({ desktop: [], mobile: [], telegram: [] })
 const drafts = ref<OrganizationPageDraft[]>([])
 const imageAssets = ref<OrganizationPageImageAsset[]>([])
@@ -424,6 +428,7 @@ const hasUnsavedChanges = computed(() => {
 
   return draftName.value.trim() !== saved.name
     || page.value.theme !== saved.theme
+    || page.value.same_layout !== (saved.same_layout ?? true)
     || JSON.stringify(currentLayouts()) !== JSON.stringify(normalizedLayouts(saved.layouts, saved.blocks))
 })
 
@@ -463,19 +468,86 @@ function normalizedLayouts(
   }
 }
 
+function synchronizeLayoutArrangement(
+  source: OrganizationPageBlock[],
+  target: OrganizationPageBlock[],
+): OrganizationPageBlock[] {
+  const targetById = new Map(target.map((block) => [block.id, block]))
+  if (!source.some((block) => targetById.has(block.id))) {
+    const aligned = source.flatMap((sourceBlock, index) => {
+      const targetBlock = target[index]
+      return targetBlock
+        ? [{
+            ...targetBlock,
+            position: sourceBlock.position ?? 'full',
+            row_id: sourceBlock.row_id ?? sourceBlock.id,
+          }]
+        : []
+    })
+    return [...aligned, ...target.slice(source.length)]
+  }
+
+  const synchronizedIds = new Set<string>()
+  const synchronized = source.flatMap((sourceBlock) => {
+    const targetBlock = targetById.get(sourceBlock.id)
+    if (!targetBlock) return []
+
+    synchronizedIds.add(sourceBlock.id)
+    return [{
+      ...targetBlock,
+      position: sourceBlock.position ?? 'full',
+      row_id: sourceBlock.row_id ?? sourceBlock.id,
+    }]
+  })
+
+  return [
+    ...synchronized,
+    ...target.filter((block) => !synchronizedIds.has(block.id)),
+  ]
+}
+
+function applyLayoutSharing(
+  value: OrganizationPageLayouts,
+  sourceVariant: OrganizationPageVariant,
+  sameLayout: boolean,
+): OrganizationPageLayouts {
+  if (sameLayout) {
+    for (const variant of ['desktop', 'mobile', 'telegram'] as const) {
+      if (variant !== sourceVariant) {
+        value[variant] = synchronizeLayoutArrangement(value[sourceVariant], value[variant])
+      }
+    }
+  } else if (sourceVariant !== 'desktop') {
+    const otherMobileVariant = sourceVariant === 'mobile' ? 'telegram' : 'mobile'
+    value[otherMobileVariant] = synchronizeLayoutArrangement(
+      value[sourceVariant],
+      value[otherMobileVariant],
+    )
+  }
+
+  return value
+}
+
 function currentLayouts(): OrganizationPageLayouts {
-  return {
+  const value = {
     ...normalizedLayouts(layouts.value),
     [previewMode.value]: cloneBlocks(page.value.blocks),
   }
+  return applyLayoutSharing(value, previewMode.value, page.value.same_layout)
 }
 
 function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void {
   selectedDraftId.value = draft.id
   draftName.value = draft.name
-  layouts.value = normalizedLayouts(draft.layouts, draft.blocks)
+  const sameLayout = draft.same_layout ?? true
+  layouts.value = applyLayoutSharing(
+    normalizedLayouts(draft.layouts, draft.blocks),
+    'desktop',
+    sameLayout,
+  )
   page.value = {
     theme: draft.theme,
+    same_layout: sameLayout,
     blocks: cloneBlocks(layouts.value[previewMode.value]),
   }
   if (selectFirstBlock) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
@@ -489,9 +561,14 @@ function setPreviewMode(mode: OrganizationPageVariant): void {
   previewMode.value = mode
   page.value = {
     theme: page.value.theme,
+    same_layout: page.value.same_layout,
     blocks: cloneBlocks(layouts.value[mode]),
   }
   selectedBlockId.value = ''
+}
+
+function updateLayoutSharing(): void {
+  layouts.value = currentLayouts()
 }
 
 function imageSource(imageId: string): string {
@@ -1374,6 +1451,7 @@ async function saveDraft(): Promise<boolean> {
       `/manage/organization-page/drafts/${selectedDraftId.value}`,
       {
         theme: page.value.theme,
+        same_layout: page.value.same_layout,
         layouts: currentLayouts(),
         name: draftName.value.trim(),
       },
@@ -1537,6 +1615,17 @@ onBeforeUnmount(() => {
           </p>
         </section>
       </div>
+      <label class="organization-editor__layout-sharing">
+        <input
+          v-model="page.same_layout"
+          type="checkbox"
+          aria-label="Одинаковое расположение блоков на всех версиях"
+          :disabled="loading || saving || publishing || creatingDraft || deletingDraft || !selectedDraft"
+          @change="updateLayoutSharing"
+        />
+        <span>Одинаковое расположение блоков</span>
+        <small v-if="!page.same_layout">Десктоп отдельно, мобильная и Telegram вместе</small>
+      </label>
       <div class="organization-editor__actions">
         <span class="organization-editor__publication">
           {{ hasPublishedPage ? 'Есть опубликованная версия' : 'Пока не опубликована' }}
@@ -2353,6 +2442,7 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 700px) {
   .organization-editor__actions { align-items: stretch; width: 100%; }
+  .organization-editor__layout-sharing { flex-basis: 100%; }
   .organization-editor__publication { flex-basis: 100%; }
   .draft-manager { grid-template-columns: 1fr; }
   .draft-manager__actions button { flex: 1; }
@@ -2406,6 +2496,31 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.organization-editor__layout-sharing {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: calc(var(--theme-radius) * 0.45);
+  color: var(--theme-text);
+  column-gap: 0.4rem;
+  display: grid;
+  flex: 0 1 auto;
+  font-size: 0.68rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0.35rem 0.5rem;
+}
+
+.organization-editor__layout-sharing input {
+  accent-color: var(--theme-primary);
+  margin: 0;
+}
+
+.organization-editor__layout-sharing small {
+  color: var(--theme-muted);
+  font-size: 0.58rem;
+  grid-column: 2;
 }
 
 .organization-editor__drafts {

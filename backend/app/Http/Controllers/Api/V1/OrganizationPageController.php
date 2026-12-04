@@ -50,6 +50,7 @@ class OrganizationPageController
         return response()->json([
             'data' => [
                 'theme' => $page['theme'],
+                'same_layout' => $page['same_layout'],
                 'layouts' => $page['layouts'],
                 'blocks' => $page['layouts']['desktop'],
                 'is_published' => $published !== null,
@@ -231,6 +232,7 @@ class OrganizationPageController
                     'id' => (string) Str::uuid(),
                     'name' => "Черновик {$number}",
                     'theme' => $source['theme'],
+                    'same_layout' => $source['same_layout'],
                     'layouts' => $source['layouts'],
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -342,6 +344,7 @@ class OrganizationPageController
                     'draft_id' => $draft['id'],
                     'draft_name' => $draft['name'],
                     'theme' => $draft['theme'],
+                    'same_layout' => $draft['same_layout'],
                     'layouts' => $draft['layouts'],
                     'published_at' => now()->toIso8601String(),
                 ];
@@ -428,7 +431,11 @@ class OrganizationPageController
         }
 
         foreach ($publicPage['drafts'] as $draft) {
-            if (! is_array($draft) || isset($draft['blocks'])) {
+            if (
+                ! is_array($draft)
+                || isset($draft['blocks'])
+                || ! is_bool($draft['same_layout'] ?? null)
+            ) {
                 return true;
             }
             foreach (self::PAGE_VARIANTS as $variant) {
@@ -440,7 +447,7 @@ class OrganizationPageController
 
         $published = $publicPage['published'] ?? null;
         if (is_array($published)) {
-            if (isset($published['blocks'])) {
+            if (isset($published['blocks']) || ! is_bool($published['same_layout'] ?? null)) {
                 return true;
             }
             foreach (self::PAGE_VARIANTS as $variant) {
@@ -505,9 +512,90 @@ class OrganizationPageController
         $page['theme'] = in_array($page['theme'] ?? null, self::THEMES, true)
             ? $page['theme']
             : 'standard';
+        $page['same_layout'] = is_bool($page['same_layout'] ?? null)
+            ? $page['same_layout']
+            : true;
+        if ($page['same_layout']) {
+            foreach (['mobile', 'telegram'] as $variant) {
+                $layouts[$variant] = $this->synchronizeLayoutArrangement(
+                    $layouts['desktop'],
+                    $layouts[$variant],
+                );
+            }
+        } else {
+            $layouts['telegram'] = $this->synchronizeLayoutArrangement(
+                $layouts['mobile'],
+                $layouts['telegram'],
+            );
+        }
         $page['layouts'] = $layouts;
 
         return $page;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $source
+     * @param  array<int, array<string, mixed>>  $target
+     * @return array<int, array<string, mixed>>
+     */
+    private function synchronizeLayoutArrangement(array $source, array $target): array
+    {
+        $source = array_values($source);
+        $target = array_values($target);
+        $targetById = [];
+        foreach ($target as $block) {
+            if (is_string($block['id'] ?? null)) {
+                $targetById[$block['id']] = $block;
+            }
+        }
+
+        $hasSharedIds = false;
+        foreach ($source as $block) {
+            if (is_string($block['id'] ?? null) && array_key_exists($block['id'], $targetById)) {
+                $hasSharedIds = true;
+                break;
+            }
+        }
+        if (! $hasSharedIds) {
+            $synchronized = [];
+            foreach ($source as $index => $sourceBlock) {
+                if (! array_key_exists($index, $target)) {
+                    break;
+                }
+
+                $block = $target[$index];
+                $block['position'] = $sourceBlock['position'] ?? 'full';
+                $block['row_id'] = $sourceBlock['row_id']
+                    ?? (is_string($sourceBlock['id'] ?? null) ? $sourceBlock['id'] : (string) Str::uuid());
+                $synchronized[] = $block;
+            }
+
+            return array_values([...$synchronized, ...array_slice($target, count($source))]);
+        }
+
+        $synchronized = [];
+        foreach ($source as $sourceBlock) {
+            $id = $sourceBlock['id'] ?? null;
+            if (! is_string($id) || ! array_key_exists($id, $targetById)) {
+                continue;
+            }
+
+            $block = $targetById[$id];
+            $block['position'] = $sourceBlock['position'] ?? 'full';
+            $block['row_id'] = $sourceBlock['row_id'] ?? $id;
+            $synchronized[] = $block;
+            unset($targetById[$id]);
+        }
+
+        foreach ($target as $block) {
+            $id = $block['id'] ?? null;
+            if (is_string($id) && array_key_exists($id, $targetById)) {
+                $synchronized[] = $targetById[$id];
+                unset($targetById[$id]);
+            }
+        }
+
+        return array_values($synchronized);
     }
 
     /**
@@ -559,11 +647,12 @@ class OrganizationPageController
     }
 
     /**
-     * @return array{theme: string, layouts: array<string, array<int, array<string, mixed>>>}
+     * @return array{theme: string, same_layout: bool, layouts: array<string, array<int, array<string, mixed>>>}
      */
     private function validatedPage(Request $request, Tenant $tenant): array
     {
         $legacyPayload = ! $request->has('layouts') && is_array($request->input('blocks'));
+        $sameLayoutWasProvided = array_key_exists('same_layout', $request->all());
         if ($legacyPayload) {
             $legacyBlocks = $request->input('blocks');
             $request->merge([
@@ -583,6 +672,7 @@ class OrganizationPageController
         try {
             $page = $request->validate([
                 'theme' => ['required', 'string', Rule::in(self::THEMES)],
+                'same_layout' => ['sometimes', 'boolean'],
                 'layouts' => ['required', 'array:desktop,mobile,telegram'],
                 'layouts.desktop' => ['required', 'array', 'max:30'],
                 'layouts.mobile' => ['required', 'array', 'max:30'],
@@ -632,6 +722,21 @@ class OrganizationPageController
             }
 
             throw ValidationException::withMessages($errors);
+        }
+
+        $page['same_layout'] = $page['same_layout'] ?? true;
+        if (! $sameLayoutWasProvided) {
+            foreach (['mobile', 'telegram'] as $variant) {
+                $page['layouts'][$variant] = $this->synchronizeLayoutArrangement(
+                    $page['layouts']['desktop'],
+                    $page['layouts'][$variant],
+                );
+            }
+        } elseif (! $page['same_layout']) {
+            $page['layouts']['telegram'] = $this->synchronizeLayoutArrangement(
+                $page['layouts']['mobile'],
+                $page['layouts']['telegram'],
+            );
         }
 
         foreach ($page['layouts'] as $variant => $blocks) {
@@ -801,7 +906,7 @@ class OrganizationPageController
     }
 
     /**
-     * @return array{theme: string, blocks: array<int, array<string, mixed>>}
+     * @return array{theme: string, same_layout: bool, blocks: array<int, array<string, mixed>>}
      */
     private function defaultPage(Tenant $tenant): array
     {
@@ -809,6 +914,7 @@ class OrganizationPageController
 
         return [
             'theme' => 'standard',
+            'same_layout' => true,
             'blocks' => [
                 [
                     'id' => 'welcome',

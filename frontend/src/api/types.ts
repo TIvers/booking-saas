@@ -72,12 +72,16 @@ export interface OrganizationPageImageAsset {
 
 export interface OrganizationPageContent {
   theme: import('@/composables/useSiteTheme').SiteTheme
+  same_layout?: boolean
   layouts: OrganizationPageLayouts
   blocks: OrganizationPageBlock[]
   is_published: boolean
 }
 
-export interface OrganizationPageDraft extends Pick<OrganizationPageContent, 'theme' | 'layouts' | 'blocks'> {
+export interface OrganizationPageDraft extends Pick<
+  OrganizationPageContent,
+  'theme' | 'same_layout' | 'layouts' | 'blocks'
+> {
   id: string
   name: string
   created_at: string

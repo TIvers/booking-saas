@@ -333,7 +333,8 @@ it('saves and publishes independent layouts for each page variant', function () 
         'url' => null,
         'label' => null,
         'align' => 'left',
-        'position' => 'full',
+        'position' => 'left',
+        'row_id' => 'mobile-row',
     ]];
     $telegram = [[
         'id' => 'telegram-title',
@@ -343,7 +344,8 @@ it('saves and publishes independent layouts for each page variant', function () 
         'url' => null,
         'label' => null,
         'align' => 'left',
-        'position' => 'full',
+        'position' => 'right',
+        'row_id' => 'telegram-row',
     ]];
 
     $this->actingAs($owner)
@@ -351,6 +353,7 @@ it('saves and publishes independent layouts for each page variant', function () 
         ->putJson("/api/v1/manage/organization-page/drafts/{$draftId}", [
             'name' => 'Разные макеты',
             'theme' => 'standard',
+            'same_layout' => false,
             'layouts' => [
                 'desktop' => $desktop,
                 'mobile' => $mobile,
@@ -358,24 +361,38 @@ it('saves and publishes independent layouts for each page variant', function () 
             ],
         ])
         ->assertOk()
+        ->assertJsonPath('data.draft.same_layout', false)
         ->assertJsonPath('data.draft.layouts.desktop.2.row_id', 'about-row')
         ->assertJsonPath('data.draft.layouts.desktop.3.row_id', 'about-row')
         ->assertJsonPath('data.draft.layouts.desktop.4.row_id', 'legacy-left')
         ->assertJsonPath('data.draft.layouts.desktop.5.row_id', 'legacy-right')
         ->assertJsonPath('data.draft.layouts.desktop.6.hours_mode', 'today_tomorrow')
         ->assertJsonPath('data.draft.layouts.mobile.0.title', 'Мобильная версия')
-        ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram');
+        ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram')
+        ->assertJsonPath('data.draft.layouts.telegram.0.position', 'left')
+        ->assertJsonPath('data.draft.layouts.telegram.0.row_id', 'mobile-row');
+
+    $copy = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->postJson('/api/v1/manage/organization-page/drafts', [
+            'source_draft_id' => $draftId,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.draft.same_layout', false)
+        ->json('data.draft');
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->postJson("/api/v1/manage/organization-page/drafts/{$draftId}/publish")
+        ->postJson("/api/v1/manage/organization-page/drafts/{$copy['id']}/publish")
         ->assertOk();
 
     $this->withHeaders($headers)
         ->getJson('/api/v1/organization-page')
         ->assertOk()
+        ->assertJsonPath('data.same_layout', false)
         ->assertJsonPath('data.layouts.mobile.0.title', 'Мобильная версия')
         ->assertJsonPath('data.layouts.telegram.0.title', 'Версия Telegram')
+        ->assertJsonPath('data.layouts.telegram.0.position', 'left')
         ->assertJsonPath('data.blocks.0.title', 'Добро пожаловать');
 });
 
@@ -437,6 +454,7 @@ it('preserves an existing single draft when upgrading it to the draft collection
         ->assertOk()
         ->assertJsonCount(1, 'data.drafts')
         ->assertJsonPath('data.drafts.0.theme', 'friendly')
+        ->assertJsonPath('data.drafts.0.same_layout', true)
         ->assertJsonPath('data.drafts.0.layouts.mobile.0.title', 'Добро пожаловать')
         ->assertJsonPath('data.drafts.0.layouts.telegram.0.title', 'Добро пожаловать')
         ->json('data.drafts.0.id');
@@ -454,4 +472,85 @@ it('preserves an existing single draft when upgrading it to the draft collection
 
     expect($storedPage)->toHaveKey('drafts');
     expect(array_key_exists('draft', $storedPage))->toBeFalse();
+});
+
+it('migrates existing variants to the desktop arrangement without replacing their content', function () {
+    $tenant = TenantFixtures::createTenant('page-layout-migration-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'page-layout-migration-owner']);
+    TenantFixtures::activate($tenant);
+    $desktop = [
+        [
+            'id' => 'intro',
+            'type' => 'heading',
+            'title' => 'Desktop title',
+            'position' => 'left',
+            'row_id' => 'desktop-row',
+        ],
+        [
+            'id' => 'cta',
+            'type' => 'button',
+            'title' => null,
+            'body' => null,
+            'destination' => 'booking',
+            'label' => 'Записаться',
+            'align' => 'left',
+            'position' => 'right',
+            'row_id' => 'desktop-row',
+        ],
+    ];
+    $mobile = $desktop;
+    $mobile[0]['id'] = 'mobile-intro';
+    $mobile[1]['id'] = 'mobile-cta';
+    $mobile[0]['title'] = 'Mobile title';
+    $mobile[0]['position'] = 'full';
+    $mobile[0]['row_id'] = 'mobile-row';
+    $telegram = $desktop;
+    $telegram[0]['id'] = 'telegram-intro';
+    $telegram[1]['id'] = 'telegram-cta';
+    $telegram[0]['title'] = 'Telegram title';
+    $telegram[0]['position'] = 'right';
+    $telegram[0]['row_id'] = 'telegram-row';
+    $layouts = [
+        'desktop' => $desktop,
+        'mobile' => $mobile,
+        'telegram' => $telegram,
+    ];
+    $legacyDraft = [
+        'id' => '00000000-0000-4000-8000-000000000001',
+        'name' => 'Существующий черновик',
+        'theme' => 'standard',
+        'layouts' => $layouts,
+        'created_at' => now()->toIso8601String(),
+        'updated_at' => now()->toIso8601String(),
+    ];
+    $tenant->settings = [
+        'public_page' => [
+            'drafts' => [$legacyDraft],
+            'published' => [
+                'theme' => 'standard',
+                'layouts' => $layouts,
+            ],
+        ],
+    ];
+    $tenant->save();
+    $headers = ['X-Tenant-Slug' => $tenant->slug];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->getJson('/api/v1/manage/organization-page')
+        ->assertOk()
+        ->assertJsonPath('data.drafts.0.same_layout', true)
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.title', 'Mobile title')
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.position', 'left')
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.row_id', 'desktop-row')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.title', 'Telegram title')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.position', 'left')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.row_id', 'desktop-row');
+
+    $this->withHeaders($headers)
+        ->getJson('/api/v1/organization-page')
+        ->assertOk()
+        ->assertJsonPath('data.same_layout', true)
+        ->assertJsonPath('data.layouts.mobile.0.position', 'left')
+        ->assertJsonPath('data.layouts.telegram.0.position', 'left');
 });
