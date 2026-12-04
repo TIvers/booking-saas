@@ -1609,7 +1609,10 @@ onBeforeUnmount(() => {
           </p>
         </section>
       </div>
-      <label class="organization-editor__layout-sharing">
+      <label
+        class="organization-editor__layout-sharing"
+        :class="{ 'editor-lock-shake': isLayoutReadOnly && shakingTarget !== null }"
+      >
         <input
           v-model="page.same_layout"
           type="checkbox"
@@ -1982,7 +1985,7 @@ onBeforeUnmount(() => {
                   <span class="preview-block__drag-label">{{ blockTypeLabel(block.type) }}</span>
                 </template>
                 <template v-else>
-                  <span class="preview-block__handle" aria-hidden="true">⠿</span>
+                  <span v-if="!isLayoutReadOnly" class="preview-block__handle" aria-hidden="true">⠿</span>
                   <template v-if="block.type === 'heading'">
                     <p class="preview-block__eyebrow">{{ tenant.tenant?.name }}</p>
                     <h1>{{ block.title || 'Заголовок страницы' }}</h1>
@@ -2644,8 +2647,8 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
   display: flex;
   inset: 0;
-  justify-content: flex-end;
-  padding: 0.25rem;
+  justify-content: flex-start;
+  padding: 0.25rem 0.3rem;
   position: absolute;
   width: 100%;
   z-index: 4;
@@ -2659,7 +2662,16 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 5px rgb(0 0 0 / 12%);
   display: inline-flex;
   justify-content: center;
+  opacity: 0;
   padding: 0.18rem;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.preview-block:hover .preview-block__lock-badge,
+.preview-block:focus-within .preview-block__lock-badge,
+.preview-block__lock-overlay:focus-visible .preview-block__lock-badge {
+  opacity: 1;
 }
 
 .editor-lock-shake {
