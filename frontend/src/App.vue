@@ -367,8 +367,17 @@ onMounted(() => {
     </main>
 
     <footer v-if="tenant.tenant" class="site-footer">
-      <span>{{ tenant.tenant?.name ?? 'Онлайн-запись' }}</span>
-      <span>Время отображается в часовом поясе филиала</span>
+      <div class="site-footer__brand">
+        <strong>Booking SaaS</strong>
+        <p>Сервис онлайн-записи для организаций и их клиентов.</p>
+        <small>Сервис создан в 2026 году</small>
+      </div>
+      <div class="site-footer__author">
+        <strong>Автор сервиса</strong>
+        <a href="https://t.me/The_Ivers" target="_blank" rel="noopener noreferrer">@The_Ivers в Telegram</a>
+        <a href="mailto:wlad2000vita@gmail.com">wlad2000vita@gmail.com</a>
+        <a href="https://github.com/TIvers" target="_blank" rel="noopener noreferrer">github.com/TIvers</a>
+      </div>
     </footer>
   </div>
 </template>
@@ -1045,15 +1054,42 @@ input:focus-visible {
 }
 
 .site-footer {
-  align-items: center;
+  align-items: start;
   border-top: 1px solid #e7ece7;
-  color: #7b877e;
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.78rem;
-  gap: 0.5rem 1rem;
+  color: #66776c;
+  display: grid;
+  font-size: 0.75rem;
+  gap: 0.75rem 1.5rem;
+  grid-template-columns: minmax(0, 1.4fr) minmax(12rem, 1fr);
   justify-content: space-between;
-  padding: 1rem max(1.2rem, calc((100vw - 72rem) / 2));
+  padding: 0.8rem max(1.2rem, calc((100vw - 72rem) / 2));
+}
+
+.site-footer__brand,
+.site-footer__author {
+  align-content: start;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.site-footer__brand strong,
+.site-footer__author strong {
+  color: #263d31;
+}
+
+.site-footer__brand p {
+  font-size: 0.72rem;
+  margin: 0;
+}
+
+.site-footer__brand small {
+  color: #829087;
+  font-size: 0.68rem;
+}
+
+.site-footer__author a {
+  color: #31574e;
+  font-size: 0.72rem;
 }
 
 @media (max-width: 540px) {
@@ -1116,7 +1152,7 @@ input:focus-visible {
 
   .site-footer {
     align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0.9rem max(1rem, env(safe-area-inset-right))
       max(0.9rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
