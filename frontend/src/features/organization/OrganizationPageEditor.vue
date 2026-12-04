@@ -64,6 +64,7 @@ const isDragInProgress = computed(() => draggedBlockIndex.value !== null || drag
 const isLayoutReadOnly = computed(() =>
   page.value.same_layout && previewMode.value !== 'desktop',
 )
+const shakingTarget = ref<string | null>(null)
 const DRAG_SCROLL_EDGE_SIZE = 88
 const DRAG_SCROLL_MAX_STEP = 18
 let dragPointerPosition: { x: number; y: number } | null = null
@@ -532,6 +533,24 @@ function updateLayoutSharing(): void {
   layouts.value = currentLayouts()
   page.value.blocks = cloneBlocks(layouts.value[previewMode.value])
   selectedBlockId.value = ''
+}
+
+function shakeLockedTarget(target: string): void {
+  if (!isLayoutReadOnly.value) return
+
+  shakingTarget.value = null
+  window.requestAnimationFrame(() => {
+    shakingTarget.value = target
+  })
+}
+
+function handlePreviewBlockClick(block: OrganizationPageBlock): void {
+  if (isLayoutReadOnly.value) {
+    shakeLockedTarget(`block:${block.id}`)
+    return
+  }
+
+  chooseBlock(block)
 }
 
 function imageSource(imageId: string): string {
@@ -1600,7 +1619,13 @@ onBeforeUnmount(() => {
         />
         <span>Одинаковое расположение блоков</span>
         <small v-if="!page.same_layout">Десктоп отдельно, мобильная и Telegram вместе</small>
-        <small v-else>Редактирование — на десктопе; мобильная и Telegram — просмотр</small>
+        <small v-else>
+          <svg v-if="isLayoutReadOnly" class="editor-lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.6 5.6 12.8 12.8" />
+          </svg>
+          Редактирование — на десктопе; мобильная и Telegram — просмотр
+        </small>
       </label>
       <div class="organization-editor__actions">
         <span class="organization-editor__publication">
@@ -1647,11 +1672,14 @@ onBeforeUnmount(() => {
       <aside
         id="editor-blocks-panel"
         class="editor-panel editor-panel--blocks"
-        :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'blocks' }"
+        :class="{
+          'editor-panel--drawer-open': activeEditorDrawer === 'blocks',
+          'editor-lock-shake': shakingTarget === 'panel:blocks',
+        }"
         aria-label="Блоки, медиа, стиль и шаблоны"
         :aria-disabled="isLayoutReadOnly"
-        :inert="isLayoutReadOnly"
       >
+        <div class="editor-panel__content" :inert="isLayoutReadOnly">
         <div class="editor-panel__tabs" role="tablist" aria-label="Панели редактора">
           <button
             type="button"
@@ -1827,6 +1855,22 @@ onBeforeUnmount(() => {
             </article>
           </div>
         </section>
+        </div>
+        <button
+          v-if="isLayoutReadOnly"
+          class="editor-panel__lock-overlay"
+          type="button"
+          aria-label="Редактирование панели блоков заблокировано"
+          @click.stop="shakeLockedTarget('panel:blocks')"
+        >
+          <span class="editor-lock-badge">
+            <svg class="editor-lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m5.6 5.6 12.8 12.8" />
+            </svg>
+            Редактирование заблокировано
+          </span>
+        </button>
       </aside>
 
       <section class="editor-canvas">
@@ -1922,6 +1966,7 @@ onBeforeUnmount(() => {
                   `preview-block--align-${block.align ?? 'left'}`,
                   blockPosition(block.position),
                   { 'preview-block--selected': selectedBlockId === block.id },
+                  { 'editor-lock-shake': shakingTarget === `block:${block.id}` },
                   { 'preview-block--dragging': draggedBlockIndex === index },
                   { 'preview-block--dragging-schematic': isDragInProgress && draggedBlockIndex !== index },
                   { 'preview-block--row-start': !isDragInProgress && needsColumnStartClear(index) },
@@ -1929,7 +1974,7 @@ onBeforeUnmount(() => {
                 :data-row-id="block.row_id ?? block.id"
                 :style="isDragInProgress && draggedBlockIndex !== index ? schematicBlockStyles[block.id] : undefined"
                 :draggable="!isLayoutReadOnly"
-                @click="!isLayoutReadOnly && chooseBlock(block)"
+                @click="handlePreviewBlockClick(block)"
                 @dragstart="startBlockDrag($event, index)"
                 @dragend="endDrag"
               >
@@ -2007,6 +2052,20 @@ onBeforeUnmount(() => {
                   </template>
                   <div v-else-if="block.type === 'divider'" class="preview-block__divider"></div>
                 </template>
+                <button
+                  v-if="isLayoutReadOnly"
+                  class="preview-block__lock-overlay"
+                  type="button"
+                  :aria-label="`Редактирование блока «${blockTypeLabel(block.type)}» заблокировано`"
+                  @click.stop="shakeLockedTarget(`block:${block.id}`)"
+                >
+                  <span class="preview-block__lock-badge">
+                    <svg class="editor-lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="m5.6 5.6 12.8 12.8" />
+                    </svg>
+                  </span>
+                </button>
               </article>
             </template>
             <button
@@ -2039,11 +2098,14 @@ onBeforeUnmount(() => {
       <aside
         id="editor-settings-panel"
         class="editor-panel editor-panel--settings"
-        :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'settings' }"
+        :class="{
+          'editor-panel--drawer-open': activeEditorDrawer === 'settings',
+          'editor-lock-shake': shakingTarget === 'panel:settings',
+        }"
         aria-label="Настройки блока"
         :aria-disabled="isLayoutReadOnly"
-        :inert="isLayoutReadOnly"
       >
+        <div class="editor-panel__content" :inert="isLayoutReadOnly">
         <template v-if="selectedBlock">
           <div class="settings-heading">
             <div>
@@ -2195,6 +2257,22 @@ onBeforeUnmount(() => {
           <h3>Настройки страницы</h3>
           <p class="panel-hint">Выберите блок в предпросмотре, чтобы изменить его содержимое.</p>
         </div>
+        </div>
+        <button
+          v-if="isLayoutReadOnly"
+          class="editor-panel__lock-overlay"
+          type="button"
+          aria-label="Редактирование панели настроек заблокировано"
+          @click.stop="shakeLockedTarget('panel:settings')"
+        >
+          <span class="editor-lock-badge">
+            <svg class="editor-lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m5.6 5.6 12.8 12.8" />
+            </svg>
+            Редактирование заблокировано
+          </span>
+        </button>
       </aside>
       </div>
       <div class="editor-mobile-toolbar" role="group" aria-label="Действия редактора">
@@ -2501,6 +2579,103 @@ onBeforeUnmount(() => {
   color: var(--theme-muted);
   font-size: 0.58rem;
   grid-column: 2;
+}
+
+.organization-editor__layout-sharing small:has(.editor-lock-icon) {
+  align-items: center;
+  display: flex;
+  gap: 0.2rem;
+}
+
+.editor-lock-icon {
+  fill: none;
+  flex: 0 0 auto;
+  height: 0.85rem;
+  stroke: #c62828;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  width: 0.85rem;
+}
+
+.editor-lock-badge {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid #e7b5b1;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  color: #a51d16;
+  display: inline-flex;
+  font-size: 0.62rem;
+  font-weight: 750;
+  gap: 0.25rem;
+  padding: 0.3rem 0.45rem;
+  white-space: nowrap;
+}
+
+.editor-panel__content {
+  display: contents;
+}
+
+.editor-panel {
+  position: relative;
+}
+
+.editor-panel__lock-overlay {
+  align-items: flex-start;
+  background: transparent;
+  border: 0;
+  cursor: not-allowed;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  position: absolute;
+  touch-action: pan-y;
+  width: 100%;
+  z-index: 10;
+}
+
+.preview-block__lock-overlay {
+  align-items: flex-start;
+  background: transparent;
+  border: 0;
+  cursor: not-allowed;
+  display: flex;
+  inset: 0;
+  justify-content: flex-end;
+  padding: 0.25rem;
+  position: absolute;
+  width: 100%;
+  z-index: 4;
+}
+
+.preview-block__lock-badge {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid #e7b5b1;
+  border-radius: 999px;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 12%);
+  display: inline-flex;
+  justify-content: center;
+  padding: 0.18rem;
+}
+
+.editor-lock-shake {
+  animation: editor-lock-shake 0.36s ease-in-out;
+}
+
+@keyframes editor-lock-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-lock-shake {
+    animation-duration: 0.01ms;
+  }
 }
 
 .organization-editor__drafts {
