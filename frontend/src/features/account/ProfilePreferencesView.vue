@@ -2,21 +2,23 @@
 import { ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { getApiProblem } from '@/api/client'
-import { SITE_THEMES, type SiteTheme } from '@/composables/useSiteTheme'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
-const interfaceTheme = ref<SiteTheme>('standard')
 const useOrganizationTheme = ref(true)
+const adaptInterfaceToOrganization = ref(false)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
 
 watch(
-  () => [auth.user?.interface_theme, auth.user?.use_organization_theme] as const,
-  ([theme, useTheme]) => {
-    interfaceTheme.value = theme ?? 'standard'
+  () => [
+    auth.user?.use_organization_theme,
+    auth.user?.adapt_interface_to_organization,
+  ] as const,
+  ([useTheme, adaptTheme]) => {
     useOrganizationTheme.value = useTheme ?? true
+    adaptInterfaceToOrganization.value = adaptTheme ?? false
   },
   { immediate: true },
 )
@@ -31,7 +33,9 @@ async function savePreferences(): Promise<void> {
     if (auth.user.account_type === 'customer') {
       await auth.updatePreferences({ use_organization_theme: useOrganizationTheme.value })
     } else {
-      await auth.updatePreferences({ interface_theme: interfaceTheme.value })
+      await auth.updatePreferences({
+        adapt_interface_to_organization: adaptInterfaceToOrganization.value,
+      })
     }
     message.value = 'Настройки интерфейса сохранены.'
   } catch (requestError) {
@@ -50,7 +54,7 @@ async function savePreferences(): Promise<void> {
         Управляйте тем, на каких страницах применять оформление организации.
       </p>
       <p v-else class="profile-preferences__hint">
-        Эта тема применяется к вашему интерфейсу и не меняет оформление страниц для клиентов.
+        Выберите оформление интерфейса владельца.
       </p>
 
       <label v-if="auth.user?.account_type === 'customer'" class="profile-preferences__toggle">
@@ -64,13 +68,16 @@ async function savePreferences(): Promise<void> {
         </span>
       </label>
 
-      <label v-else class="profile-preferences__field">
-        <span>Тема моего интерфейса</span>
-        <select v-model="interfaceTheme">
-          <option v-for="theme in SITE_THEMES" :key="theme.id" :value="theme.id">
-            {{ theme.name }}
-          </option>
-        </select>
+      <label v-else class="profile-preferences__toggle">
+        <input v-model="adaptInterfaceToOrganization" type="checkbox" />
+        <span>
+          <strong>Подстраивать интерфейс под стиль организации</strong>
+          <small>
+            Если выключено, интерфейс останется стандартным, а стиль организации будет применяться
+            на страницах «Главная» и «Записаться». Если включено — ко всему интерфейсу; в редакторе
+            используется тема выбранного черновика.
+          </small>
+        </span>
       </label>
 
       <p v-if="error" class="profile-preferences__message profile-preferences__message--error" role="alert">
@@ -120,23 +127,13 @@ async function savePreferences(): Promise<void> {
   width: 1.1rem;
 }
 
-.profile-preferences__toggle span,
-.profile-preferences__field {
+.profile-preferences__toggle span {
   display: grid;
   gap: .35rem;
 }
 
 .profile-preferences__toggle small {
   display: block;
-}
-
-.profile-preferences__field select {
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
-  border-radius: calc(var(--theme-radius) * .55);
-  color: var(--theme-text);
-  font: inherit;
-  padding: .7rem;
 }
 
 .profile-preferences__message {

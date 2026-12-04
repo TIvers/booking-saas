@@ -18,10 +18,12 @@ import type {
 } from '@/api/types'
 import { SITE_THEMES } from '@/composables/useSiteTheme'
 import { useTenantStore } from '@/stores/tenant'
+import { useAuthStore } from '@/stores/auth'
 import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
 import { organizationHoursLines } from '@/features/organization/organizationHours'
 
 const tenant = useTenantStore()
+const auth = useAuthStore()
 const page = ref<Pick<OrganizationPageDraft, 'theme' | 'blocks'> & { same_layout: boolean }>({
   theme: 'standard',
   same_layout: true,
@@ -1535,6 +1537,13 @@ async function publishPage(): Promise<void> {
 }
 
 watch(() => tenant.slug, loadPage, { immediate: true })
+watch(
+  () => [page.value.theme, auth.user?.adapt_interface_to_organization] as const,
+  ([theme, adaptInterface]) => {
+    if (adaptInterface) document.documentElement.dataset.siteTheme = theme
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
   window.addEventListener('dragover', trackDragPointer)

@@ -48,9 +48,9 @@ const emit = defineEmits<{
 
 .staff-card {
   align-items: center;
-  background: #fff;
-  border: 1px solid #e1e9e2;
-  border-radius: 0.95rem;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 50%;
   color: inherit;
   cursor: pointer;
   display: flex;
@@ -62,18 +62,15 @@ const emit = defineEmits<{
 
 .staff-card:hover,
 .staff-card--selected {
-  border-color: #477a69;
-}
-
-.staff-card--selected {
-  box-shadow: 0 0 0 3px #477a6918;
+  background: var(--theme-surface-strong);
+  border-color: var(--theme-primary);
 }
 
 .staff-card__avatar {
   align-items: center;
-  background: #e9f0e9;
-  border-radius: 50%;
-  color: #365e4e;
+  background: var(--theme-surface-strong);
+  border-radius: var(--theme-radius);
+  color: var(--theme-primary);
   display: inline-flex;
   flex: 0 0 2.65rem;
   font-size: 1rem;
@@ -90,33 +87,33 @@ const emit = defineEmits<{
 }
 
 .staff-card__content strong {
-  color: #25392e;
+  color: var(--theme-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .staff-card__content small {
-  color: #728078;
+  color: var(--theme-muted);
 }
 
 .staff-card__check {
-  color: #32735e;
+  color: var(--theme-primary);
   font-weight: 800;
   margin-left: auto;
 }
 
 .empty-state {
-  background: #f8faf7;
-  border: 1px dashed #cbd8ce;
-  border-radius: 1rem;
-  color: #64746a;
+  background: var(--theme-surface);
+  border: 1px dashed var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-muted);
   padding: 2rem;
   text-align: center;
 }
 
 .empty-state h3 {
-  color: #30493b;
+  color: var(--theme-text);
   margin: 0 0 0.4rem;
 }
 

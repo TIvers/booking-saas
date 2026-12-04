@@ -512,17 +512,13 @@ class AuthController
                 'use_organization_theme' => ['required', 'boolean'],
             ])
             : $request->validate([
-                'interface_theme' => [
-                    'required',
-                    'string',
-                    Rule::in(['standard', 'editorial', 'dark-bento', 'friendly', 'brutal']),
-                ],
+                'adapt_interface_to_organization' => ['required', 'boolean'],
             ]);
 
         if ($user->account_type === AccountType::Customer) {
             $user->use_organization_theme = $data['use_organization_theme'];
         } else {
-            $user->interface_theme = $data['interface_theme'];
+            $user->adapt_interface_to_organization = $data['adapt_interface_to_organization'];
         }
 
         $user->save();
@@ -531,6 +527,7 @@ class AuthController
             'data' => [
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,
+                'adapt_interface_to_organization' => (bool) $user->adapt_interface_to_organization,
             ],
         ]);
     }
@@ -1268,6 +1265,7 @@ class AuthController
                 'username' => $username,
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,
+                'adapt_interface_to_organization' => (bool) $user->adapt_interface_to_organization,
                 'has_password' => $user->password_set_at !== null,
                 'telegram_linked' => $user->identities()
                     ->where('provider', 'telegram')

@@ -36,6 +36,7 @@ class User extends Authenticatable
             'password_set_at' => 'datetime',
             'email_verification_pending' => 'boolean',
             'use_organization_theme' => 'boolean',
+            'adapt_interface_to_organization' => 'boolean',
             'password' => 'hashed',
         ];
     }

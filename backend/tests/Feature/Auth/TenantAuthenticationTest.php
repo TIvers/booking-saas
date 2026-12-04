@@ -157,7 +157,7 @@ it('authenticates a tenant member and returns the selected tenant context', func
         ->assertJsonPath('data.role', 'owner');
 });
 
-it('persists the organization interface theme preference', function () {
+it('persists whether the organization interface follows the page theme', function () {
     $tenant = TenantFixtures::createTenant('interface-preferences-tenant');
     $owner = TenantFixtures::createMember($tenant, [
         'email' => 'interface-owner@example.test',
@@ -172,15 +172,15 @@ it('persists the organization interface theme preference', function () {
         ->withHeaders($headers)
         ->withSession($session)
         ->putJson('/api/v1/auth/preferences', [
-            'interface_theme' => 'editorial',
+            'adapt_interface_to_organization' => true,
         ])
         ->assertOk()
-        ->assertJsonPath('data.interface_theme', 'editorial')
+        ->assertJsonPath('data.adapt_interface_to_organization', true)
         ->assertJsonPath('data.use_organization_theme', true);
 
     $this->getJson('/api/v1/auth/me')
         ->assertOk()
-        ->assertJsonPath('data.user.interface_theme', 'editorial');
+        ->assertJsonPath('data.user.adapt_interface_to_organization', true);
 });
 
 it('sends an email verification challenge before allowing an unverified organization account to sign in', function () {

@@ -69,28 +69,41 @@ watch(
     router.currentRoute.value.name,
     auth.role,
     auth.user?.account_type,
-    auth.user?.interface_theme,
     auth.user?.use_organization_theme,
+    auth.user?.adapt_interface_to_organization,
+    organizationTheme.value,
   ] as const,
-  ([slug, routeName, role, accountType, interfaceTheme, useOrganizationTheme]) => {
+  ([
+    slug,
+    routeName,
+    role,
+    accountType,
+    useOrganizationTheme,
+    adaptInterfaceToOrganization,
+    currentOrganizationTheme,
+  ]) => {
     if (!slug) {
       document.documentElement.dataset.siteTheme = accountType === 'organization'
-        ? interfaceTheme ?? 'standard'
+        ? 'standard'
         : getSavedSiteTheme()
       return
     }
 
     const alwaysOrganizationThemed = routeName === 'organization-home' || routeName === 'booking'
     if (alwaysOrganizationThemed) {
-      document.documentElement.dataset.siteTheme = organizationTheme.value
+      document.documentElement.dataset.siteTheme = currentOrganizationTheme
     } else if (role === 'customer') {
       document.documentElement.dataset.siteTheme = useOrganizationTheme
-        ? organizationTheme.value
+        ? currentOrganizationTheme
         : getSavedSiteTheme()
-    } else if (role) {
-      document.documentElement.dataset.siteTheme = interfaceTheme ?? 'standard'
+    } else if (accountType === 'organization') {
+      if (!adaptInterfaceToOrganization) {
+        document.documentElement.dataset.siteTheme = 'standard'
+      } else if (routeName !== 'manage-organization-page') {
+        document.documentElement.dataset.siteTheme = currentOrganizationTheme
+      }
     } else {
-      document.documentElement.dataset.siteTheme = organizationTheme.value
+      document.documentElement.dataset.siteTheme = currentOrganizationTheme
     }
   },
   { immediate: true },
@@ -521,7 +534,7 @@ onMounted(() => {
   --theme-radius: 0;
   --theme-shadow: 6px 6px 0 #171717;
   --theme-heading-font: Impact, "Arial Black", Inter, sans-serif;
-  --theme-body-font: "Courier New", monospace;
+  --theme-body-font: Inter, "Segoe UI", Arial, sans-serif;
 }
 
 :root[data-site-theme="dark-bento"] .marketplace {
@@ -799,6 +812,52 @@ onMounted(() => {
   border: 3px solid var(--theme-border);
   border-radius: 0;
   box-shadow: 8px 8px 0 var(--theme-border);
+}
+:root[data-site-theme="brutal"] .booking-page *,
+:root[data-site-theme="brutal"] .booking-page *::before,
+:root[data-site-theme="brutal"] .booking-page *::after {
+  border-radius: 0;
+}
+:root[data-site-theme="brutal"] .booking-hero::before {
+  background: var(--theme-accent);
+}
+:root[data-site-theme="brutal"] .booking-hero {
+  color: var(--theme-text);
+}
+:root[data-site-theme="brutal"] .booking-page .primary-button,
+:root[data-site-theme="brutal"] .booking-page .service-card__select {
+  background: var(--theme-accent);
+  border: 2px solid var(--theme-border);
+  box-shadow: 4px 4px 0 var(--theme-border);
+  color: var(--theme-text);
+  font-family: var(--theme-body-font);
+  text-transform: uppercase;
+}
+:root[data-site-theme="brutal"] .booking-page h1,
+:root[data-site-theme="brutal"] .booking-page h2 {
+  font-family: var(--theme-heading-font);
+}
+:root[data-site-theme="brutal"] .booking-page .stepper__item,
+:root[data-site-theme="brutal"] .booking-page .section-heading__subtitle,
+:root[data-site-theme="brutal"] .booking-page .section-heading__meta,
+:root[data-site-theme="brutal"] .booking-page .service-card__description,
+:root[data-site-theme="brutal"] .booking-page .service-card__duration,
+:root[data-site-theme="brutal"] .booking-page .service-card__deposit,
+:root[data-site-theme="brutal"] .booking-page .date-field span,
+:root[data-site-theme="brutal"] .booking-page .slot-message,
+:root[data-site-theme="brutal"] .booking-page .timezone-note,
+:root[data-site-theme="brutal"] .booking-page .staff-card__content small {
+  color: #404a43;
+}
+:root[data-site-theme="brutal"] .booking-page .stepper__item--active,
+:root[data-site-theme="brutal"] .booking-page .stepper__item--done {
+  color: var(--theme-primary);
+}
+:root[data-site-theme="brutal"] .booking-page .slot-message--error {
+  color: #8d322c;
+}
+:root[data-site-theme="brutal"] .booking-page .stepper__label {
+  font-weight: 750;
 }
 :root[data-site-theme="brutal"] .profile-layout__menu a.router-link-active,
 :root[data-site-theme="brutal"] .booking-card__status {

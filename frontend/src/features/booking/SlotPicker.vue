@@ -76,24 +76,25 @@ const emit = defineEmits<{
 }
 
 .date-field span {
-  color: #354a40;
+  color: var(--theme-text);
   font-size: 0.9rem;
   font-weight: 650;
 }
 
 .date-field input {
-  background: #fff;
-  border: 1px solid #d5dfd8;
-  border-radius: 0.7rem;
-  color: #1b2c24;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
   font: inherit;
   min-height: 2.85rem;
   padding: 0.6rem 0.75rem;
 }
 
 .date-field input:focus {
-  border-color: #568073;
-  outline: 3px solid #5680732b;
+  border-color: var(--theme-primary);
+  outline: 3px solid var(--theme-primary);
+  outline-offset: 1px;
 }
 
 .slot-grid {
@@ -103,10 +104,10 @@ const emit = defineEmits<{
 }
 
 .slot-option {
-  background: #fff;
-  border: 1px solid #dce5de;
-  border-radius: 0.7rem;
-  color: #354c40;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
@@ -115,20 +116,16 @@ const emit = defineEmits<{
 
 .slot-option:hover,
 .slot-option--selected {
-  background: #eaf2ec;
-  border-color: #477a69;
-  color: #204c43;
-}
-
-.slot-option--selected {
-  box-shadow: 0 0 0 2px #477a6925;
+  background: var(--theme-surface-strong);
+  border-color: var(--theme-primary);
+  color: var(--theme-primary);
 }
 
 .slot-message {
   align-items: center;
-  background: #f7f9f6;
-  border-radius: 0.8rem;
-  color: #617067;
+  background: var(--theme-surface-strong);
+  border-radius: var(--theme-radius);
+  color: var(--theme-muted);
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
@@ -143,8 +140,8 @@ const emit = defineEmits<{
 
 .loading-dot {
   animation: pulse 1s ease-in-out infinite;
-  background: #568073;
-  border-radius: 50%;
+  background: var(--theme-primary);
+  border-radius: var(--theme-radius);
   height: 0.55rem;
   width: 0.55rem;
 }
@@ -152,7 +149,7 @@ const emit = defineEmits<{
 .text-button {
   background: transparent;
   border: 0;
-  color: #31574e;
+  color: var(--theme-primary);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
@@ -160,7 +157,7 @@ const emit = defineEmits<{
 }
 
 .timezone-note {
-  color: #7b877f;
+  color: var(--theme-muted);
   font-size: 0.8rem;
   margin: -0.5rem 0 0;
 }

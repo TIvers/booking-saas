@@ -211,6 +211,7 @@ class CustomerPortalController
             'data' => [
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,
+                'adapt_interface_to_organization' => (bool) $user->adapt_interface_to_organization,
             ],
         ]);
     }
@@ -450,6 +451,7 @@ class CustomerPortalController
                 'username' => $user->username,
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,
+                'adapt_interface_to_organization' => (bool) $user->adapt_interface_to_organization,
                 'has_password' => $user->password_set_at !== null,
                 'telegram_linked' => $user->identities()->where('provider', 'telegram')->exists(),
                 'google_linked' => $user->identities()->where('provider', 'google')->exists(),

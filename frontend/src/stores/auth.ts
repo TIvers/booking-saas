@@ -15,6 +15,7 @@ export interface AuthUser {
   username: string | null
   interface_theme: SiteTheme
   use_organization_theme: boolean
+  adapt_interface_to_organization: boolean
   has_password: boolean
   telegram_linked: boolean
   google_linked: boolean
@@ -447,14 +448,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updatePreferences(
-    preferences: { interface_theme: SiteTheme } | { use_organization_theme: boolean },
+    preferences: { use_organization_theme: boolean }
+      | { adapt_interface_to_organization: boolean },
   ): Promise<void> {
     const endpoint = user.value?.account_type === 'customer' && !useTenantStore().slug
       ? '/customer/auth/preferences'
       : '/auth/preferences'
     const response = await api.put<ApiResponse<Pick<
       AuthUser,
-      'interface_theme' | 'use_organization_theme'
+      'interface_theme' | 'use_organization_theme' | 'adapt_interface_to_organization'
     >>>(endpoint, preferences)
     if (user.value) Object.assign(user.value, response.data.data)
   }

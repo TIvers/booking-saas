@@ -77,17 +77,17 @@ const emit = defineEmits<{
 }
 
 .service-card {
-  background: #fff;
-  border: 1px solid #e1e9e2;
-  border-radius: 1rem;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
   min-width: 0;
   padding: 1.15rem;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .service-card--selected {
-  border-color: #477a69;
-  box-shadow: 0 0 0 3px #477a6918;
+  background: var(--theme-surface-strong);
+  border-color: var(--theme-primary);
 }
 
 .service-card__top,
@@ -99,22 +99,22 @@ const emit = defineEmits<{
 }
 
 .service-card h3 {
-  color: #23392d;
+  color: var(--theme-text);
   font-size: 1.03rem;
   margin: 0;
 }
 
 .service-card__description {
-  color: #748078;
+  color: var(--theme-muted);
   font-size: 0.88rem;
   line-height: 1.45;
   margin: 0.4rem 0 0;
 }
 
 .service-card__duration {
-  background: #f0f4f0;
-  border-radius: 99px;
-  color: #597067;
+  background: var(--theme-surface-strong);
+  border-radius: var(--theme-radius);
+  color: var(--theme-muted);
   flex: 0 0 auto;
   font-size: 0.78rem;
   padding: 0.3rem 0.55rem;
@@ -122,7 +122,7 @@ const emit = defineEmits<{
 
 .service-card__bottom {
   align-items: center;
-  border-top: 1px solid #edf1ed;
+  border-top: 1px solid var(--theme-border);
   margin-top: 1rem;
   padding-top: 0.9rem;
 }
@@ -133,20 +133,20 @@ const emit = defineEmits<{
 }
 
 .service-card__bottom strong {
-  color: #203d31;
+  color: var(--theme-text);
   font-size: 1.02rem;
 }
 
 .service-card__deposit {
-  color: #806344;
+  color: var(--theme-muted);
   font-size: 0.78rem;
 }
 
 .service-card__select {
-  background: #eaf1ec;
+  background: var(--theme-primary);
   border: 0;
-  border-radius: 0.65rem;
-  color: #285447;
+  border-radius: var(--theme-radius);
+  color: var(--theme-page);
   cursor: pointer;
   flex: 0 0 auto;
   font: inherit;
@@ -157,33 +157,33 @@ const emit = defineEmits<{
 }
 
 .service-card__select:not(:disabled):hover {
-  background: #dce9df;
+  filter: brightness(0.92);
 }
 
 .service-card__select:disabled {
-  background: #f2f2ef;
-  color: #7d827e;
+  background: var(--theme-surface-strong);
+  color: var(--theme-muted);
   cursor: not-allowed;
 }
 
 .service-card__notice {
-  color: #896f4f;
+  color: var(--theme-muted);
   font-size: 0.8rem;
   line-height: 1.45;
   margin: 0.8rem 0 0;
 }
 
 .empty-state {
-  background: #f8faf7;
-  border: 1px dashed #cbd8ce;
-  border-radius: 1rem;
-  color: #64746a;
+  background: var(--theme-surface);
+  border: 1px dashed var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-muted);
   padding: 2rem;
   text-align: center;
 }
 
 .empty-state h3 {
-  color: #30493b;
+  color: var(--theme-text);
   margin: 0 0 0.4rem;
 }
 
