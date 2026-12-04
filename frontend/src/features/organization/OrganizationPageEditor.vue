@@ -52,6 +52,7 @@ const dragOverRowId = ref<string | null>(null)
 const dragOverPartnerIndex = ref<number | null>(null)
 const dragPreviewStyle = ref<Record<string, string>>({})
 const schematicBlockStyles = ref<Record<string, Record<string, string>>>({})
+const dragOriginalBlockBounds = ref<Record<string, Omit<DragBlockBounds, 'right' | 'bottom'>>>({})
 const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const activePanelTab = ref<'blocks' | 'media' | 'style' | 'templates'>('blocks')
 const activeEditorDrawer = ref<'blocks' | 'settings' | null>(null)
@@ -118,6 +119,14 @@ function blockTypeLabel(type: OrganizationPageBlockType): string {
 }
 
 type PageTemplateBlock = Omit<OrganizationPageBlock, 'id'>
+type DragBlockBounds = {
+  top: number
+  right: number
+  bottom: number
+  left: number
+  width: number
+  height: number
+}
 
 const pageTemplates = computed(() => {
   const organizationName = tenant.tenant?.name ?? 'Наша организация'
@@ -874,7 +883,9 @@ function captureSchematicBlockStyles(): void {
   if (!preview) return
 
   const styles: Record<string, Record<string, string>> = {}
+  const originalBounds: Record<string, Omit<DragBlockBounds, 'right' | 'bottom'>> = {}
   const blockElements = Array.from(preview.querySelectorAll<HTMLElement>('.preview-block'))
+  const previewBounds = preview.getBoundingClientRect()
 
   for (const element of blockElements) {
     const block = page.value.blocks[Number(element.dataset.blockIndex)]
@@ -886,9 +897,48 @@ function captureSchematicBlockStyles(): void {
       height: `${bounds.height}px`,
       width: `${bounds.width}px`,
     }
+    originalBounds[block.id] = {
+      top: bounds.top - previewBounds.top - preview.clientTop + preview.scrollTop,
+      left: bounds.left - previewBounds.left - preview.clientLeft + preview.scrollLeft,
+      width: bounds.width,
+      height: bounds.height,
+    }
   }
 
+  dragOriginalBlockBounds.value = originalBounds
   schematicBlockStyles.value = styles
+}
+
+function getDragBaselineBounds(
+  element: HTMLElement,
+  preview: HTMLElement,
+  previewBounds: DOMRect,
+): DragBlockBounds {
+  const index = Number(element.dataset.blockIndex)
+  const block = page.value.blocks[index]
+  const originalBounds = block ? dragOriginalBlockBounds.value[block.id] : undefined
+  if (!originalBounds) {
+    const bounds = element.getBoundingClientRect()
+    return {
+      top: bounds.top,
+      right: bounds.right,
+      bottom: bounds.bottom,
+      left: bounds.left,
+      width: bounds.width,
+      height: bounds.height,
+    }
+  }
+
+  const top = previewBounds.top + preview.clientTop + originalBounds.top - preview.scrollTop
+  const left = previewBounds.left + preview.clientLeft + originalBounds.left - preview.scrollLeft
+  return {
+    top,
+    right: left + originalBounds.width,
+    bottom: top + originalBounds.height,
+    left,
+    width: originalBounds.width,
+    height: originalBounds.height,
+  }
 }
 
 function getEdgeScrollStep(position: number, start: number, end: number): number {
@@ -994,7 +1044,7 @@ function updateDropPosition(event: DragEvent): void {
   const potentialPartner = partnerPosition
     ? visibleBlocks.find((block) => {
         if (!block.classList.contains(`preview-block--position-${partnerPosition}`)) return false
-        const bounds = block.getBoundingClientRect()
+        const bounds = getDragBaselineBounds(block, preview, previewBounds)
         const snapDistance = Math.max(14, Math.min(28, bounds.height * 0.18))
         return Math.abs(event.clientY - (bounds.top + bounds.height / 2)) <= snapDistance
       })
@@ -1005,11 +1055,13 @@ function updateDropPosition(event: DragEvent): void {
         block.dataset.rowId === partnerRowId
         && block.classList.contains(`preview-block--position-${dragOverPosition.value}`))
     : false
-  const partnerBounds = potentialPartner?.getBoundingClientRect()
+  const partnerBounds = potentialPartner
+    ? getDragBaselineBounds(potentialPartner, preview, previewBounds)
+    : undefined
   const targetSideOccupied = partnerBounds
     ? visibleBlocks.some((block) => {
         if (!block.classList.contains(`preview-block--position-${dragOverPosition.value}`)) return false
-        const bounds = block.getBoundingClientRect()
+        const bounds = getDragBaselineBounds(block, preview, previewBounds)
         return bounds.top < partnerBounds.bottom && bounds.bottom > partnerBounds.top
       })
     : false
@@ -1023,7 +1075,7 @@ function updateDropPosition(event: DragEvent): void {
         block.classList.contains(`preview-block--position-${dragOverPosition.value}`)
         || block.classList.contains('preview-block--position-full'))
   const isBelowPointer = (block: HTMLElement): boolean => {
-    const bounds = block.getBoundingClientRect()
+    const bounds = getDragBaselineBounds(block, preview, previewBounds)
     return event.clientY < bounds.top + bounds.height / 2
   }
   const insertionBlock = partnerBlock ?? preferredBlocks.find(isBelowPointer) ?? visibleBlocks.find(isBelowPointer)
@@ -1034,7 +1086,9 @@ function updateDropPosition(event: DragEvent): void {
 
   const sourceHeight = draggedBlockIndex.value === null
     ? 120
-    : blockElements[draggedBlockIndex.value]?.offsetHeight ?? 120
+    : dragOriginalBlockBounds.value[page.value.blocks[draggedBlockIndex.value]?.id ?? '']?.height
+      ?? blockElements[draggedBlockIndex.value]?.offsetHeight
+      ?? 120
   const height = Math.max(72, sourceHeight)
   const isSidePosition = previewMode.value === 'desktop' && dragOverPosition.value !== 'full'
   const width = isSidePosition
@@ -1112,6 +1166,7 @@ function clearDragState(): void {
   dragOverPartnerIndex.value = null
   dragPreviewStyle.value = {}
   schematicBlockStyles.value = {}
+  dragOriginalBlockBounds.value = {}
 }
 
 function endDrag(): void {
