@@ -513,7 +513,6 @@ function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void
   }
   if (selectFirstBlock && !sameLayout) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
   else selectedBlockId.value = ''
-  applyPreviewTheme()
 }
 
 function setPreviewMode(mode: OrganizationPageVariant): void {
@@ -1394,10 +1393,6 @@ function removeSelectedBlock(): void {
   selectedBlockId.value = page.value.blocks[Math.min(index, page.value.blocks.length - 1)]?.id ?? ''
 }
 
-function applyPreviewTheme(): void {
-  document.documentElement.dataset.siteTheme = page.value.theme
-}
-
 async function loadPage(): Promise<void> {
   if (!tenant.slug) return
   loading.value = true
@@ -1548,7 +1543,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('dragover', trackDragPointer)
   stopDragAutoScroll()
-  if (tenant.slug) document.documentElement.dataset.siteTheme = 'standard'
 })
 </script>
 
@@ -1829,7 +1823,7 @@ onBeforeUnmount(() => {
             :aria-pressed="page.theme === theme.id"
             :aria-label="theme.name"
             :title="theme.name"
-            @click="page.theme = theme.id; applyPreviewTheme()"
+            @click="page.theme = theme.id"
           >
             <span class="theme-choice__swatch" aria-hidden="true"><i></i><i></i><i></i></span>
             <span><strong>{{ theme.name }}</strong><small>{{ theme.description }}</small></span>
@@ -1933,6 +1927,7 @@ onBeforeUnmount(() => {
             ref="previewElement"
             class="page-preview"
             :class="`page-preview--${previewMode}`"
+            :data-site-theme="page.theme"
             @dragenter="updateDropPosition"
             @dragover="updateDropPosition"
             @drop="dropAtCurrentPosition"
@@ -2451,8 +2446,7 @@ onBeforeUnmount(() => {
 .preview-block__drag-label { font-size: .75rem; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
 .preview-block--dragging { opacity: 0; pointer-events: none; position: absolute; }
 
-:global(:root[data-site-theme="brutal"]) .editor-panel,
-:global(:root[data-site-theme="brutal"]) .page-preview {
+:global(:root[data-site-theme="brutal"]) .editor-panel {
   border: 3px solid var(--theme-border);
   border-radius: 0;
   box-shadow: 7px 7px 0 var(--theme-border);
@@ -2463,7 +2457,11 @@ onBeforeUnmount(() => {
 :global(:root[data-site-theme="brutal"]) .draft-manager__actions button {
   border-radius: 0;
 }
-:global(:root[data-site-theme="brutal"]) .preview-block,
+:global(.page-preview[data-site-theme="brutal"]) {
+  border: 3px solid var(--theme-border);
+  border-radius: 0;
+  box-shadow: 7px 7px 0 var(--theme-border);
+}
 :global(:root[data-site-theme="brutal"]) .palette-block,
 :global(:root[data-site-theme="brutal"]) .page-template,
 :global(:root[data-site-theme="brutal"]) .media-library,
@@ -2475,19 +2473,22 @@ onBeforeUnmount(() => {
 :global(:root[data-site-theme="brutal"]) .editor-field select {
   border-radius: 0;
 }
-:global(:root[data-site-theme="brutal"]) .preview-block--heading {
+:global(.page-preview[data-site-theme="brutal"]) .preview-block {
+  border-radius: 0;
+}
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--heading {
   background: var(--theme-accent);
   border: 3px solid var(--theme-border);
 }
-:global(:root[data-site-theme="dark-bento"]) .preview-block--heading,
-:global(:root[data-site-theme="dark-bento"]) .preview-block--text,
-:global(:root[data-site-theme="dark-bento"]) .preview-block--services {
+:global(.page-preview[data-site-theme="dark-bento"]) .preview-block--heading,
+:global(.page-preview[data-site-theme="dark-bento"]) .preview-block--text,
+:global(.page-preview[data-site-theme="dark-bento"]) .preview-block--services {
   background: var(--theme-surface-strong);
 }
-:global(:root[data-site-theme="friendly"]) .preview-block--heading {
+:global(.page-preview[data-site-theme="friendly"]) .preview-block--heading {
   border-radius: 2rem;
 }
-:global(:root[data-site-theme="editorial"]) .preview-block--heading h1 {
+:global(.page-preview[data-site-theme="editorial"]) .preview-block--heading h1 {
   font-style: italic;
   font-weight: 500;
 }

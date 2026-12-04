@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse } from '@/api/types'
+import type { ApiResponse, OrganizationPageContent } from '@/api/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
@@ -10,7 +10,7 @@ import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
 import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
-import { applySavedSiteTheme, getSavedSiteTheme } from '@/composables/useSiteTheme'
+import { getSavedSiteTheme, type SiteTheme } from '@/composables/useSiteTheme'
 
 const auth = useAuthStore()
 const tenant = useTenantStore()
@@ -38,13 +38,60 @@ const navigationReady = computed(() => {
 const ready = computed(() => !tenant.loading)
 const authError = ref('')
 let supportRealtime: SupportRealtimeConnection | null = null
+let tenantThemeRequest = 0
+const organizationTheme = ref<SiteTheme>('standard')
 
 watch(
   () => tenant.slug,
-  (slug) => {
-    document.documentElement.dataset.siteTheme = slug
-      ? 'standard'
-      : getSavedSiteTheme()
+  async (slug) => {
+    const requestId = ++tenantThemeRequest
+    if (!slug) {
+      organizationTheme.value = 'standard'
+      return
+    }
+
+    organizationTheme.value = 'standard'
+    try {
+      const response = await api.get<ApiResponse<OrganizationPageContent>>('/organization-page')
+      if (requestId !== tenantThemeRequest || tenant.slug !== slug) return
+
+      organizationTheme.value = response.data.data.theme
+    } catch (requestError) {
+      if (requestId !== tenantThemeRequest || tenant.slug !== slug) return
+      console.error('Unable to load organization page theme:', requestError)
+    }
+  },
+  { immediate: true },
+)
+watch(
+  () => [
+    tenant.slug,
+    router.currentRoute.value.name,
+    auth.role,
+    auth.user?.account_type,
+    auth.user?.interface_theme,
+    auth.user?.use_organization_theme,
+  ] as const,
+  ([slug, routeName, role, accountType, interfaceTheme, useOrganizationTheme]) => {
+    if (!slug) {
+      document.documentElement.dataset.siteTheme = accountType === 'organization'
+        ? interfaceTheme ?? 'standard'
+        : getSavedSiteTheme()
+      return
+    }
+
+    const alwaysOrganizationThemed = routeName === 'organization-home' || routeName === 'booking'
+    if (alwaysOrganizationThemed) {
+      document.documentElement.dataset.siteTheme = organizationTheme.value
+    } else if (role === 'customer') {
+      document.documentElement.dataset.siteTheme = useOrganizationTheme
+        ? organizationTheme.value
+        : getSavedSiteTheme()
+    } else if (role) {
+      document.documentElement.dataset.siteTheme = interfaceTheme ?? 'standard'
+    } else {
+      document.documentElement.dataset.siteTheme = organizationTheme.value
+    }
   },
   { immediate: true },
 )
@@ -233,7 +280,6 @@ watch(
 
 onBeforeUnmount(() => supportRealtime?.close())
 onMounted(() => {
-  applySavedSiteTheme()
   loadMainTelegramBot()
 })
 </script>
@@ -393,7 +439,8 @@ onMounted(() => {
 }
 
 :root,
-:root[data-site-theme="standard"] {
+:root[data-site-theme="standard"],
+[data-site-theme="standard"] {
   --theme-page: #f5f7f3;
   --theme-surface: #ffffff;
   --theme-surface-strong: #f1f5f1;
@@ -409,7 +456,8 @@ onMounted(() => {
   --theme-body-font: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
-:root[data-site-theme="editorial"] {
+:root[data-site-theme="editorial"],
+[data-site-theme="editorial"] {
   --theme-page: #f1eee5;
   --theme-surface: #fffef9;
   --theme-surface-strong: #e7ece6;
@@ -425,7 +473,8 @@ onMounted(() => {
   --theme-body-font: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-:root[data-site-theme="dark-bento"] {
+:root[data-site-theme="dark-bento"],
+[data-site-theme="dark-bento"] {
   --theme-page: #071226;
   --theme-surface: #101b31;
   --theme-surface-strong: #17263f;
@@ -441,7 +490,8 @@ onMounted(() => {
   --theme-body-font: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-:root[data-site-theme="friendly"] {
+:root[data-site-theme="friendly"],
+[data-site-theme="friendly"] {
   --theme-page: #edf8f6;
   --theme-surface: #fffdf8;
   --theme-surface-strong: #d9eeea;
@@ -457,7 +507,8 @@ onMounted(() => {
   --theme-body-font: "Trebuchet MS", Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-:root[data-site-theme="brutal"] {
+:root[data-site-theme="brutal"],
+[data-site-theme="brutal"] {
   --theme-page: #f5f1df;
   --theme-surface: #fffdf2;
   --theme-surface-strong: #f4cf2f;

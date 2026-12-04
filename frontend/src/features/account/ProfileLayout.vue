@@ -10,7 +10,7 @@ const tenantSlug = computed(() =>
   typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : null,
 )
 
-function profileLocation(section: 'personal' | 'security' | 'orders') {
+function profileLocation(section: 'personal' | 'security' | 'orders' | 'preferences') {
   if (!tenantSlug.value) {
     return { name: `customer-profile-${section}` }
   }
@@ -49,6 +49,7 @@ function profileLocation(section: 'personal' | 'security' | 'orders') {
         >
           Записи
         </RouterLink>
+        <RouterLink :to="profileLocation('preferences')">Настройки интерфейса</RouterLink>
       </nav>
 
       <div class="profile-layout__section">

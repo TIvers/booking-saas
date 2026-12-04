@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
 import { useTenantStore } from '@/stores/tenant'
 import type { TenantRole } from '@/api/types'
+import type { SiteTheme } from '@/composables/useSiteTheme'
 
 export interface AuthUser {
   id: number
@@ -12,6 +13,8 @@ export interface AuthUser {
   email_verified: boolean
   phone: string | null
   username: string | null
+  interface_theme: SiteTheme
+  use_organization_theme: boolean
   has_password: boolean
   telegram_linked: boolean
   google_linked: boolean
@@ -443,6 +446,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function updatePreferences(
+    preferences: { interface_theme: SiteTheme } | { use_organization_theme: boolean },
+  ): Promise<void> {
+    const endpoint = user.value?.account_type === 'customer' && !useTenantStore().slug
+      ? '/customer/auth/preferences'
+      : '/auth/preferences'
+    const response = await api.put<ApiResponse<Pick<
+      AuthUser,
+      'interface_theme' | 'use_organization_theme'
+    >>>(endpoint, preferences)
+    if (user.value) Object.assign(user.value, response.data.data)
+  }
+
   async function updateUsername(username: string): Promise<void> {
     const endpoint = user.value?.account_type === 'customer'
       ? '/customer/auth/username'
@@ -489,6 +505,7 @@ export const useAuthStore = defineStore('auth', () => {
     verifyEmailLink,
     resendEmailVerification,
     updateProfile,
+    updatePreferences,
     updateUsername,
     logout,
   }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\Role;
 use App\Mail\VerifyAccountEmail;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\TenantFixtures;
@@ -154,6 +155,32 @@ it('authenticates a tenant member and returns the selected tenant context', func
         ->assertJsonPath('data.user.id', $user->getKey())
         ->assertJsonPath('data.user.account_type', 'organization')
         ->assertJsonPath('data.role', 'owner');
+});
+
+it('persists the organization interface theme preference', function () {
+    $tenant = TenantFixtures::createTenant('interface-preferences-tenant');
+    $owner = TenantFixtures::createMember($tenant, [
+        'email' => 'interface-owner@example.test',
+    ]);
+    $headers = [
+        'Origin' => 'http://localhost',
+        'X-Tenant' => (string) $tenant->getKey(),
+    ];
+    $session = [Auth::guard('web')->getName() => $owner->getAuthIdentifier()];
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->withSession($session)
+        ->putJson('/api/v1/auth/preferences', [
+            'interface_theme' => 'editorial',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.interface_theme', 'editorial')
+        ->assertJsonPath('data.use_organization_theme', true);
+
+    $this->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.interface_theme', 'editorial');
 });
 
 it('sends an email verification challenge before allowing an unverified organization account to sign in', function () {

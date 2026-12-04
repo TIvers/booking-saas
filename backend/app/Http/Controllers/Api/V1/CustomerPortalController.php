@@ -197,6 +197,24 @@ class CustomerPortalController
         ]);
     }
 
+    public function updatePreferences(Request $request): JsonResponse
+    {
+        $user = $this->customer($request);
+        $data = $request->validate([
+            'use_organization_theme' => ['required', 'boolean'],
+        ]);
+
+        $user->use_organization_theme = $data['use_organization_theme'];
+        $user->save();
+
+        return response()->json([
+            'data' => [
+                'interface_theme' => $user->interface_theme,
+                'use_organization_theme' => (bool) $user->use_organization_theme,
+            ],
+        ]);
+    }
+
     public function updateUsername(Request $request): JsonResponse
     {
         $user = $this->customer($request);
@@ -430,6 +448,8 @@ class CustomerPortalController
                 'email_verified' => $user->email_verified_at !== null,
                 'phone' => $user->phone,
                 'username' => $user->username,
+                'interface_theme' => $user->interface_theme,
+                'use_organization_theme' => (bool) $user->use_organization_theme,
                 'has_password' => $user->password_set_at !== null,
                 'telegram_linked' => $user->identities()->where('provider', 'telegram')->exists(),
                 'google_linked' => $user->identities()->where('provider', 'google')->exists(),

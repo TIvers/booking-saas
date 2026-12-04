@@ -112,6 +112,8 @@ Route::prefix('v1')
                 ->middleware('throttle:3,1');
             Route::put('/auth/profile', [CustomerPortalController::class, 'updateProfile'])
                 ->middleware('auth:sanctum');
+            Route::put('/auth/preferences', [CustomerPortalController::class, 'updatePreferences'])
+                ->middleware('auth:sanctum');
             Route::put('/auth/username', [CustomerPortalController::class, 'updateUsername'])
                 ->middleware('auth:sanctum');
             Route::put('/auth/email', [CustomerPortalController::class, 'updateEmail'])
@@ -197,6 +199,8 @@ Route::prefix('v1')
         Route::put('/auth/email', [AuthController::class, 'updateEmail'])
             ->middleware(['auth:sanctum', 'tenant.member', 'throttle:3,1']);
         Route::put('/auth/profile', [AuthController::class, 'updateProfile'])
+            ->middleware(['auth:sanctum', 'tenant.member']);
+        Route::put('/auth/preferences', [AuthController::class, 'updatePreferences'])
             ->middleware(['auth:sanctum', 'tenant.member']);
 
         Route::get('/locations', [LocationController::class, 'index']);

@@ -503,6 +503,38 @@ class AuthController
         ]);
     }
 
+    public function updatePreferences(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $data = $user->account_type === AccountType::Customer
+            ? $request->validate([
+                'use_organization_theme' => ['required', 'boolean'],
+            ])
+            : $request->validate([
+                'interface_theme' => [
+                    'required',
+                    'string',
+                    Rule::in(['standard', 'editorial', 'dark-bento', 'friendly', 'brutal']),
+                ],
+            ]);
+
+        if ($user->account_type === AccountType::Customer) {
+            $user->use_organization_theme = $data['use_organization_theme'];
+        } else {
+            $user->interface_theme = $data['interface_theme'];
+        }
+
+        $user->save();
+
+        return response()->json([
+            'data' => [
+                'interface_theme' => $user->interface_theme,
+                'use_organization_theme' => (bool) $user->use_organization_theme,
+            ],
+        ]);
+    }
+
     public function googleConfig(): JsonResponse
     {
         $clientId = config('services.google.client_id');
@@ -1234,6 +1266,8 @@ class AuthController
                 'email_verified' => $user->email_verified_at !== null,
                 'phone' => $user->phone,
                 'username' => $username,
+                'interface_theme' => $user->interface_theme,
+                'use_organization_theme' => (bool) $user->use_organization_theme,
                 'has_password' => $user->password_set_at !== null,
                 'telegram_linked' => $user->identities()
                     ->where('provider', 'telegram')

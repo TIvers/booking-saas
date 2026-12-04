@@ -108,6 +108,27 @@ it('allows a customer to manage their global profile and credentials', function 
         ->assertJsonPath('data.has_password', true);
 });
 
+it('persists whether a customer wants the organization theme on customer pages', function () {
+    $customer = BookingFixtures::bookable()['customer'];
+    $session = [Auth::guard('web')->getName() => $customer->getAuthIdentifier()];
+
+    $this->actingAs($customer)
+        ->withHeader('Origin', 'http://localhost')
+        ->withSession($session)
+        ->getJson('/api/v1/customer/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.use_organization_theme', true);
+
+    $this->putJson('/api/v1/customer/auth/preferences', [
+        'use_organization_theme' => false,
+    ])->assertOk()
+        ->assertJsonPath('data.use_organization_theme', false);
+
+    $this->getJson('/api/v1/customer/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.use_organization_theme', false);
+});
+
 it('shows customer bookings across organizations and provisions each membership', function () {
     $first = BookingFixtures::bookable();
     $second = BookingFixtures::bookable();

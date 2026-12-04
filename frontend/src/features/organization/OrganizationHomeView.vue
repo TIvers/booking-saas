@@ -119,16 +119,12 @@ onMounted(() => {
 
 watch(
   () => tenant.slug,
-  async () => {
-    await loadPage()
-    if (page.value) document.documentElement.dataset.siteTheme = page.value.theme
-  },
+  loadPage,
   { immediate: true },
 )
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateActiveVariant)
-  if (tenant.slug) document.documentElement.dataset.siteTheme = 'standard'
 })
 </script>
 

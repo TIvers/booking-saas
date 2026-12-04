@@ -5,6 +5,7 @@ import { usePlatformAuthStore } from '@/stores/platformAuth'
 import BookingWizard from '@/features/booking/BookingWizard.vue'
 import BookingSettingsView from '@/features/settings/BookingSettingsView.vue'
 import AccountView from '@/features/account/AccountView.vue'
+import ProfilePreferencesView from '@/features/account/ProfilePreferencesView.vue'
 import ProfileLayout from '@/features/account/ProfileLayout.vue'
 import BusinessScheduleView from '@/features/schedule/BusinessScheduleView.vue'
 import BookingsCalendar from '@/features/bookings/BookingsCalendar.vue'
@@ -115,6 +116,11 @@ export const router = createRouter({
           props: { section: 'security' },
         },
         {
+          path: 'preferences',
+          name: 'customer-profile-preferences',
+          component: ProfilePreferencesView,
+        },
+        {
           path: 'orders',
           name: 'customer-profile-orders',
           component: CustomerBookingsView,
@@ -186,6 +192,11 @@ export const router = createRouter({
           component: AccountView,
           props: { section: 'security' },
         },
+        {
+          path: 'preferences',
+          name: 'account-profile-preferences',
+          component: ProfilePreferencesView,
+        },
       ],
     },
     {
@@ -205,6 +216,11 @@ export const router = createRouter({
           name: 'customer-tenant-profile-security',
           component: AccountView,
           props: { section: 'security' },
+        },
+        {
+          path: 'preferences',
+          name: 'customer-tenant-profile-preferences',
+          component: ProfilePreferencesView,
         },
         {
           path: 'orders',
