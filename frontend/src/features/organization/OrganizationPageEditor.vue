@@ -892,14 +892,21 @@ function captureSchematicBlockStyles(): void {
     if (!block) continue
 
     const bounds = element.getBoundingClientRect()
+    const top = bounds.top - previewBounds.top - preview.clientTop + preview.scrollTop
+    const left = bounds.left - previewBounds.left - preview.clientLeft + preview.scrollLeft
     styles[block.id] = {
       boxSizing: 'border-box',
       height: `${bounds.height}px`,
+      left: `${left}px`,
+      margin: '0',
+      position: 'absolute',
+      top: `${top}px`,
       width: `${bounds.width}px`,
+      zIndex: '1',
     }
     originalBounds[block.id] = {
-      top: bounds.top - previewBounds.top - preview.clientTop + preview.scrollTop,
-      left: bounds.left - previewBounds.left - preview.clientLeft + preview.scrollLeft,
+      top,
+      left,
       width: bounds.width,
       height: bounds.height,
     }
@@ -939,6 +946,126 @@ function getDragBaselineBounds(
     width: originalBounds.width,
     height: originalBounds.height,
   }
+}
+
+function updateDragLayout(contentWidth: number, paddingLeft: number): void {
+  const isMobile = previewMode.value !== 'desktop'
+  const sourceIndex = draggedBlockIndex.value
+  const items = page.value.blocks.flatMap((block, index) => {
+    if (sourceIndex === index) return []
+
+    const bounds = dragOriginalBlockBounds.value[block.id]
+    if (!bounds) return []
+
+    const position = isMobile ? 'full' : block.position ?? 'full'
+    const width = position === 'full'
+      ? contentWidth
+      : Math.min(bounds.width, contentWidth / 2 - 6.4)
+
+    return [{
+      id: block.id,
+      rowId: block.row_id ?? block.id,
+      position,
+      width,
+      height: bounds.height,
+      placeholder: false,
+    }]
+  })
+
+  const insertionIndex = Math.max(0, Math.min(
+    items.length,
+    (dragOverIndex.value ?? page.value.blocks.length)
+      - (sourceIndex !== null && sourceIndex < (dragOverIndex.value ?? page.value.blocks.length) ? 1 : 0),
+  ))
+  const markerPosition = isMobile ? 'full' : dragOverPosition.value
+  const markerWidth = Number.parseFloat(dragPreviewStyle.value.width ?? '') || contentWidth
+  const markerHeight = Number.parseFloat(dragPreviewStyle.value.height ?? '') || 120
+  const markerRowId = dragOverPartnerIndex.value === null
+    ? '__drag-placeholder__'
+    : dragOverRowId.value ?? '__drag-placeholder__'
+  items.splice(insertionIndex, 0, {
+    id: '__drag-placeholder__',
+    rowId: markerRowId,
+    position: markerPosition,
+    width: markerWidth,
+    height: markerHeight,
+    placeholder: true,
+  })
+
+  const rowCounts = new Map<string, number>()
+  for (const item of items) {
+    rowCounts.set(item.rowId, (rowCounts.get(item.rowId) ?? 0) + 1)
+  }
+
+  const originalTops = Object.values(dragOriginalBlockBounds.value).map((bounds) => bounds.top)
+  const startTop = originalTops.length ? Math.min(...originalTops) : 0
+  const gap = 8
+  const columnBottoms = { left: startTop, right: startTop }
+  const styles: Record<string, Record<string, string>> = {}
+
+  const placeItem = (item: typeof items[number], top: number): void => {
+    const left = item.position === 'right'
+      ? paddingLeft + contentWidth - item.width
+      : paddingLeft
+    const style = {
+      boxSizing: 'border-box',
+      height: `${item.height}px`,
+      left: `${left}px`,
+      margin: '0',
+      position: 'absolute',
+      top: `${top}px`,
+      width: `${item.width}px`,
+      zIndex: item.placeholder ? '2' : '1',
+    }
+
+    if (item.placeholder) dragPreviewStyle.value = style
+    else styles[item.id] = style
+  }
+
+  let index = 0
+  while (index < items.length) {
+    const item = items[index]
+    if (!item) break
+
+    if (item.position === 'full') {
+      const top = Math.max(columnBottoms.left, columnBottoms.right)
+      placeItem(item, top)
+      const bottom = top + item.height + gap
+      columnBottoms.left = bottom
+      columnBottoms.right = bottom
+      index++
+      continue
+    }
+
+    const side = item.position
+    const next = items[index + 1]
+    const isPaired = Boolean(
+      next
+      && next.rowId === item.rowId
+      && rowCounts.get(item.rowId) === 2
+      && next.position !== 'full'
+      && next.position !== side,
+    )
+
+    if (isPaired && next) {
+      const top = Math.max(columnBottoms.left, columnBottoms.right)
+      placeItem(item, top)
+      placeItem(next, top)
+      columnBottoms.left = top + (item.position === 'left' ? item.height : next.height) + gap
+      columnBottoms.right = top + (item.position === 'right' ? item.height : next.height) + gap
+      index += 2
+      continue
+    }
+
+    const top = item.placeholder && needsDropTargetRowStart()
+      ? Math.max(columnBottoms.left, columnBottoms.right)
+      : columnBottoms[side]
+    placeItem(item, top)
+    columnBottoms[side] = top + item.height + gap
+    index++
+  }
+
+  schematicBlockStyles.value = styles
 }
 
 function getEdgeScrollStep(position: number, start: number, end: number): number {
@@ -1100,6 +1227,7 @@ function updateDropPosition(event: DragEvent): void {
     height: `${height}px`,
     width: `${width}px`,
   }
+  updateDragLayout(contentWidth, paddingLeft)
 }
 
 function dropAtCurrentPosition(event: DragEvent): void {
@@ -1704,7 +1832,7 @@ onBeforeUnmount(() => {
 
             <template v-for="(block, index) in page.blocks" :key="block.id">
               <button
-                v-if="dragOverIndex === index && draggedBlockIndex !== index"
+                v-if="dragOverIndex === index"
                 class="drop-target"
                 :class="{
                   'drop-target--active': dragOverIndex === index,
