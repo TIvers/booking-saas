@@ -61,6 +61,9 @@ const previewMode = ref<'desktop' | 'mobile' | 'telegram'>('desktop')
 const activePanelTab = ref<'blocks' | 'media' | 'style' | 'templates'>('blocks')
 const activeEditorDrawer = ref<'blocks' | 'settings' | null>(null)
 const isDragInProgress = computed(() => draggedBlockIndex.value !== null || draggedBlockType.value !== null)
+const isLayoutReadOnly = computed(() =>
+  page.value.same_layout && previewMode.value !== 'desktop',
+)
 const DRAG_SCROLL_EDGE_SIZE = 88
 const DRAG_SCROLL_MAX_STEP = 18
 let dragPointerPosition: { x: number; y: number } | null = null
@@ -468,61 +471,18 @@ function normalizedLayouts(
   }
 }
 
-function synchronizeLayoutArrangement(
-  source: OrganizationPageBlock[],
-  target: OrganizationPageBlock[],
-): OrganizationPageBlock[] {
-  const targetById = new Map(target.map((block) => [block.id, block]))
-  if (!source.some((block) => targetById.has(block.id))) {
-    const aligned = source.flatMap((sourceBlock, index) => {
-      const targetBlock = target[index]
-      return targetBlock
-        ? [{
-            ...targetBlock,
-            position: sourceBlock.position ?? 'full',
-            row_id: sourceBlock.row_id ?? sourceBlock.id,
-          }]
-        : []
-    })
-    return [...aligned, ...target.slice(source.length)]
-  }
-
-  const synchronizedIds = new Set<string>()
-  const synchronized = source.flatMap((sourceBlock) => {
-    const targetBlock = targetById.get(sourceBlock.id)
-    if (!targetBlock) return []
-
-    synchronizedIds.add(sourceBlock.id)
-    return [{
-      ...targetBlock,
-      position: sourceBlock.position ?? 'full',
-      row_id: sourceBlock.row_id ?? sourceBlock.id,
-    }]
-  })
-
-  return [
-    ...synchronized,
-    ...target.filter((block) => !synchronizedIds.has(block.id)),
-  ]
-}
-
 function applyLayoutSharing(
   value: OrganizationPageLayouts,
   sourceVariant: OrganizationPageVariant,
   sameLayout: boolean,
 ): OrganizationPageLayouts {
   if (sameLayout) {
-    for (const variant of ['desktop', 'mobile', 'telegram'] as const) {
-      if (variant !== sourceVariant) {
-        value[variant] = synchronizeLayoutArrangement(value[sourceVariant], value[variant])
-      }
-    }
-  } else if (sourceVariant !== 'desktop') {
+    value.mobile = cloneBlocks(value.desktop)
+    value.telegram = cloneBlocks(value.desktop)
+  } else if (sourceVariant === 'mobile' || sourceVariant === 'telegram') {
+    const source = value[sourceVariant]
     const otherMobileVariant = sourceVariant === 'mobile' ? 'telegram' : 'mobile'
-    value[otherMobileVariant] = synchronizeLayoutArrangement(
-      value[sourceVariant],
-      value[otherMobileVariant],
-    )
+    value[otherMobileVariant] = cloneBlocks(source)
   }
 
   return value
@@ -550,7 +510,8 @@ function loadDraft(draft: OrganizationPageDraft, selectFirstBlock = false): void
     same_layout: sameLayout,
     blocks: cloneBlocks(layouts.value[previewMode.value]),
   }
-  if (selectFirstBlock) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
+  if (selectFirstBlock && !sameLayout) selectedBlockId.value = page.value.blocks[0]?.id ?? ''
+  else selectedBlockId.value = ''
   applyPreviewTheme()
 }
 
@@ -569,6 +530,8 @@ function setPreviewMode(mode: OrganizationPageVariant): void {
 
 function updateLayoutSharing(): void {
   layouts.value = currentLayouts()
+  page.value.blocks = cloneBlocks(layouts.value[previewMode.value])
+  selectedBlockId.value = ''
 }
 
 function imageSource(imageId: string): string {
@@ -1199,6 +1162,11 @@ function stopDragAutoScroll(): void {
 }
 
 function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): void {
+  if (isLayoutReadOnly.value) {
+    event.preventDefault()
+    return
+  }
+
   captureSchematicBlockStyles()
   draggedBlockType.value = type
   dragOverIndex.value = null
@@ -1211,6 +1179,11 @@ function startPaletteDrag(event: DragEvent, type: OrganizationPageBlockType): vo
 }
 
 function startBlockDrag(event: DragEvent, index: number): void {
+  if (isLayoutReadOnly.value) {
+    event.preventDefault()
+    return
+  }
+
   captureSchematicBlockStyles()
   draggedBlockIndex.value = index
   dragOverIndex.value = null
@@ -1223,6 +1196,7 @@ function startBlockDrag(event: DragEvent, index: number): void {
 }
 
 function updateDropPosition(event: DragEvent): void {
+  if (isLayoutReadOnly.value) return
   event.preventDefault()
   if (!draggedBlockType.value && draggedBlockIndex.value === null) return
 
@@ -1313,6 +1287,7 @@ function dropAtCurrentPosition(event: DragEvent): void {
 
 function dropAt(index: number, event: DragEvent): void {
   event.preventDefault()
+  if (isLayoutReadOnly.value) return
   if (draggedBlockType.value) {
     const blockCount = page.value.blocks.length
     const partnerIndex = dragOverPartnerIndex.value
@@ -1625,6 +1600,7 @@ onBeforeUnmount(() => {
         />
         <span>Одинаковое расположение блоков</span>
         <small v-if="!page.same_layout">Десктоп отдельно, мобильная и Telegram вместе</small>
+        <small v-else>Редактирование — на десктопе; мобильная и Telegram — просмотр</small>
       </label>
       <div class="organization-editor__actions">
         <span class="organization-editor__publication">
@@ -1673,6 +1649,8 @@ onBeforeUnmount(() => {
         class="editor-panel editor-panel--blocks"
         :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'blocks' }"
         aria-label="Блоки, медиа, стиль и шаблоны"
+        :aria-disabled="isLayoutReadOnly"
+        :inert="isLayoutReadOnly"
       >
         <div class="editor-panel__tabs" role="tablist" aria-label="Панели редактора">
           <button
@@ -1950,8 +1928,8 @@ onBeforeUnmount(() => {
                 ]"
                 :data-row-id="block.row_id ?? block.id"
                 :style="isDragInProgress && draggedBlockIndex !== index ? schematicBlockStyles[block.id] : undefined"
-                draggable="true"
-                @click="chooseBlock(block)"
+                :draggable="!isLayoutReadOnly"
+                @click="!isLayoutReadOnly && chooseBlock(block)"
                 @dragstart="startBlockDrag($event, index)"
                 @dragend="endDrag"
               >
@@ -2063,6 +2041,8 @@ onBeforeUnmount(() => {
         class="editor-panel editor-panel--settings"
         :class="{ 'editor-panel--drawer-open': activeEditorDrawer === 'settings' }"
         aria-label="Настройки блока"
+        :aria-disabled="isLayoutReadOnly"
+        :inert="isLayoutReadOnly"
       >
         <template v-if="selectedBlock">
           <div class="settings-heading">

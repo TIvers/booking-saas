@@ -368,7 +368,7 @@ it('saves and publishes independent layouts for each page variant', function () 
         ->assertJsonPath('data.draft.layouts.desktop.5.row_id', 'legacy-right')
         ->assertJsonPath('data.draft.layouts.desktop.6.hours_mode', 'today_tomorrow')
         ->assertJsonPath('data.draft.layouts.mobile.0.title', 'Мобильная версия')
-        ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Версия Telegram')
+        ->assertJsonPath('data.draft.layouts.telegram.0.title', 'Мобильная версия')
         ->assertJsonPath('data.draft.layouts.telegram.0.position', 'left')
         ->assertJsonPath('data.draft.layouts.telegram.0.row_id', 'mobile-row');
 
@@ -391,7 +391,7 @@ it('saves and publishes independent layouts for each page variant', function () 
         ->assertOk()
         ->assertJsonPath('data.same_layout', false)
         ->assertJsonPath('data.layouts.mobile.0.title', 'Мобильная версия')
-        ->assertJsonPath('data.layouts.telegram.0.title', 'Версия Telegram')
+        ->assertJsonPath('data.layouts.telegram.0.title', 'Мобильная версия')
         ->assertJsonPath('data.layouts.telegram.0.position', 'left')
         ->assertJsonPath('data.blocks.0.title', 'Добро пожаловать');
 });
@@ -474,7 +474,7 @@ it('preserves an existing single draft when upgrading it to the draft collection
     expect(array_key_exists('draft', $storedPage))->toBeFalse();
 });
 
-it('migrates existing variants to the desktop arrangement without replacing their content', function () {
+it('migrates existing variants to the desktop blocks when shared layout is enabled', function () {
     $tenant = TenantFixtures::createTenant('page-layout-migration-test');
     $owner = TenantFixtures::createMember($tenant, ['username' => 'page-layout-migration-owner']);
     TenantFixtures::activate($tenant);
@@ -540,12 +540,21 @@ it('migrates existing variants to the desktop arrangement without replacing thei
         ->getJson('/api/v1/manage/organization-page')
         ->assertOk()
         ->assertJsonPath('data.drafts.0.same_layout', true)
-        ->assertJsonPath('data.drafts.0.layouts.mobile.0.title', 'Mobile title')
+        ->assertJsonCount(2, 'data.drafts.0.layouts.mobile')
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.id', 'intro')
+        ->assertJsonPath('data.drafts.0.layouts.mobile.0.title', 'Desktop title')
         ->assertJsonPath('data.drafts.0.layouts.mobile.0.position', 'left')
         ->assertJsonPath('data.drafts.0.layouts.mobile.0.row_id', 'desktop-row')
-        ->assertJsonPath('data.drafts.0.layouts.telegram.0.title', 'Telegram title')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.id', 'intro')
+        ->assertJsonPath('data.drafts.0.layouts.telegram.0.title', 'Desktop title')
         ->assertJsonPath('data.drafts.0.layouts.telegram.0.position', 'left')
         ->assertJsonPath('data.drafts.0.layouts.telegram.0.row_id', 'desktop-row');
+
+    $storedPage = $tenant->fresh()->settings['public_page'];
+    expect($storedPage['drafts'][0]['layouts']['mobile'])
+        ->toEqual($storedPage['drafts'][0]['layouts']['desktop']);
+    expect($storedPage['drafts'][0]['layouts']['telegram'])
+        ->toEqual($storedPage['drafts'][0]['layouts']['desktop']);
 
     $this->withHeaders($headers)
         ->getJson('/api/v1/organization-page')
