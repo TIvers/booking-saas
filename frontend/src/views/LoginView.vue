@@ -123,53 +123,30 @@ async function submitOrganizationLogin(): Promise<void> {
   organizationChoices.value = []
 
   try {
-    if (!tenantSlug.value) {
-      const result = await auth.loginOrganizationFromPlatform({
-        login: organizationLogin.value,
-        password: organizationPassword.value,
-        verification_channel: preferredEmailVerificationChannel(),
-      })
-
-      if ('status' in result) {
-        await router.push({
-          name: 'account-email-verification',
-          params: { tenantSlug: result.tenant_slug },
-          query: {
-            challenge: result.verification.challenge_id,
-            email: result.verification.email,
-            channel: result.verification.channel,
-          },
-        })
-        return
-      }
-
-      organizationChoices.value = result.organizations
-      if (result.organizations.length === 1) {
-        enterOrganization(result.organizations[0])
-      }
-      return
-    }
-
-    const verification = await auth.loginOrganization({
+    const result = await auth.loginOrganizationFromPlatform({
       login: organizationLogin.value,
       password: organizationPassword.value,
       verification_channel: preferredEmailVerificationChannel(),
     })
 
-    if (verification) {
+    if ('status' in result) {
       await router.push({
         name: 'account-email-verification',
-        params: { tenantSlug: tenantSlug.value },
+        params: { tenantSlug: result.tenant_slug },
         query: {
-          challenge: verification.challenge_id,
-          email: verification.email,
-          channel: verification.channel,
+          challenge: result.verification.challenge_id,
+          email: result.verification.email,
+          channel: result.verification.channel,
         },
       })
       return
     }
 
-    afterAuthentication()
+    organizationChoices.value = result.organizations
+    if (result.organizations.length === 1) {
+      enterOrganization(result.organizations[0])
+    }
+    return
   } catch (error) {
     organizationError.value = getApiProblem(
       error,
