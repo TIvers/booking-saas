@@ -16,6 +16,7 @@ class TelegramWebhookTests(unittest.TestCase):
             "company_description": "Beauty studio",
             "contact_url": "https://studio.example",
             "mini_app_url": "https://booking.example/t/studio-oliva?tg_bot=tenant",
+            "mini_app_home_url": "https://booking.example/t/studio-oliva/home?tg_bot=tenant",
             "marketing_subscribed": False,
         }
         self.patches = [
@@ -52,7 +53,7 @@ class TelegramWebhookTests(unittest.TestCase):
 
         return asyncio.run(send())
 
-    def test_start_displays_company_details_and_mini_app_button(self):
+    def test_start_displays_company_details_and_home_and_booking_buttons(self):
         response = self.post(
             "/api/v1/telegram/python-webhook/7",
             self.headers(),
@@ -70,8 +71,38 @@ class TelegramWebhookTests(unittest.TestCase):
         self.assertIn("Beauty studio", payload["text"])
         self.assertEqual(
             payload["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"],
+            self.config["mini_app_home_url"],
+        )
+        self.assertEqual(
+            payload["reply_markup"]["inline_keyboard"][1][0]["web_app"]["url"],
             self.config["mini_app_url"],
         )
+
+    def test_home_and_booking_commands_return_their_web_app_links(self):
+        for command, url in (
+            ("/home", self.config["mini_app_home_url"]),
+            ("/booking", self.config["mini_app_url"]),
+        ):
+            with self.subTest(command=command):
+                response = self.post(
+                    "/api/v1/telegram/python-webhook/7",
+                    self.headers(),
+                    {
+                        "message": {
+                            "chat": {"id": 1234, "type": "private"},
+                            "text": command,
+                        },
+                    },
+                )
+
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(
+                    self.telegram_call.await_args.args[2]["reply_markup"][
+                        "inline_keyboard"
+                    ][0][0]["web_app"]["url"],
+                    url,
+                )
+                self.telegram_call.reset_mock()
 
     def test_existing_laravel_webhook_path_is_accepted_by_the_worker(self):
         response = self.post(

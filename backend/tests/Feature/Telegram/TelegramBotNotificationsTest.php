@@ -57,8 +57,15 @@ it('connects an organization bot and only subscribes the linked Telegram user', 
             ."/api/v1/telegram/python-webhook/{$tenant->getKey()}"
         && in_array('callback_query', $request->data()['allowed_updates'], true));
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setChatMenuButton')
-        && $request->data()['menu_button']['web_app']['url'] === rtrim((string) config('app.url'), '/')
-            ."/t/{$tenant->slug}?tg_bot=tenant");
+        && $request->data()['menu_button'] === ['type' => 'commands']);
+    Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setMyCommands')
+        && array_column($request->data()['commands'], 'command') === [
+            'start',
+            'home',
+            'booking',
+            'about',
+            'stop',
+        ]);
 
     $workerConfigUrl = "/api/v1/telegram/worker/config/{$tenant->getKey()}";
     $this->withHeader('X-Tenant', (string) $tenant->getKey())
@@ -73,6 +80,10 @@ it('connects an organization bot and only subscribes the linked Telegram user', 
         ->assertOk()
         ->assertJsonPath('data.bot_token', $botToken)
         ->assertJsonPath('data.api_base', $telegramProxyBase)
+        ->assertJsonPath(
+            'data.mini_app_home_url',
+            rtrim((string) config('app.url'), '/')."/t/{$tenant->slug}/home?tg_bot=tenant",
+        )
         ->assertHeader('Cache-Control', 'no-store, private');
 
     TenantFixtures::activate($tenant);
@@ -247,5 +258,5 @@ it('refreshes an organization bot webhook and Telegram configuration', function 
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setMyCommands')
         && $request->data()['commands'][0]['command'] === 'start');
     Http::assertSent(fn (ClientRequest $request): bool => str_ends_with($request->url(), '/setChatMenuButton')
-        && $request->data()['menu_button']['type'] === 'web_app');
+        && $request->data()['menu_button'] === ['type' => 'commands']);
 });

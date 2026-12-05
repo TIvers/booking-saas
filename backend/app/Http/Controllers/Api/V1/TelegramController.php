@@ -42,6 +42,8 @@ class TelegramController
                     : "https://t.me/{$bot->bot_username}?startapp=service-{service_id}",
                 'mini_app_url' => rtrim((string) config('app.url'), '/')
                     ."/t/{$tenant->slug}?tg_bot=tenant",
+                'mini_app_home_url' => rtrim((string) config('app.url'), '/')
+                    ."/t/{$tenant->slug}/home?tg_bot=tenant",
                 'company_description' => $bot?->company_description,
                 'contact_url' => $bot?->contact_url,
                 'marketing_subscribers' => TelegramMarketingSubscription::query()->count(),
@@ -488,17 +490,14 @@ class TelegramController
         ]);
         $telegramApi->call($bot->bot_token, 'setChatMenuButton', [
             'menu_button' => [
-                'type' => 'web_app',
-                'text' => 'Записаться',
-                'web_app' => [
-                    'url' => rtrim((string) config('app.url'), '/')
-                        ."/t/{$tenant->slug}?tg_bot=tenant",
-                ],
+                'type' => 'commands',
             ],
         ]);
         $telegramApi->call($bot->bot_token, 'setMyCommands', [
             'commands' => [
-                ['command' => 'start', 'description' => 'Открыть меню и запись'],
+                ['command' => 'start', 'description' => 'Открыть меню'],
+                ['command' => 'home', 'description' => 'Главная страница'],
+                ['command' => 'booking', 'description' => 'Записаться'],
                 ['command' => 'about', 'description' => 'Информация об организации'],
                 ['command' => 'stop', 'description' => 'Отключить уведомления'],
             ],

@@ -10,6 +10,8 @@ START_TOKEN = re.compile(r"^/start(?:@\w+)?\s+([A-Za-z0-9_-]{32,64})$")
 STOP_COMMAND = re.compile(r"^/stop(?:@\w+)?$")
 START_COMMAND = re.compile(r"^/start(?:@\w+)?(?:\s+.*)?$")
 ABOUT_COMMAND = re.compile(r"^/about(?:@\w+)?$")
+HOME_COMMAND = re.compile(r"^/home(?:@\w+)?$")
+BOOKING_COMMAND = re.compile(r"^/booking(?:@\w+)?$")
 
 app = FastAPI()
 
@@ -51,7 +53,16 @@ async def webhook(
         is_stop = STOP_COMMAND.fullmatch(text) is not None
         is_start = START_COMMAND.fullmatch(text) is not None
         is_about = ABOUT_COMMAND.fullmatch(text) is not None
-        if not (is_subscription_start or is_stop or is_start or is_about):
+        is_home = HOME_COMMAND.fullmatch(text) is not None
+        is_booking = BOOKING_COMMAND.fullmatch(text) is not None
+        if not (
+            is_subscription_start
+            or is_stop
+            or is_start
+            or is_about
+            or is_home
+            or is_booking
+        ):
             return Response(status_code=204)
 
         config = await load_bot_config(tenant_id, telegram_secret, chat_id)
@@ -60,8 +71,24 @@ async def webhook(
             await forward_subscription_update(tenant_id, telegram_secret, update)
         elif is_stop:
             await forward_subscription_update(tenant_id, telegram_secret, update)
-        elif is_start or is_about:
+        elif is_start:
             await send_company_info(config, chat_id)
+        elif is_about:
+            await send_company_info(config, chat_id)
+        elif is_home:
+            await send_web_app_link(
+                config,
+                chat_id,
+                "Главная страница",
+                config["mini_app_home_url"],
+            )
+        elif is_booking:
+            await send_web_app_link(
+                config,
+                chat_id,
+                "Онлайн-запись",
+                config["mini_app_url"],
+            )
 
         return Response(status_code=204)
 
@@ -215,13 +242,30 @@ def welcome_keyboard(config: dict) -> dict:
     return {
         "inline_keyboard": [
             [{
-                "text": "Открыть онлайн-запись",
+                "text": "Главная",
+                "web_app": {"url": config["mini_app_home_url"]},
+            }],
+            [{
+                "text": "Записаться",
                 "web_app": {"url": config["mini_app_url"]},
             }],
             [{"text": "О компании", "callback_data": "about"}],
             [{"text": marketing_text, "callback_data": marketing_action}],
         ],
     }
+
+
+async def send_web_app_link(config: dict, chat_id: int, label: str, url: str) -> None:
+    await telegram_call(config, "sendMessage", {
+        "chat_id": chat_id,
+        "text": label,
+        "reply_markup": {
+            "inline_keyboard": [[{
+                "text": label,
+                "web_app": {"url": url},
+            }]],
+        },
+    })
 
 
 async def send_company_info(config: dict, chat_id: int) -> None:

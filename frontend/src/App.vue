@@ -118,13 +118,9 @@ const reviewsLocation = computed(() => ({
   params: { tenantSlug: tenant.slug ?? '' },
 }))
 const brandLocation = computed(() =>
-  isTenantTelegramApp.value
-    ? bookingLocation.value
-    : isGlobalCustomer.value
-      ? { name: 'home' }
-      : tenant.slug
-        ? { name: 'organization-home', params: { tenantSlug: tenant.slug } }
-        : { name: 'home' },
+  tenant.slug
+    ? { name: 'organization-home', params: { tenantSlug: tenant.slug } }
+    : { name: 'home' },
 )
 const brandName = computed(() =>
   !isGlobalCustomer.value && tenant.tenant?.name
@@ -313,6 +309,9 @@ onMounted(() => {
           Проверяем сессию…
         </span>
         <template v-else-if="isTenantTelegramApp && tenant.tenant">
+          <RouterLink :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }">
+            Главная
+          </RouterLink>
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
           <RouterLink :to="reviewsLocation">Отзывы</RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
@@ -348,10 +347,7 @@ onMounted(() => {
           </BaseButton>
         </template>
         <template v-else-if="tenant.tenant">
-          <RouterLink
-            v-if="!isTenantTelegramApp"
-            :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }"
-          >
+          <RouterLink :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }">
             Главная
           </RouterLink>
           <RouterLink :to="bookingLocation">Записаться</RouterLink>
