@@ -1942,8 +1942,13 @@ onBeforeUnmount(() => {
             @drop="dropAtCurrentPosition"
           >
             <header class="page-preview__nav">
-              <strong>{{ tenant.tenant?.name ?? 'Страница организации' }}</strong>
-              <RouterLink :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }">
+              <RouterLink
+                class="page-preview__brand"
+                :to="{ name: 'organization-home', params: { tenantSlug: tenant.slug ?? '' } }"
+              >
+                {{ tenant.tenant?.name ?? 'Страница организации' }}
+              </RouterLink>
+              <RouterLink class="page-preview__nav-action" :to="{ name: 'booking', params: { tenantSlug: tenant.slug ?? '' } }">
                 Записаться <span aria-hidden="true">→</span>
               </RouterLink>
             </header>
@@ -2012,7 +2017,7 @@ onBeforeUnmount(() => {
                     <a class="preview-cta" href="#" @click.prevent>{{ block.label || 'Записаться' }}</a>
                   </template>
                   <template v-else-if="block.type === 'services'">
-                    <h2>{{ block.title || 'Услуги' }}</h2>
+                    <h2>{{ block.title || 'Наши услуги' }}</h2>
                     <p>{{ block.body || 'Посмотрите услуги и выберите удобное время для записи.' }}</p>
                     <RouterLink
                       class="preview-cta"
@@ -2023,9 +2028,9 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else-if="block.type === 'contacts'">
                     <h2>{{ block.title || 'Контакты' }}</h2>
-                    <p v-if="block.phone">Телефон: {{ block.phone }}</p>
-                    <p v-if="block.email">Email: {{ block.email }}</p>
-                    <p v-if="block.address">Адрес: {{ block.address }}</p>
+                    <a v-if="block.phone" :href="`tel:${block.phone}`">{{ block.phone }}</a>
+                    <a v-if="block.email" :href="`mailto:${block.email}`">{{ block.email }}</a>
+                    <p v-if="block.address">{{ block.address }}</p>
                     <p v-if="!block.phone && !block.email && !block.address">Добавьте телефон, email или адрес.</p>
                   </template>
                   <template v-else-if="block.type === 'hours'">
@@ -2094,6 +2099,14 @@ onBeforeUnmount(() => {
             <p v-if="!page.blocks.length" class="page-preview__empty">
               Добавьте блоки из панели слева, чтобы начать собирать страницу.
             </p>
+            <footer class="page-preview__footer">
+              <span>{{ tenant.tenant?.name ?? 'Организация' }}</span>
+              <RouterLink
+                :to="{ name: 'organization-reviews', params: { tenantSlug: tenant.slug ?? '' } }"
+              >
+                Отзывы об организации
+              </RouterLink>
+            </footer>
           </div>
           <div v-if="previewMode === 'telegram'" class="telegram-preview__home-indicator" aria-hidden="true"></div>
         </div>
@@ -2377,7 +2390,7 @@ onBeforeUnmount(() => {
 .preview-device { min-width: 0; }
 .preview-device--mobile,.preview-device--telegram { background: #17191c; border: 6px solid #17191c; border-radius: 2rem; box-shadow: 0 12px 32px rgb(0 0 0 / .2); margin: 0 auto; max-width: 24rem; overflow: hidden; padding: .55rem .35rem; width: 100%; }
 .preview-device--telegram { padding: .25rem .25rem .5rem; }
-.page-preview { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); height: min(72vh, 48rem); min-height: min(34rem, 55vh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.2rem 1.2rem; position: relative; }
+.page-preview { background: var(--theme-page); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); height: min(72vh, 48rem); min-height: min(34rem, 55vh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.2rem 1.2rem; position: relative; }
 .page-preview--mobile,.page-preview--telegram { border-radius: 1.35rem; padding: 0 .7rem .8rem; }
 .page-preview--mobile .preview-block--position-left,.page-preview--mobile .preview-block--position-right,.page-preview--telegram .preview-block--position-left,.page-preview--telegram .preview-block--position-right { clear: none; float: none; width: 100%; }
 .page-preview--mobile .drop-target--position-left,.page-preview--mobile .drop-target--position-right,.page-preview--telegram .drop-target--position-left,.page-preview--telegram .drop-target--position-right { clear: none; float: none; width: 100%; }
@@ -2391,9 +2404,12 @@ onBeforeUnmount(() => {
 .telegram-preview__home-indicator { background: #f5f5f5; height: .65rem; position: relative; }
 .telegram-preview__home-indicator::after { background: #161616; border-radius: 999px; content: ""; height: .22rem; left: 50%; position: absolute; top: .2rem; transform: translateX(-50%); width: 5rem; }
 .telegram-preview__note { color: var(--theme-muted); font-size: .65rem; line-height: 1.4; margin: .55rem auto 0; max-width: 24rem; text-align: center; }
-.page-preview__nav { align-items: center; border-bottom: 1px solid var(--theme-border); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; }
+.page-preview__nav { align-items: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius); box-shadow: var(--theme-shadow); color: var(--theme-text); display: flex; font-size: .8rem; justify-content: space-between; margin: 0 0 1rem; padding: .85rem 1.2rem; }
 .page-preview__nav a { color: var(--theme-primary); font-size: .75rem; font-weight: 750; text-decoration: none; }
-.preview-block { border: 1px solid transparent; border-radius: calc(var(--theme-radius) * .65); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
+.page-preview__nav .page-preview__brand { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: 1rem; font-weight: 800; }
+.page-preview__footer { align-items: center; clear: both; color: var(--theme-muted); display: flex; flex-wrap: wrap; gap: .7rem 1rem; justify-content: space-between; margin-top: 1.5rem; padding: 1rem .25rem; }
+.page-preview__footer a { color: var(--theme-primary); }
+.preview-block { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .65); box-shadow: var(--theme-shadow); color: var(--theme-text); cursor: grab; margin: .25rem 0; padding: 1.2rem; position: relative; text-align: left; }
 .preview-block--position-left { clear: left; float: left; margin-right: auto; width: calc(50% - .4rem); }
 .preview-block--position-right { clear: right; float: right; margin-left: auto; width: calc(50% - .4rem); }
 .preview-block--position-full { clear: both; width: 100%; }
@@ -2404,7 +2420,7 @@ onBeforeUnmount(() => {
 .preview-block--align-center h1,.preview-block--align-center p { margin-left: auto; margin-right: auto; }
 .preview-block__handle { color: var(--theme-muted); font-size: .9rem; left: .3rem; opacity: 0; position: absolute; top: .25rem; }
 .preview-block:hover .preview-block__handle,.preview-block--selected .preview-block__handle { opacity: .65; }
-.preview-block--heading { background: var(--theme-surface-strong); min-height: 12rem; padding: 2rem 1.4rem; }
+.preview-block--heading { background: linear-gradient(130deg, var(--theme-surface), var(--theme-surface-strong)); min-height: 12rem; padding: 2rem 1.4rem; }
 .preview-block--heading h1 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: clamp(1.7rem, 4vw, 2.7rem); line-height: 1.05; margin: .35rem 0 .65rem; }
 .preview-block--heading p:not(.preview-block__eyebrow),.preview-block--text p,.preview-block--services p { color: var(--theme-muted); line-height: 1.55; margin: 0; max-width: 40rem; }
 .preview-block__eyebrow { color: var(--theme-primary); font-size: .65rem; font-weight: 800; letter-spacing: .12em; margin: 0; text-transform: uppercase; }
@@ -2413,10 +2429,12 @@ onBeforeUnmount(() => {
 .preview-block--image img { border-radius: calc(var(--theme-radius) * .55); display: block; max-height: 20rem; object-fit: cover; width: 100%; }
 .preview-block__image-placeholder { align-items: center; background: var(--theme-surface-strong); border: 1px dashed var(--theme-border); border-radius: calc(var(--theme-radius) * .55); color: var(--theme-muted); display: flex; justify-content: center; min-height: 11rem; padding: 1rem; text-align: center; }
 .preview-block__image-caption { color: var(--theme-muted); font-size: .75rem; margin: .5rem 0 0; }
-.preview-block--button,.preview-block--services { text-align: center; }
+.preview-block--button { background: transparent; border: 0; box-shadow: none; padding: 0; text-align: center; }
+.preview-block--services { text-align: left; }
 .preview-block--contacts,.preview-block--hours,.preview-block--map { background: var(--theme-surface-strong); }
 .preview-block--contacts h2,.preview-block--hours h2,.preview-block--map h2,.preview-block--gallery h2 { color: var(--theme-text); font-family: var(--theme-heading-font); font-size: 1.1rem; margin: 0 0 .45rem; }
 .preview-block--contacts p,.preview-block--hours p,.preview-block--map p { color: var(--theme-muted); line-height: 1.5; margin: .25rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.preview-block--contacts a { color: var(--theme-primary); display: block; line-height: 1.5; overflow-wrap: anywhere; text-decoration: underline; }
 .preview-hours-location { display: grid; gap: .25rem; margin-top: .5rem; }
 .preview-hours-location strong { color: var(--theme-text); font-size: .75rem; }
 .preview-block--map .preview-cta { text-decoration: none; }
@@ -2484,6 +2502,31 @@ onBeforeUnmount(() => {
 }
 :global(.page-preview[data-site-theme="brutal"]) .preview-block {
   border-radius: 0;
+}
+:global(.page-preview[data-site-theme="brutal"]) .page-preview__nav,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--heading,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--text,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--services,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--image,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--contacts,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--hours,
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--map,
+:global(.page-preview[data-site-theme="brutal"]) .preview-gallery img {
+  border: 3px solid var(--theme-border);
+  border-radius: 0;
+  box-shadow: 8px 8px 0 var(--theme-border);
+}
+:global(.page-preview[data-site-theme="brutal"]) .preview-block--heading {
+  background: var(--theme-accent);
+}
+:global(.page-preview[data-site-theme="brutal"]) .preview-cta {
+  background: var(--theme-accent);
+  border: 2px solid var(--theme-border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--theme-border);
+  color: var(--theme-text);
+  font-family: var(--theme-body-font);
+  text-transform: uppercase;
 }
 :global(.page-preview[data-site-theme="brutal"]) .preview-block--heading {
   background: var(--theme-accent);
