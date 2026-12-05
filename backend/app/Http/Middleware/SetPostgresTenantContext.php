@@ -101,6 +101,7 @@ class SetPostgresTenantContext
             $slug === null
             && (
                 $request->is('api/v1/support/attachments/*')
+                || $request->is('api/v1/organization-chat/attachments/*')
                 || $request->is('api/v1/reviews/*/images/*')
                 || $request->is('api/v1/organization-page/images/*')
             )

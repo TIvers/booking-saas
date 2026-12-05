@@ -4,10 +4,41 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
+
+it('serves uploaded organization chat images using the tenant in the attachment URL', function () {
+    Storage::fake('local');
+    $fixtures = BookingFixtures::bookable();
+    $headers = ['X-Tenant' => (string) $fixtures['tenant']->getKey()];
+    $png = (string) base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
+    );
+
+    $response = $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->post('/api/v1/organization-chat/messages', [
+            'message' => 'Проверка изображения.',
+            'attachments' => [
+                UploadedFile::fake()->createWithContent('clipboard-image.png', $png),
+            ],
+        ])
+        ->assertCreated();
+
+    $attachmentUrl = $response->json('data.messages.0.attachments.0.url');
+    expect($attachmentUrl)->toContain('/api/v1/organization-chat/attachments/')
+        ->toContain('?tenant='.$fixtures['tenant']->slug);
+
+    $this->flushHeaders();
+    $this->actingAs($fixtures['customer'])
+        ->get($attachmentUrl)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png');
+});
 
 it('keeps one customer chat with the organization and tracks unread messages by assignment', function () {
     $fixtures = BookingFixtures::bookable();
