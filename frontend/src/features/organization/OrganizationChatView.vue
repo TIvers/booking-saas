@@ -177,7 +177,6 @@ onBeforeUnmount(() => realtime?.close())
             <p v-if="managerMode && chat.assigned_to">
               Чат ведёт {{ chat.assigned_to }}
             </p>
-            <p v-else-if="managerMode">Чат ещё никто не взял.</p>
           </div>
           <BaseButton
             v-if="managerMode && !chat.assigned_tenant_user_id"
@@ -225,7 +224,9 @@ onBeforeUnmount(() => realtime?.close())
           </ul>
           <BaseButton type="submit" :loading="saving">Отправить</BaseButton>
         </form>
-        <p v-else class="chat-assigned-note">Этот чат ведёт другой сотрудник.</p>
+        <p v-else class="chat-assigned-note">
+          {{ chat.assigned_tenant_user_id ? 'Этот чат ведёт другой сотрудник.' : 'Этот чат никто не взял.' }}
+        </p>
       </section>
       <section v-else-if="!managerMode" class="chat-panel">
         <p class="empty-note">Задайте вопрос организации — переписка сохранится здесь.</p>
@@ -249,20 +250,21 @@ onBeforeUnmount(() => realtime?.close())
 </template>
 
 <style scoped>
-.organization-chat { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; }
+.organization-chat { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; min-width: 0; width: 100%; }
 .chat-heading,.chat-panel__heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
 .chat-heading h1,.chat-panel__heading h2 { margin: 0; }
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .45rem; }
 .chat-layout { display: grid; gap: 1rem; }
-.chat-layout--manager { grid-template-columns: minmax(14rem,.65fr) minmax(0,1.35fr); }
-.chat-list,.chat-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; padding: 1rem; }
-.chat-list { align-content: start; }
+.chat-layout--manager { grid-template-columns: minmax(15rem,.45fr) minmax(0,1.55fr); }
+.chat-list,.chat-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; min-width: 0; padding: 1rem; }
+.chat-list { align-content: start; min-height: 62vh; }
+.chat-panel { grid-template-rows: auto minmax(0,1fr) auto; min-height: 62vh; }
 .chat-list h2 { font-size: 1rem; margin: 0; }
 .chat-list__item { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; position: relative; text-align: left; }
 .chat-list__item--active { border-color: #638578; }
 .chat-list__item span,.chat-list__item small,.empty-note,.chat-panel__heading p { color: #66776c; margin: 0; }
 .chat-badge { align-items: center; background: #c94b40; border-radius: 999px; color: #fff !important; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; min-height: 1.15rem; min-width: 1.15rem; padding: 0 .25rem; position: absolute; right: .6rem; top: .6rem; }
-.chat-messages { align-content: start; display: grid; gap: .65rem; max-height: 55vh; min-height: 12rem; overflow: auto; }
+.chat-messages { align-content: start; display: grid; gap: .65rem; min-height: 0; overflow: auto; }
 .chat-message { background: #f0f4f1; border-radius: .8rem; justify-self: start; max-width: min(90%,40rem); padding: .75rem; }
 .chat-message--own { background: #e6f1e9; justify-self: end; }
 .chat-message p { margin: .35rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -277,5 +279,9 @@ onBeforeUnmount(() => realtime?.close())
 .chat-assigned-note,.chat-notice { color: #66776c; margin: 0; }
 .message--error { color: #9c3d32; margin: 0; }
 .chat-panel--empty { align-content: center; min-height: 15rem; }
-@media (max-width: 760px) { .chat-layout--manager { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .chat-layout--manager { grid-template-columns: 1fr; }
+  .chat-list { max-height: 24vh; min-height: 0; overflow: auto; }
+  .chat-panel { min-height: 60vh; }
+}
 </style>
