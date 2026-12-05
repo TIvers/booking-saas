@@ -120,6 +120,12 @@ async function sendMessage(): Promise<void> {
   }
 }
 
+function handleMessageKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  void sendMessage()
+}
+
 async function connectToChat(): Promise<void> {
   realtime?.close()
   realtime = null
@@ -239,7 +245,14 @@ onBeforeUnmount(() => realtime?.close())
         </div>
 
         <form v-if="canReply" class="chat-compose" @submit.prevent="sendMessage">
-          <textarea v-model.trim="message" rows="3" maxlength="5000" required placeholder="Ваше сообщение…" />
+          <textarea
+            v-model.trim="message"
+            rows="3"
+            maxlength="5000"
+            required
+            placeholder="Ваше сообщение…"
+            @keydown="handleMessageKeydown"
+          />
           <label>
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
@@ -256,7 +269,14 @@ onBeforeUnmount(() => realtime?.close())
       <section v-else-if="!managerMode" class="chat-panel">
         <p class="empty-note">Задайте вопрос организации — переписка сохранится здесь.</p>
         <form class="chat-compose" @submit.prevent="sendMessage">
-          <textarea v-model.trim="message" rows="3" maxlength="5000" required placeholder="Ваше сообщение…" />
+          <textarea
+            v-model.trim="message"
+            rows="3"
+            maxlength="5000"
+            required
+            placeholder="Ваше сообщение…"
+            @keydown="handleMessageKeydown"
+          />
           <label>
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
