@@ -736,6 +736,17 @@ onMounted(() => {
 :root[data-site-theme="friendly"] .organization-card:nth-child(even) {
   background: #f6cfd0;
 }
+:root[data-site-theme="friendly"] .booking-page .staff-card {
+  display: grid;
+  grid-template-columns: 2.65rem minmax(0, 1fr) 2.65rem;
+}
+:root[data-site-theme="friendly"] .booking-page .staff-card__content {
+  text-align: center;
+}
+:root[data-site-theme="friendly"] .booking-page .staff-card__check {
+  justify-self: end;
+  margin-left: 0;
+}
 :root[data-site-theme="friendly"] .organization-card__main {
   flex-direction: column;
   align-items: flex-start;
