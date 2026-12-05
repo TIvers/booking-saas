@@ -20,7 +20,9 @@ const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const realtimeNotice = ref('')
+const surfacedNewMessageIds = new Set<number>()
 const managerMode = computed(() => auth.canManageTenant)
+const firstNewMessageId = computed(() => chat.value?.messages?.find((item) => item.is_new)?.id ?? null)
 const selectedChatId = computed(() => {
   const value = Number(route.params.chatId)
   return Number.isSafeInteger(value) && value > 0 ? value : null
@@ -30,10 +32,21 @@ const canReply = computed(() =>
 )
 let realtime: SupportRealtimeConnection | null = null
 
+function preserveNewMessages(loadedChat: OrganizationChat | null): OrganizationChat | null {
+  if (!loadedChat?.messages) return loadedChat
+
+  loadedChat.messages = loadedChat.messages.map((item) => {
+    if (item.is_new) surfacedNewMessageIds.add(item.id)
+    return surfacedNewMessageIds.has(item.id) ? { ...item, is_new: true } : item
+  })
+
+  return loadedChat
+}
+
 async function loadList(): Promise<void> {
   if (!managerMode.value) {
     const response = await api.get<ApiResponse<OrganizationChat | null>>('/organization-chat')
-    chat.value = response.data.data
+    chat.value = preserveNewMessages(response.data.data)
     return
   }
 
@@ -45,7 +58,7 @@ async function loadList(): Promise<void> {
 
 async function loadChat(id: number): Promise<void> {
   const response = await api.get<ApiResponse<OrganizationChat>>(`/manage/client-chats/${id}`)
-  chat.value = response.data.data
+  chat.value = preserveNewMessages(response.data.data)
 }
 
 async function load(): Promise<void> {
@@ -130,7 +143,12 @@ async function connectToChat(): Promise<void> {
 onMounted(async () => {
   await load()
 })
-watch(() => [route.params.chatId, unread.activityVersion] as const, async () => {
+watch(() => route.params.chatId, async () => {
+  surfacedNewMessageIds.clear()
+  await load()
+  await connectToChat()
+})
+watch(() => unread.activityVersion, async () => {
   await load()
   await connectToChat()
 })
@@ -189,27 +207,34 @@ onBeforeUnmount(() => realtime?.close())
         </header>
 
         <div class="chat-messages" aria-label="История переписки">
-          <article
-            v-for="item in chat.messages ?? []"
-            :key="item.id"
-            :class="['chat-message', { 'chat-message--own': item.sender_id === auth.user?.id }]"
-          >
-            <strong>{{ item.sender_name }}</strong>
-            <p>{{ item.body }}</p>
-            <div v-if="item.attachments?.length" class="chat-attachments">
-              <a
-                v-for="attachment in item.attachments"
-                :key="attachment.id"
-                :href="attachment.url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
-                <span>{{ attachment.name }}</span>
-              </a>
-            </div>
-            <time>{{ new Date(item.created_at).toLocaleString() }}</time>
-          </article>
+          <template v-for="item in chat.messages ?? []" :key="item.id">
+            <p v-if="item.id === firstNewMessageId" class="new-messages-divider">Новые сообщения</p>
+            <article
+              :class="['chat-message', {
+                'chat-message--own': item.sender_id === auth.user?.id,
+                'chat-message--new': item.is_new,
+              }]"
+            >
+              <div class="chat-message__heading">
+                <strong>{{ item.sender_name }}</strong>
+                <span v-if="item.is_new" class="chat-message__new-label">Новое</span>
+              </div>
+              <p>{{ item.body }}</p>
+              <div v-if="item.attachments?.length" class="chat-attachments">
+                <a
+                  v-for="attachment in item.attachments"
+                  :key="attachment.id"
+                  :href="attachment.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
+                  <span>{{ attachment.name }}</span>
+                </a>
+              </div>
+              <time>{{ new Date(item.created_at).toLocaleString() }}</time>
+            </article>
+          </template>
           <p v-if="chat.messages?.length === 0" class="empty-note">Напишите первое сообщение.</p>
         </div>
 
@@ -263,10 +288,15 @@ onBeforeUnmount(() => realtime?.close())
 .chat-list__item { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; position: relative; text-align: left; }
 .chat-list__item--active { border-color: #638578; }
 .chat-list__item span,.chat-list__item small,.empty-note,.chat-panel__heading p { color: #66776c; margin: 0; }
+.new-messages-divider { align-items: center; color: #9c4a3e; display: flex; font-size: .78rem; font-weight: 750; gap: .7rem; margin: 0; width: 100%; }
+.new-messages-divider::before,.new-messages-divider::after { border-top: 1px solid #d8a43b; content: ''; flex: 1; }
 .chat-badge { align-items: center; background: #c94b40; border-radius: 999px; color: #fff !important; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; min-height: 1.15rem; min-width: 1.15rem; padding: 0 .25rem; position: absolute; right: .6rem; top: .6rem; }
 .chat-messages { align-content: start; display: grid; gap: .65rem; min-height: 0; overflow: auto; }
 .chat-message { background: #f0f4f1; border-radius: .8rem; justify-self: start; max-width: min(90%,40rem); padding: .75rem; }
 .chat-message--own { background: #e6f1e9; justify-self: end; }
+.chat-message--new { border: 1px solid #d8a43b; }
+.chat-message__heading { align-items: center; display: flex; gap: .5rem; justify-content: space-between; }
+.chat-message__new-label { background: #fff0c2; border-radius: 999px; color: #75530d; font-size: .68rem; font-weight: 750; padding: .15rem .45rem; }
 .chat-message p { margin: .35rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .chat-message time { color: #718176; font-size: .72rem; }
 .chat-compose { border-top: 1px solid #e6ece7; display: grid; gap: .65rem; padding-top: .8rem; }

@@ -40,6 +40,18 @@ it('keeps one customer chat with the organization and tracks unread messages by 
 
     $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)
+        ->getJson("/api/v1/manage/client-chats/{$chatId}")
+        ->assertOk()
+        ->assertJsonPath('data.messages.0.is_new', true);
+
+    $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
+        ->getJson('/api/v1/organization-chat/unread-count')
+        ->assertOk()
+        ->assertJsonPath('data.count', 2);
+
+    $this->actingAs($fixtures['owner'])
+        ->withHeaders($headers)
         ->postJson("/api/v1/manage/client-chats/{$chatId}/claim")
         ->assertOk()
         ->assertJsonPath('data.assigned_to', $fixtures['owner']->name);

@@ -131,7 +131,14 @@ class OrganizationChatController
         $actorId = (int) $request->user()->getAuthIdentifier();
         $newMessageIds = [];
 
-        if ((int) $ticket->assigned_tenant_user_id === $actorId) {
+        if ($ticket->assigned_tenant_user_id === null) {
+            $newMessageIds = SupportMessage::query()
+                ->where('ticket_id', $ticket->getKey())
+                ->where('sender_type', 'user')
+                ->where('sender_user_id', $ticket->requester_user_id)
+                ->pluck('id')
+                ->all();
+        } elseif ((int) $ticket->assigned_tenant_user_id === $actorId) {
             $newMessages = $this->unreadOrganizationMessages($actorId);
             $newMessageIds = SupportMessage::query()
                 ->where('ticket_id', $ticket->getKey())
