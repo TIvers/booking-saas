@@ -26,8 +26,8 @@ class SupportActivity implements ShouldBroadcastNow
         public string $senderType,
         public int $senderId,
         public int $tenantId,
-        public string $ticketKind,
-        public ?int $assignedTenantUserId,
+        public string $ticketKind = 'request',
+        public ?int $assignedTenantUserId = null,
     ) {}
 
     public static function afterCommit(
