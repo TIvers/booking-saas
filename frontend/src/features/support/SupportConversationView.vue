@@ -11,6 +11,7 @@ import {
   type SupportTypingPayload,
 } from '@/composables/useSupportRealtime'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -139,6 +140,15 @@ function getCurrentTicket(): SupportTicket | null {
 function updateAttachments(event: Event): void {
   const input = event.target as HTMLInputElement
   attachments.value = Array.from(input.files ?? [])
+}
+
+function pasteAttachments(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: attachments.value.length,
+    maxCount: 5,
+    onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
+    onError: (message) => { error.value = message },
+  })
 }
 
 async function sendReply(): Promise<void> {
@@ -320,6 +330,7 @@ onBeforeUnmount(() => {
         v-if="ticket.status !== 'resolved' && ticket.status !== 'closed'"
         class="reply-form"
         @submit.prevent="sendReply"
+        @paste="pasteAttachments"
       >
         <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" @input="onReplyInput" @focus="dismissNewMessageIndicators" @blur="stopTyping" /></label>
         <label class="file-picker">

@@ -21,6 +21,7 @@ import { useTenantStore } from '@/stores/tenant'
 import { useAuthStore } from '@/stores/auth'
 import OrganizationBranchMap from '@/features/organization/OrganizationBranchMap.vue'
 import { organizationHoursLines } from '@/features/organization/organizationHours'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const tenant = useTenantStore()
 const auth = useAuthStore()
@@ -594,10 +595,7 @@ function selectImageForBlock(imageId: string): void {
   notice.value = 'Состав галереи изменён. Сохраните черновик, чтобы применить изменение.'
 }
 
-async function uploadImage(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+async function uploadImageFile(file: File): Promise<void> {
   if (!file || imageAssets.value.length >= MAX_IMAGES) return
 
   const form = new FormData()
@@ -622,10 +620,36 @@ async function uploadImage(event: Event): Promise<void> {
   }
 }
 
-async function replaceImage(asset: OrganizationPageImageAsset, event: Event): Promise<void> {
+async function uploadImage(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
+  if (file) await uploadImageFile(file)
+}
+
+async function uploadPastedImages(files: File[]): Promise<void> {
+  for (const file of files) {
+    await uploadImageFile(file)
+    if (error.value) return
+  }
+}
+
+function pasteLibraryImages(event: ClipboardEvent): void {
+  if (uploadingImage.value) {
+    event.preventDefault()
+    error.value = 'Дождитесь завершения загрузки изображения.'
+    return
+  }
+
+  appendClipboardImages(event, {
+    currentCount: imageAssets.value.length,
+    maxCount: MAX_IMAGES,
+    onFiles: (files) => { void uploadPastedImages(files) },
+    onError: (message) => { error.value = message },
+  })
+}
+
+async function replaceImageFile(asset: OrganizationPageImageAsset, file: File): Promise<void> {
   if (!file) return
 
   const form = new FormData()
@@ -645,6 +669,28 @@ async function replaceImage(asset: OrganizationPageImageAsset, event: Event): Pr
   } finally {
     replacingImageId.value = null
   }
+}
+
+async function replaceImage(asset: OrganizationPageImageAsset, event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) await replaceImageFile(asset, file)
+}
+
+function pasteReplacementImage(event: ClipboardEvent, asset: OrganizationPageImageAsset): void {
+  if (replacingImageId.value === asset.id) {
+    event.preventDefault()
+    error.value = 'Дождитесь завершения замены изображения.'
+    return
+  }
+
+  appendClipboardImages(event, {
+    currentCount: 0,
+    maxCount: 1,
+    onFiles: (files) => { void replaceImageFile(asset, files[0]) },
+    onError: (message) => { error.value = message },
+  })
 }
 
 async function deleteImage(asset: OrganizationPageImageAsset): Promise<void> {
@@ -1758,11 +1804,12 @@ onBeforeUnmount(() => {
           aria-labelledby="editor-tab-media"
           role="tabpanel"
         >
-        <section class="media-library">
+        <section class="media-library" @paste="pasteLibraryImages">
           <div class="media-library__heading">
             <div>
               <h3>Изображения</h3>
               <p class="panel-hint">Общая библиотека организации · {{ imageAssets.length }}/{{ MAX_IMAGES }}</p>
+              <p class="panel-hint">Скопируйте изображение и вставьте его сюда сочетанием Ctrl+V.</p>
             </div>
             <label class="media-library__upload" :class="{ 'media-library__upload--disabled': uploadingImage || imageAssets.length >= MAX_IMAGES }">
               <input
@@ -1793,7 +1840,12 @@ onBeforeUnmount(() => {
                 <span class="sr-only">{{ selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать' }}</span>
               </button>
               <div class="media-item__actions">
-              <label class="media-item__replace" title="Заменить файл" aria-label="Заменить файл">
+              <label
+                class="media-item__replace"
+                title="Заменить файл"
+                aria-label="Заменить файл"
+                @paste.stop="pasteReplacementImage($event, asset)"
+              >
                 <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="replacingImageId === asset.id" @change="replaceImage(asset, $event)" />
                 <span aria-hidden="true">{{ replacingImageId === asset.id ? '…' : '↻' }}</span>
               </label>

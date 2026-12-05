@@ -17,6 +17,7 @@ import {
   SITE_THEMES,
   type SiteTheme,
 } from '@/composables/useSiteTheme'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const organizations = ref<MarketplaceOrganization[]>([])
 const news = ref<PublicNewsArticle[]>([])
@@ -83,6 +84,15 @@ function updateReviewImages(event: Event): void {
   reviewError.value = reviewImages.value.length > 2
     ? 'К отзыву можно прикрепить не более двух изображений.'
     : ''
+}
+
+function pasteReviewImages(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: reviewImages.value.length,
+    maxCount: 2,
+    onFiles: (files) => { reviewImages.value = [...reviewImages.value, ...files] },
+    onError: (message) => { reviewError.value = message },
+  })
 }
 
 function startEditingPlatformReview(): void {
@@ -307,6 +317,7 @@ onMounted(load)
           v-if="!platformReviews.user_review || editingPlatformReview"
           class="platform-review-form"
           @submit.prevent="submitPlatformReview"
+          @paste="pasteReviewImages"
         >
           <h3>{{ platformReviews.user_review ? 'Редактирование отзыва' : 'Оставить отзыв о платформе' }}</h3>
           <div class="rating-picker" role="group" aria-label="Оценка платформы">

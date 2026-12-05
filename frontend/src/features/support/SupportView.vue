@@ -5,6 +5,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const tickets = ref<SupportTicket[]>([])
 const loading = ref(false)
@@ -61,6 +62,15 @@ function updateAttachments(event: Event): void {
   attachments.value = Array.from(input.files ?? [])
 }
 
+function pasteAttachments(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: attachments.value.length,
+    maxCount: 5,
+    onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
+    onError: (message) => { error.value = message },
+  })
+}
+
 onMounted(load)
 watch(() => supportUnread.activityVersion, () => void load())
 </script>
@@ -81,7 +91,7 @@ watch(() => supportUnread.activityVersion, () => void load())
     <div class="support-layout">
       <section class="support-compose">
         <h2>Новое обращение</h2>
-        <form @submit.prevent="create">
+        <form @submit.prevent="create" @paste="pasteAttachments">
           <label><span>Тема</span>
             <select v-model="form.topic">
               <option value="booking">Запись</option>

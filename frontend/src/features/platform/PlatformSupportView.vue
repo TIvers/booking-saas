@@ -11,6 +11,7 @@ import {
   type SupportTypingPayload,
 } from '@/composables/useSupportRealtime'
 import { usePlatformSupportUnreadStore } from '@/stores/platformSupportUnread'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const auth = usePlatformAuthStore()
 const supportUnread = usePlatformSupportUnreadStore()
@@ -209,6 +210,15 @@ function updateReplyAttachments(event: Event): void {
   replyAttachments.value = Array.from(input.files ?? [])
 }
 
+function pasteReplyAttachments(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: replyAttachments.value.length,
+    maxCount: 5,
+    onFiles: (files) => { replyAttachments.value = [...replyAttachments.value, ...files] },
+    onError: (message) => { error.value = message },
+  })
+}
+
 async function createOwnerChat(): Promise<void> {
   if (!selected.value || !ownerText.value.trim()) return
   busy.value = true
@@ -343,7 +353,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="typingNotice" class="typing-notice" role="status">{{ typingNotice }}</p>
 
-        <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage">
+        <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage" @paste="pasteReplyAttachments">
           <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required @input="onReplyInput" @blur="stopTyping" /></label>
           <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReplyAttachments" />

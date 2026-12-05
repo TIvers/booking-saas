@@ -6,6 +6,7 @@ import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, ReviewListing } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -53,6 +54,15 @@ function updateImages(event: Event): void {
   const input = event.target as HTMLInputElement
   images.value = Array.from(input.files ?? [])
   if (images.value.length > 2) error.value = 'К отзыву можно прикрепить не более двух изображений.'
+}
+
+function pasteImages(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: images.value.length,
+    maxCount: 2,
+    onFiles: (files) => { images.value = [...images.value, ...files] },
+    onError: (message) => { error.value = message },
+  })
 }
 
 function startEditing(): void {
@@ -147,6 +157,7 @@ onMounted(load)
         v-if="auth.isAuthenticated && (!listing?.user_review || editingReview)"
         class="review-form"
         @submit.prevent="submit"
+        @paste="pasteImages"
       >
         <h2>{{ listing?.user_review ? 'Редактирование отзыва' : 'Оставить отзыв' }}</h2>
         <div class="rating-picker" role="group" aria-label="Оценка организации">

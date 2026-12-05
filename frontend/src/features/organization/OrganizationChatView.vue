@@ -7,6 +7,7 @@ import type { ApiResponse, OrganizationChat } from '@/api/types'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
 import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
+import { appendClipboardImages } from '@/utils/clipboardImages'
 
 const route = useRoute()
 const router = useRouter()
@@ -149,6 +150,15 @@ function updateAttachments(event: Event): void {
   attachments.value = Array.from(input.files ?? [])
 }
 
+function pasteAttachments(event: ClipboardEvent): void {
+  appendClipboardImages(event, {
+    currentCount: attachments.value.length,
+    maxCount: 5,
+    onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
+    onError: (message) => { error.value = message },
+  })
+}
+
 async function sendMessage(): Promise<void> {
   if (!message.value.trim() || saving.value || (managerMode.value && !canReply.value)) return
   saving.value = true
@@ -250,7 +260,7 @@ onBeforeUnmount(() => {
         <p v-if="!loading && chats.length === 0" class="empty-note">Чатов пока нет.</p>
       </aside>
 
-      <section v-if="chat" class="chat-panel">
+      <section v-if="chat" class="chat-panel chat-panel--conversation">
         <header class="chat-panel__heading">
           <div>
             <h2>{{ managerMode ? chat.customer_name || 'Клиент' : 'Переписка с организацией' }}</h2>
@@ -300,7 +310,7 @@ onBeforeUnmount(() => {
           <p v-if="chat.messages?.length === 0" class="empty-note">Напишите первое сообщение.</p>
         </div>
 
-        <form v-if="canReply" class="chat-compose" @submit.prevent="sendMessage">
+        <form v-if="canReply" class="chat-compose" @submit.prevent="sendMessage" @paste="pasteAttachments">
           <textarea
             v-model.trim="message"
             rows="3"
@@ -325,7 +335,7 @@ onBeforeUnmount(() => {
       </section>
       <section v-else-if="!managerMode" class="chat-panel">
         <p class="empty-note">Задайте вопрос организации — переписка сохранится здесь.</p>
-        <form class="chat-compose" @submit.prevent="sendMessage">
+        <form class="chat-compose" @submit.prevent="sendMessage" @paste="pasteAttachments">
           <textarea
             v-model.trim="message"
             rows="3"
@@ -359,9 +369,10 @@ onBeforeUnmount(() => {
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .45rem; }
 .chat-layout { display: grid; gap: 1rem; }
 .chat-layout--manager { grid-template-columns: minmax(15rem,.45fr) minmax(0,1.55fr); }
-.chat-list,.chat-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; min-width: 0; padding: 1rem; }
-.chat-list { align-content: start; min-height: 62vh; }
+.chat-list,.chat-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; box-sizing: border-box; display: grid; gap: .8rem; min-width: 0; padding: 1rem; }
+.chat-list { align-content: start; height: min(70vh,56rem); min-height: 0; overflow-y: auto; }
 .chat-panel { grid-template-rows: auto minmax(0,1fr) auto; min-height: 62vh; }
+.chat-panel--conversation { height: min(70vh,56rem); min-height: 0; }
 .chat-list h2 { font-size: 1rem; margin: 0; }
 .chat-list__item { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; position: relative; text-align: left; }
 .chat-list__item--active { border-color: #638578; }
@@ -369,7 +380,7 @@ onBeforeUnmount(() => {
 .new-messages-divider { align-items: center; color: #9c4a3e; display: flex; font-size: .78rem; font-weight: 750; gap: .7rem; margin: 0; width: 100%; }
 .new-messages-divider::before,.new-messages-divider::after { border-top: 1px solid #d8a43b; content: ''; flex: 1; }
 .chat-badge { align-items: center; background: #c94b40; border-radius: 999px; color: #fff !important; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; min-height: 1.15rem; min-width: 1.15rem; padding: 0 .25rem; position: absolute; right: .6rem; top: .6rem; }
-.chat-messages { align-content: start; display: grid; gap: .65rem; min-height: 0; overflow: auto; }
+.chat-messages { align-content: start; display: grid; gap: .65rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .chat-message { background: #f0f4f1; border-radius: .8rem; justify-self: start; max-width: min(90%,40rem); padding: .75rem; }
 .chat-message--own { background: #e6f1e9; justify-self: end; }
 .chat-message--new { border: 1px solid #d8a43b; }
@@ -389,7 +400,8 @@ onBeforeUnmount(() => {
 .chat-panel--empty { align-content: center; min-height: 15rem; }
 @media (max-width: 760px) {
   .chat-layout--manager { grid-template-columns: 1fr; }
-  .chat-list { max-height: 24vh; min-height: 0; overflow: auto; }
-  .chat-panel { min-height: 60vh; }
+  .chat-list { height: auto; max-height: 24vh; min-height: 0; overflow: auto; }
+  .chat-panel--conversation { height: min(70vh,56rem); }
+  .chat-panel:not(.chat-panel--conversation) { min-height: 60vh; }
 }
 </style>
