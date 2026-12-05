@@ -24,13 +24,55 @@ const reply = ref('')
 const attachments = ref<File[]>([])
 const typingNotice = ref('')
 const realtimeNotice = ref('')
-const surfacedNewMessageIds = new Set<number>()
-const firstNewMessageId = computed(() => ticket.value?.messages?.find((message) => message.is_new)?.id ?? null)
+const visibleNewMessageIds = new Set<number>()
+const dismissedNewMessageIds = new Set<number>()
+const newMessageIndicatorsVisible = ref(false)
+const firstNewMessageId = computed(() => newMessageIndicatorsVisible.value
+  ? ticket.value?.messages?.find((message) => visibleNewMessageIds.has(message.id))?.id ?? null
+  : null)
 let realtime: SupportRealtimeConnection | null = null
 let typingStopTimer: number | null = null
 let typingHeartbeat: number | null = null
 let typingActive = false
 let remoteTypingTimer: number | null = null
+let newMessageTimer: number | null = null
+
+function clearNewMessageTimer(): void {
+  if (newMessageTimer !== null) window.clearTimeout(newMessageTimer)
+  newMessageTimer = null
+}
+
+function clearMessageFlags(): void {
+  if (!ticket.value?.messages) return
+  ticket.value = {
+    ...ticket.value,
+    messages: ticket.value.messages.map((message) => ({ ...message, is_new: false })),
+  }
+}
+
+function dismissNewMessageIndicators(): void {
+  clearNewMessageTimer()
+  for (const id of visibleNewMessageIds) dismissedNewMessageIds.add(id)
+  for (const message of ticket.value?.messages ?? []) {
+    if (message.is_new) dismissedNewMessageIds.add(message.id)
+  }
+  visibleNewMessageIds.clear()
+  newMessageIndicatorsVisible.value = false
+  clearMessageFlags()
+}
+
+function resetNewMessageIndicators(): void {
+  clearNewMessageTimer()
+  visibleNewMessageIds.clear()
+  dismissedNewMessageIds.clear()
+  newMessageIndicatorsVisible.value = false
+  clearMessageFlags()
+}
+
+function restartNewMessageTimer(): void {
+  clearNewMessageTimer()
+  newMessageTimer = window.setTimeout(dismissNewMessageIndicators, 30_000)
+}
 
 async function load(positionOnUnread = false): Promise<void> {
   const ticketId = Number(route.params.ticketId)
@@ -44,10 +86,18 @@ async function load(positionOnUnread = false): Promise<void> {
   try {
     const response = await api.get<ApiResponse<SupportTicket>>(`/support/tickets/${ticketId}`)
     const loadedTicket = response.data.data
-    loadedTicket.messages = loadedTicket.messages?.map((message) => {
-      if (message.is_new) surfacedNewMessageIds.add(message.id)
-      return surfacedNewMessageIds.has(message.id) ? { ...message, is_new: true } : message
-    })
+    const freshMessageIds = (loadedTicket.messages ?? [])
+      .filter((message) => message.is_new && !visibleNewMessageIds.has(message.id) && !dismissedNewMessageIds.has(message.id))
+      .map((message) => message.id)
+    if (freshMessageIds.length > 0) {
+      for (const id of freshMessageIds) visibleNewMessageIds.add(id)
+      newMessageIndicatorsVisible.value = true
+      restartNewMessageTimer()
+    }
+    loadedTicket.messages = loadedTicket.messages?.map((message) => ({
+      ...message,
+      is_new: newMessageIndicatorsVisible.value && visibleNewMessageIds.has(message.id),
+    }))
     ticket.value = loadedTicket
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось открыть обращение.').message
@@ -102,6 +152,7 @@ async function sendReply(): Promise<void> {
     data.append('message', reply.value)
     attachments.value.forEach((file) => data.append('attachments[]', file))
     await api.post(`/support/tickets/${ticket.value.id}/messages`, data)
+    dismissNewMessageIndicators()
     reply.value = ''
     attachments.value = []
     await load(true)
@@ -114,7 +165,7 @@ async function sendReply(): Promise<void> {
 
 async function loadAndSubscribe(): Promise<void> {
   stopTyping()
-  surfacedNewMessageIds.clear()
+  resetNewMessageIndicators()
   ticket.value = null
   await load(true)
   const currentTicket = getCurrentTicket()
@@ -200,6 +251,7 @@ watch(() => route.params.ticketId, loadAndSubscribe)
 onBeforeUnmount(() => {
   stopTyping()
   if (remoteTypingTimer !== null) window.clearTimeout(remoteTypingTimer)
+  clearNewMessageTimer()
   realtime?.close()
 })
 </script>
@@ -269,7 +321,7 @@ onBeforeUnmount(() => {
         class="reply-form"
         @submit.prevent="sendReply"
       >
-        <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" @input="onReplyInput" @blur="stopTyping" /></label>
+        <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" @input="onReplyInput" @focus="dismissNewMessageIndicators" @blur="stopTyping" /></label>
         <label class="file-picker">
           <span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
