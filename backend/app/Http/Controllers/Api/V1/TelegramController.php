@@ -42,8 +42,6 @@ class TelegramController
                     : "https://t.me/{$bot->bot_username}?startapp=service-{service_id}",
                 'mini_app_url' => rtrim((string) config('app.url'), '/')
                     ."/t/{$tenant->slug}?tg_bot=tenant",
-                'mini_app_home_url' => rtrim((string) config('app.url'), '/')
-                    ."/t/{$tenant->slug}/home?tg_bot=tenant",
                 'company_description' => $bot?->company_description,
                 'contact_url' => $bot?->contact_url,
                 'marketing_subscribers' => TelegramMarketingSubscription::query()->count(),
@@ -239,6 +237,8 @@ class TelegramController
                 'contact_url' => $bot->contact_url,
                 'mini_app_url' => rtrim((string) config('app.url'), '/')
                     ."/t/{$tenantModel->slug}?tg_bot=tenant",
+                'mini_app_home_url' => rtrim((string) config('app.url'), '/')
+                    ."/t/{$tenantModel->slug}/home?tg_bot=tenant",
                 'api_base' => config('services.telegram.api_base'),
                 'marketing_subscribed' => is_numeric($chatId)
                     && TelegramMarketingSubscription::query()->where('chat_id', (int) $chatId)->exists(),
