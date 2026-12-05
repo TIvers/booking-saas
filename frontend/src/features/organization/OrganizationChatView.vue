@@ -7,7 +7,7 @@ import type { ApiResponse, OrganizationChat } from '@/api/types'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
 import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
-import { appendClipboardImages } from '@/utils/clipboardImages'
+import { appendClipboardImages, appendImageFiles } from '@/utils/clipboardImages'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +19,7 @@ const message = ref('')
 const attachments = ref<File[]>([])
 const imagePreviewDialog = ref<HTMLDialogElement | null>(null)
 const previewAttachment = ref<{ name: string; url: string } | null>(null)
+const isDraggingFiles = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -37,6 +38,17 @@ const selectedChatId = computed(() => {
 const canReply = computed(() =>
   !managerMode.value || chat.value?.assigned_tenant_user_id === auth.user?.id,
 )
+const canDropImages = computed(() => !managerMode.value || Boolean(chat.value && canReply.value))
+const dropHint = computed(() => {
+  if (!managerMode.value) return 'Отпустите, чтобы прикрепить изображения'
+  if (!chat.value) return 'Сначала выберите чат клиента'
+  if (!canReply.value) {
+    return chat.value.assigned_tenant_user_id
+      ? 'Этот чат ведёт другой сотрудник'
+      : 'Сначала возьмите чат в работу'
+  }
+  return 'Отпустите, чтобы прикрепить изображения'
+})
 let realtime: SupportRealtimeConnection | null = null
 let newMessageTimer: number | null = null
 
@@ -201,6 +213,50 @@ async function sendMessage(): Promise<void> {
   }
 }
 
+function hasDraggedFiles(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files')
+}
+
+function handlePageDragEnter(event: DragEvent): void {
+  if (!hasDraggedFiles(event)) return
+  event.preventDefault()
+  isDraggingFiles.value = true
+}
+
+function handlePageDragOver(event: DragEvent): void {
+  if (!hasDraggedFiles(event)) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = canDropImages.value ? 'copy' : 'none'
+}
+
+function handlePageDragLeave(event: DragEvent): void {
+  if (!hasDraggedFiles(event)) return
+  const root = event.currentTarget
+  if (root instanceof HTMLElement && event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) {
+    return
+  }
+  isDraggingFiles.value = false
+}
+
+function handlePageDrop(event: DragEvent): void {
+  if (!hasDraggedFiles(event)) return
+  event.preventDefault()
+  isDraggingFiles.value = false
+
+  if (!canDropImages.value) {
+    error.value = dropHint.value
+    return
+  }
+
+  const files = Array.from(event.dataTransfer?.files ?? [])
+  appendImageFiles(files, {
+    currentCount: attachments.value.length,
+    maxCount: 5,
+    onFiles: (newFiles) => { attachments.value = [...attachments.value, ...newFiles] },
+    onError: (message) => { error.value = message },
+  })
+}
+
 function handleMessageKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
   event.preventDefault()
@@ -247,7 +303,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="organization-chat">
+  <section
+    class="organization-chat"
+    @dragenter="handlePageDragEnter"
+    @dragover="handlePageDragOver"
+    @dragleave="handlePageDragLeave"
+    @drop="handlePageDrop"
+  >
+    <div v-if="isDraggingFiles" class="chat-drop-overlay" role="status" aria-live="polite">
+      <div class="chat-drop-overlay__panel">
+        <strong>{{ dropHint }}</strong>
+        <span>Форматы JPEG, PNG или WebP · до 5 МБ на изображение</span>
+      </div>
+    </div>
     <header class="chat-heading">
       <div>
         <p class="eyebrow">{{ managerMode ? 'ОБЩЕНИЕ С КЛИЕНТАМИ' : 'СВЯЗЬ С ОРГАНИЗАЦИЕЙ' }}</p>
@@ -405,7 +473,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.organization-chat { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; min-width: 0; width: 100%; }
+.organization-chat { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; min-width: 0; position: relative; width: 100%; }
+.chat-drop-overlay { align-items: center; background: rgb(20 46 37 / .76); display: grid; inset: 0; justify-items: center; padding: 1rem; pointer-events: none; position: fixed; z-index: 1000; }
+.chat-drop-overlay__panel { border: 2px dashed #fff; border-radius: 1rem; color: #fff; display: grid; gap: .55rem; max-width: 34rem; padding: 2rem; text-align: center; }
+.chat-drop-overlay__panel strong { font-size: clamp(1.15rem, 3vw, 1.8rem); }
+.chat-drop-overlay__panel span { font-size: .9rem; }
 .chat-heading,.chat-panel__heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
 .chat-heading h1,.chat-panel__heading h2 { margin: 0; }
 .eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .45rem; }

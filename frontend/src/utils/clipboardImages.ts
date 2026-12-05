@@ -13,6 +13,31 @@ interface ClipboardImagePasteOptions {
   onError: (message: string) => void
 }
 
+export function appendImageFiles(
+  files: File[],
+  options: ClipboardImagePasteOptions,
+): void {
+  if (files.length === 0) return
+
+  if (files.some((file) => !SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()))) {
+    options.onError('Поддерживаются только изображения JPEG, PNG и WebP.')
+    return
+  }
+
+  if (options.currentCount + files.length > options.maxCount) {
+    options.onError(`Можно добавить не более ${options.maxCount} изображений.`)
+    return
+  }
+
+  if (files.some((file) => file.size > MAX_IMAGE_SIZE_BYTES)) {
+    options.onError('Размер каждого изображения не должен превышать 5 МБ.')
+    return
+  }
+
+  options.onFiles(files)
+  options.onError('')
+}
+
 export function appendClipboardImages(
   event: ClipboardEvent,
   options: ClipboardImagePasteOptions,
@@ -35,7 +60,7 @@ export function appendClipboardImages(
 
     const extension = IMAGE_EXTENSIONS[item.type.toLowerCase()]
     return new File([blob], `clipboard-${timestamp}-${index + 1}.${extension}`, {
-      type: blob.type,
+      type: item.type.toLowerCase(),
       lastModified: blob.lastModified,
     })
   })
@@ -45,17 +70,5 @@ export function appendClipboardImages(
     return
   }
 
-  const images = files.filter((file): file is File => file !== null)
-  if (options.currentCount + images.length > options.maxCount) {
-    options.onError(`Можно добавить не более ${options.maxCount} изображений.`)
-    return
-  }
-
-  if (images.some((file) => file.size > MAX_IMAGE_SIZE_BYTES)) {
-    options.onError('Размер каждого изображения не должен превышать 5 МБ.')
-    return
-  }
-
-  options.onFiles(images)
-  options.onError('')
+  appendImageFiles(files.filter((file): file is File => file !== null), options)
 }
