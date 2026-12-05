@@ -47,10 +47,6 @@ class RefundFrozenBookingPayment implements ShouldQueue
             $tenant = Tenant::query()->findOrFail($this->tenantId);
             app()->instance('currentTenant', $tenant);
 
-            if (! $tenant->is_frozen) {
-                return;
-            }
-
             $payment = Payment::query()->lockForUpdate()->findOrFail($this->paymentId);
 
             if (

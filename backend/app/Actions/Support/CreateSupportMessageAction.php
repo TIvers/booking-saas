@@ -39,12 +39,20 @@ class CreateSupportMessageAction
                 $senderColumn = $senderType === 'platform_user'
                     ? 'sender_platform_user_id'
                     : 'sender_user_id';
-                $message = SupportMessage::query()->create([
+                $messageData = [
                     'ticket_id' => $ticket->getKey(),
                     'sender_type' => $senderType,
                     $senderColumn => $senderId,
                     'body' => $body,
-                ]);
+                ];
+                if (
+                    $ticket->kind === 'organization_chat'
+                    && $senderType === 'user'
+                    && $senderId !== (int) $ticket->requester_user_id
+                ) {
+                    $messageData['requester_read_at'] = null;
+                }
+                $message = SupportMessage::query()->create($messageData);
 
                 foreach ($attachments as $file) {
                     $path = $file->store('support/'.app('currentTenant')->getKey(), 'local');
@@ -63,6 +71,10 @@ class CreateSupportMessageAction
                         'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
                         'size_bytes' => (int) $file->getSize(),
                     ]);
+                }
+
+                if ($ticket->kind === 'organization_chat') {
+                    $ticket->touch();
                 }
 
                 return $message->load('attachments');

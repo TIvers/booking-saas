@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\DisputeController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
 use App\Http\Controllers\Api\V1\ManagePaymentController;
+use App\Http\Controllers\Api\V1\OrganizationChatController;
 use App\Http\Controllers\Api\V1\OrganizationPageController;
 use App\Http\Controllers\Api\V1\OrganizationPortalController;
 use App\Http\Controllers\Api\V1\OrganizationReviewController;
@@ -58,6 +59,8 @@ Route::prefix('v1')
                         ->whereNumber('operator');
                     Route::get('/organizations', [PlatformTenantController::class, 'index']);
                     Route::post('/organizations/{tenantId}/freeze', [PlatformTenantController::class, 'freeze'])
+                        ->whereNumber('tenantId');
+                    Route::post('/organizations/{tenantId}/unfreeze', [PlatformTenantController::class, 'unfreeze'])
                         ->whereNumber('tenantId');
                     Route::post('/organizations/{tenantId}/archive', [PlatformTenantController::class, 'archive'])
                         ->whereNumber('tenantId');
@@ -213,6 +216,11 @@ Route::prefix('v1')
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);
+            Route::get('/organization-chat/unread-count', [OrganizationChatController::class, 'unreadCount']);
+            Route::get('/organization-chat', [OrganizationChatController::class, 'customerShow']);
+            Route::post('/organization-chat/messages', [OrganizationChatController::class, 'customerReply']);
+            Route::get('/organization-chat/attachments/{attachmentId}', [OrganizationChatController::class, 'attachment'])
+                ->whereNumber('attachmentId');
             Route::get('/support/realtime-config', [SupportRealtimeConfigController::class, 'show']);
             Route::post('/support/broadcasting/auth', SupportBroadcastAuthController::class);
             Route::get('/support/unread-count', [SupportTicketController::class, 'unreadCount']);
@@ -236,6 +244,13 @@ Route::prefix('v1')
             ->middleware(['auth:sanctum', 'tenant.member', 'tenant.staff']);
 
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
+            Route::get('/manage/client-chats', [OrganizationChatController::class, 'managerIndex']);
+            Route::get('/manage/client-chats/{chatId}', [OrganizationChatController::class, 'managerShow'])
+                ->whereNumber('chatId');
+            Route::post('/manage/client-chats/{chatId}/claim', [OrganizationChatController::class, 'claim'])
+                ->whereNumber('chatId');
+            Route::post('/manage/client-chats/{chatId}/messages', [OrganizationChatController::class, 'managerReply'])
+                ->whereNumber('chatId');
             Route::get('/manage/dashboard', DashboardController::class);
             Route::get('/manage/organization-page', [OrganizationPageController::class, 'manage']);
             Route::get('/manage/organization-page/images', [OrganizationPageController::class, 'images']);

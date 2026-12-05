@@ -24,6 +24,8 @@ class SupportTicket extends Model
         'subject',
         'status',
         'assigned_platform_user_id',
+        'assigned_tenant_user_id',
+        'tenant_chat_last_read_message_id',
         'resolution',
         'resolved_by_platform_user_id',
         'resolved_at',
@@ -59,6 +61,11 @@ class SupportTicket extends Model
     public function assignedOperator(): BelongsTo
     {
         return $this->belongsTo(PlatformUser::class, 'assigned_platform_user_id');
+    }
+
+    public function assignedTenantUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_tenant_user_id');
     }
 
     public function messages(): HasMany

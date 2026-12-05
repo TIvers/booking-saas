@@ -38,6 +38,7 @@ import SupportConversationView from '@/features/support/SupportConversationView.
 import OrganizationReviewsView from '@/features/reviews/OrganizationReviewsView.vue'
 import OrganizationHomeView from '@/features/organization/OrganizationHomeView.vue'
 import OrganizationPageEditor from '@/features/organization/OrganizationPageEditor.vue'
+import OrganizationChatView from '@/features/organization/OrganizationChatView.vue'
 import OrganizationOnboardingView from '@/views/OrganizationOnboardingView.vue'
 import {
   clearTenantTelegramContext,
@@ -264,6 +265,12 @@ export const router = createRouter({
       meta: { requiresAuthenticated: true },
     },
     {
+      path: '/t/:tenantSlug/chat',
+      name: 'organization-chat',
+      component: OrganizationChatView,
+      meta: { requiresCustomer: true },
+    },
+    {
       path: '/t/:tenantSlug/manage',
       component: ManagementLayout,
       meta: { requiresManager: true },
@@ -333,6 +340,11 @@ export const router = createRouter({
           name: 'manage-organization-page',
           component: OrganizationPageEditor,
           meta: { requiresOwner: true },
+        },
+        {
+          path: 'client-chat/:chatId?',
+          name: 'manage-client-chats',
+          component: OrganizationChatView,
         },
       ],
     },

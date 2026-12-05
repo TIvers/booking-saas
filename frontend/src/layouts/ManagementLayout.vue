@@ -3,9 +3,11 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
+import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
 
 const auth = useAuthStore()
 const tenantStore = useTenantStore()
+const organizationChatUnread = useOrganizationChatUnreadStore()
 const route = useRoute()
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
 const isOrganizationPageEditor = computed(() => route.name === 'manage-organization-page')
@@ -29,6 +31,16 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
       <RouterLink :to="{ name: 'manage-services', params: { tenantSlug: tenantStore.slug ?? '' } }">Услуги</RouterLink>
       <RouterLink :to="{ name: 'manage-staff', params: { tenantSlug: tenantStore.slug ?? '' } }">Команда</RouterLink>
       <RouterLink :to="{ name: 'manage-locations', params: { tenantSlug: tenantStore.slug ?? '' } }">Филиалы</RouterLink>
+      <RouterLink :to="{ name: 'manage-client-chats', params: { tenantSlug: tenantStore.slug ?? '' } }">
+        Чат с клиентом
+        <span
+          v-if="organizationChatUnread.unreadCount"
+          class="management-nav__badge"
+          :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+        >
+          {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+        </span>
+      </RouterLink>
       <RouterLink
         v-if="auth.role === 'owner'"
         :to="{ name: 'manage-organization-page', params: { tenantSlug: tenantStore.slug ?? '' } }"
@@ -114,6 +126,21 @@ h1 {
 .management-nav a.router-link-active {
   background: #e8eee9;
   color: #204c43;
+}
+
+.management-nav__badge {
+  align-items: center;
+  background: #c94b40;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 0.68rem;
+  font-weight: 800;
+  height: 1.15rem;
+  justify-content: center;
+  line-height: 1;
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
 }
 
 .demo-payment-notice {

@@ -280,6 +280,25 @@ export interface SupportMessageAttachment {
   url: string
 }
 
+export interface OrganizationChat {
+  id: number
+  assigned_tenant_user_id: number | null
+  assigned_to: string | null
+  customer_name?: string | null
+  unread_messages_count: number
+  created_at: string
+  updated_at: string
+  messages?: Array<{
+    id: number
+    sender_id: number
+    sender_name: string
+    body: string
+    created_at: string
+    is_new?: boolean
+    attachments?: SupportMessageAttachment[]
+  }>
+}
+
 export interface PlatformUser {
   id: number
   name: string

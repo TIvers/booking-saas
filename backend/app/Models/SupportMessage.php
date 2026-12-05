@@ -28,6 +28,7 @@ class SupportMessage extends Model
         'sender_user_id',
         'sender_platform_user_id',
         'body',
+        'requester_read_at',
     ];
 
     public function ticket(): BelongsTo

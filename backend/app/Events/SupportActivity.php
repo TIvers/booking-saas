@@ -26,6 +26,8 @@ class SupportActivity implements ShouldBroadcastNow
         public string $senderType,
         public int $senderId,
         public int $tenantId,
+        public string $ticketKind,
+        public ?int $assignedTenantUserId,
     ) {}
 
     public static function afterCommit(
@@ -43,6 +45,10 @@ class SupportActivity implements ShouldBroadcastNow
                     $senderType,
                     $senderId,
                     (int) $ticket->tenant_id,
+                    $ticket->kind,
+                    $ticket->assigned_tenant_user_id === null
+                        ? null
+                        : (int) $ticket->assigned_tenant_user_id,
                 ));
             } catch (Throwable $exception) {
                 report($exception);
@@ -52,6 +58,20 @@ class SupportActivity implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
+        if ($this->ticketKind === 'organization_chat') {
+            $channels = [
+                new PrivateChannel('organization-chat.thread.'.$this->ticketId),
+                new PrivateChannel('organization-chat.user.'.$this->requesterId),
+            ];
+            if ($this->activity === 'assigned' || $this->assignedTenantUserId === null) {
+                $channels[] = new PrivateChannel('organization-chat.tenant.'.$this->tenantId);
+            } elseif ($this->assignedTenantUserId !== null) {
+                $channels[] = new PrivateChannel('organization-chat.user.'.$this->assignedTenantUserId);
+            }
+
+            return $channels;
+        }
+
         if ($this->activity === 'read') {
             return [new PrivateChannel('support.user.'.$this->requesterId)];
         }

@@ -29,6 +29,7 @@ class PlatformSupportController
     public function index(Request $request): JsonResponse
     {
         $query = SupportTicket::query()->withoutGlobalScopes();
+        $query->where('kind', '!=', 'organization_chat');
         $status = $request->query('status');
         if (is_string($status) && $status !== '') {
             validator(['status' => $status], ['status' => [Rule::in(['open', 'assigned', 'resolved', 'closed'])]])
@@ -73,6 +74,7 @@ class PlatformSupportController
         $operatorId = (int) $request->user('platform')->getAuthIdentifier();
         $assignedTicketIds = SupportTicket::query()
             ->withoutGlobalScopes()
+            ->where('kind', '!=', 'organization_chat')
             ->whereIn('status', ['open', 'assigned'])
             ->where('assigned_platform_user_id', $operatorId)
             ->pluck('id')
@@ -80,6 +82,7 @@ class PlatformSupportController
         $unreadMessageCount = array_sum($this->unreadMessageCounts($assignedTicketIds, $operatorId));
         $newTicketCount = SupportTicket::query()
             ->withoutGlobalScopes()
+            ->where('kind', '!=', 'organization_chat')
             ->where('status', 'open')
             ->whereNull('assigned_platform_user_id')
             ->count();
@@ -130,7 +133,11 @@ class PlatformSupportController
         /** @var PlatformUser $actor */
         $actor = $request->user('platform');
         $result = DB::transaction(function () use ($ticketId, $actor): array {
-            $ticket = SupportTicket::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($ticketId);
+            $ticket = SupportTicket::query()
+                ->withoutGlobalScopes()
+                ->where('kind', '!=', 'organization_chat')
+                ->lockForUpdate()
+                ->findOrFail($ticketId);
             abort_if(in_array($ticket->status, ['resolved', 'closed'], true), 409, 'Обращение уже закрыто.');
             if (
                 $ticket->assigned_platform_user_id !== null
@@ -216,7 +223,11 @@ class PlatformSupportController
     {
         /** @var PlatformUser $actor */
         $actor = $request->user('platform');
-        $source = SupportTicket::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($ticketId);
+        $source = SupportTicket::query()
+            ->withoutGlobalScopes()
+            ->where('kind', '!=', 'organization_chat')
+            ->lockForUpdate()
+            ->findOrFail($ticketId);
         $this->setTenantContext((int) $source->tenant_id);
         abort_unless($source->requester_type === 'customer' && $source->booking_id !== null, 409);
         abort_unless(
@@ -280,7 +291,11 @@ class PlatformSupportController
         ]);
 
         $status = DB::transaction(function () use ($ticketId, $actor, $data, $resolveDispute): string {
-            $ticket = SupportTicket::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($ticketId);
+            $ticket = SupportTicket::query()
+                ->withoutGlobalScopes()
+                ->where('kind', '!=', 'organization_chat')
+                ->lockForUpdate()
+                ->findOrFail($ticketId);
             abort_unless(
                 (int) $ticket->assigned_platform_user_id === (int) $actor->getKey()
                 || $actor->role === PlatformRole::Superuser,
@@ -383,7 +398,10 @@ class PlatformSupportController
 
     private function findTicket(int $ticketId): SupportTicket
     {
-        return SupportTicket::query()->withoutGlobalScopes()->findOrFail($ticketId);
+        return SupportTicket::query()
+            ->withoutGlobalScopes()
+            ->where('kind', '!=', 'organization_chat')
+            ->findOrFail($ticketId);
     }
 
     private function setTenantContext(int $tenantId): Tenant

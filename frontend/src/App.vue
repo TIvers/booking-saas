@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
+import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
 import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 import { getSavedSiteTheme, type SiteTheme } from '@/composables/useSiteTheme'
 
@@ -16,6 +17,7 @@ const auth = useAuthStore()
 const tenant = useTenantStore()
 const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
+const organizationChatUnread = useOrganizationChatUnreadStore()
 const router = useRouter()
 const isOrganizationEditorRoute = computed(
   () => router.currentRoute.value.name === 'manage-organization-page',
@@ -38,6 +40,7 @@ const navigationReady = computed(() => {
 const ready = computed(() => !tenant.loading)
 const authError = ref('')
 let supportRealtime: SupportRealtimeConnection | null = null
+let organizationChatRealtime: SupportRealtimeConnection | null = null
 let tenantThemeRequest = 0
 const organizationTheme = ref<SiteTheme>('standard')
 
@@ -287,7 +290,54 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(() => supportRealtime?.close())
+watch(
+  () => [tenant.slug, tenant.tenant?.id, auth.user?.id, auth.role] as const,
+  async ([tenantSlug, tenantId, userId, role], _previous, onCleanup) => {
+    organizationChatRealtime?.close()
+    organizationChatRealtime = null
+    organizationChatUnread.reset()
+
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+
+    if (!tenantSlug || !tenantId || !userId || !['customer', 'owner', 'manager'].includes(role ?? '')) return
+
+    void organizationChatUnread.refresh().catch((requestError: unknown) => {
+      if (active) console.error('Unable to load organization chat unread count:', requestError)
+    })
+
+    const channelNames = role === 'customer'
+      ? [`organization-chat.user.${userId}`]
+      : [`organization-chat.tenant.${tenantId}`, `organization-chat.user.${userId}`]
+    try {
+      const connection = await connectSupportRealtime(false, channelNames.map((name) => ({
+        name,
+        onActivity: () => {
+          organizationChatUnread.notifyActivity()
+          void organizationChatUnread.refresh().catch((requestError: unknown) => {
+            console.error('Unable to refresh organization chat unread count:', requestError)
+          })
+        },
+        onError: () => console.error('Unable to subscribe to organization chat activity.'),
+      })))
+      if (!active) {
+        connection?.close()
+        return
+      }
+      organizationChatRealtime = connection
+    } catch (requestError) {
+      if (active) console.error('Unable to connect to organization chat notifications:', requestError)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  supportRealtime?.close()
+  organizationChatRealtime?.close()
+})
 onMounted(() => {
   loadMainTelegramBot()
 })
@@ -317,11 +367,32 @@ onMounted(() => {
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
+          <RouterLink
+            v-if="auth.role === 'customer'"
+            class="site-nav__chat"
+            :to="{ name: 'organization-chat', params: { tenantSlug: tenant.slug ?? '' } }"
+          >
+            Чат
+            <span
+              v-if="organizationChatUnread.unreadCount"
+              class="support-unread-badge"
+              :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+            >
+              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+            </span>
+          </RouterLink>
           <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
             Кабинет специалиста
           </RouterLink>
-          <RouterLink v-if="auth.canManageTenant" :to="managementLocation">
+          <RouterLink class="site-nav__management" v-if="auth.canManageTenant" :to="managementLocation">
             Управление
+            <span
+              v-if="organizationChatUnread.unreadCount"
+              class="support-unread-badge"
+              :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+            >
+              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+            </span>
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
             Профиль
@@ -355,6 +426,16 @@ onMounted(() => {
           <RouterLink v-if="auth.role === 'customer'" :to="bookingsLocation">
             Мои записи
           </RouterLink>
+          <RouterLink
+            v-if="auth.role === 'customer'"
+            class="site-nav__chat"
+            :to="{ name: 'organization-chat', params: { tenantSlug: tenant.slug ?? '' } }"
+          >
+            Чат
+            <span v-if="organizationChatUnread.unreadCount" class="support-unread-badge">
+              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+            </span>
+          </RouterLink>
           <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
             Уведомления
           </RouterLink>
@@ -367,8 +448,19 @@ onMounted(() => {
           <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
             Кабинет специалиста
           </RouterLink>
-          <RouterLink v-if="auth.canManageTenant || !auth.isAuthenticated" :to="managementLocation">
+          <RouterLink
+            v-if="auth.canManageTenant || !auth.isAuthenticated"
+            :class="{ 'site-nav__management': auth.canManageTenant }"
+            :to="managementLocation"
+          >
             Управление
+            <span
+              v-if="auth.canManageTenant && organizationChatUnread.unreadCount"
+              class="support-unread-badge"
+              :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+            >
+              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+            </span>
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
             Профиль
@@ -1070,7 +1162,9 @@ input:focus-visible {
   color: var(--theme-primary);
 }
 
-.site-nav > .site-nav__support {
+.site-nav > .site-nav__support,
+.site-nav > .site-nav__chat,
+.site-nav > .site-nav__management {
   align-items: center;
   display: inline-flex;
   gap: 0.4rem;

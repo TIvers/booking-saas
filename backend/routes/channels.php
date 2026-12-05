@@ -10,6 +10,32 @@ Broadcast::channel('support.user.{userId}', function (User $user, int $userId): 
     return (int) $user->getAuthIdentifier() === $userId;
 }, ['guards' => ['sanctum']]);
 
+Broadcast::channel('organization-chat.user.{userId}', function (User $user, int $userId): bool {
+    return (int) $user->getAuthIdentifier() === $userId;
+}, ['guards' => ['sanctum']]);
+
+Broadcast::channel('organization-chat.tenant.{tenantId}', function (User $user, int $tenantId): bool {
+    $membership = $user->memberships()->first();
+
+    return $membership !== null
+        && (int) $membership->tenant_id === $tenantId
+        && $membership->role->canManageTenant();
+}, ['guards' => ['sanctum']]);
+
+Broadcast::channel('organization-chat.thread.{ticketId}', function (User $user, int $ticketId): bool {
+    $membership = $user->memberships()->first();
+    if ($membership === null) {
+        return false;
+    }
+
+    $ticket = SupportTicket::query()->whereKey($ticketId)->where('kind', 'organization_chat');
+    if ($membership->role === Role::Customer) {
+        return $ticket->where('requester_user_id', $user->getAuthIdentifier())->exists();
+    }
+
+    return $membership->role->canManageTenant() && $ticket->exists();
+}, ['guards' => ['sanctum']]);
+
 Broadcast::channel('support.ticket.{ticketId}', function (User|PlatformUser $user, int $ticketId): bool {
     if ($user instanceof PlatformUser) {
         return $user->disabled_at === null
@@ -24,6 +50,7 @@ Broadcast::channel('support.ticket.{ticketId}', function (User|PlatformUser $use
     $ticket = SupportTicket::query()->whereKey($ticketId);
     if ($membership->role === Role::Customer) {
         return $ticket->where('requester_type', 'customer')
+            ->where('kind', '!=', 'organization_chat')
             ->where('requester_user_id', $user->getAuthIdentifier())
             ->exists();
     }

@@ -1,0 +1,281 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import { api, getApiProblem } from '@/api/client'
+import type { ApiResponse, OrganizationChat } from '@/api/types'
+import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
+import { useAuthStore } from '@/stores/auth'
+import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const unread = useOrganizationChatUnreadStore()
+const chats = ref<OrganizationChat[]>([])
+const chat = ref<OrganizationChat | null>(null)
+const message = ref('')
+const attachments = ref<File[]>([])
+const loading = ref(false)
+const saving = ref(false)
+const error = ref('')
+const realtimeNotice = ref('')
+const managerMode = computed(() => auth.canManageTenant)
+const selectedChatId = computed(() => {
+  const value = Number(route.params.chatId)
+  return Number.isSafeInteger(value) && value > 0 ? value : null
+})
+const canReply = computed(() =>
+  !managerMode.value || chat.value?.assigned_tenant_user_id === auth.user?.id,
+)
+let realtime: SupportRealtimeConnection | null = null
+
+async function loadList(): Promise<void> {
+  if (!managerMode.value) {
+    const response = await api.get<ApiResponse<OrganizationChat | null>>('/organization-chat')
+    chat.value = response.data.data
+    return
+  }
+
+  const response = await api.get<ApiResponse<OrganizationChat[]>>('/manage/client-chats')
+  chats.value = response.data.data
+  if (selectedChatId.value) await loadChat(selectedChatId.value)
+  else chat.value = null
+}
+
+async function loadChat(id: number): Promise<void> {
+  const response = await api.get<ApiResponse<OrganizationChat>>(`/manage/client-chats/${id}`)
+  chat.value = response.data.data
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  error.value = ''
+  try {
+    await loadList()
+    await unread.refresh()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось загрузить чат.').message
+  } finally {
+    loading.value = false
+  }
+}
+
+async function selectChat(id: number): Promise<void> {
+  await router.push({ name: 'manage-client-chats', params: { ...route.params, chatId: id } })
+}
+
+async function claimChat(): Promise<void> {
+  if (!chat.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await api.post(`/manage/client-chats/${chat.value.id}/claim`)
+    await load()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось взять чат.').message
+  } finally {
+    saving.value = false
+  }
+}
+
+function updateAttachments(event: Event): void {
+  const input = event.target as HTMLInputElement
+  attachments.value = Array.from(input.files ?? [])
+}
+
+async function sendMessage(): Promise<void> {
+  if (!message.value.trim() || saving.value || (managerMode.value && !canReply.value)) return
+  saving.value = true
+  error.value = ''
+  try {
+    const data = new FormData()
+    data.append('message', message.value)
+    attachments.value.forEach((file) => data.append('attachments[]', file))
+    if (managerMode.value && chat.value) {
+      await api.post(`/manage/client-chats/${chat.value.id}/messages`, data)
+    } else {
+      await api.post('/organization-chat/messages', data)
+    }
+    message.value = ''
+    attachments.value = []
+    await load()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось отправить сообщение.').message
+  } finally {
+    saving.value = false
+  }
+}
+
+async function connectToChat(): Promise<void> {
+  realtime?.close()
+  realtime = null
+  const currentChat = chat.value
+  if (!currentChat) return
+  try {
+    realtime = await connectSupportRealtime(false, [{
+      name: `organization-chat.thread.${currentChat.id}`,
+      onActivity: () => void load(),
+      onError: () => {
+        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+      },
+    }])
+    if (!realtime) realtimeNotice.value = 'Онлайн-переписка сейчас недоступна.'
+    else realtimeNotice.value = ''
+  } catch (requestError) {
+    realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-переписку.').message
+  }
+}
+
+onMounted(async () => {
+  await load()
+})
+watch(() => [route.params.chatId, unread.activityVersion] as const, async () => {
+  await load()
+  await connectToChat()
+})
+watch(() => chat.value?.id, () => void connectToChat())
+onBeforeUnmount(() => realtime?.close())
+</script>
+
+<template>
+  <section class="organization-chat">
+    <header class="chat-heading">
+      <div>
+        <p class="eyebrow">{{ managerMode ? 'ОБЩЕНИЕ С КЛИЕНТАМИ' : 'СВЯЗЬ С ОРГАНИЗАЦИЕЙ' }}</p>
+        <h1>{{ managerMode ? 'Чат с клиентом' : 'Чат' }}</h1>
+      </div>
+      <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
+    </header>
+
+    <p v-if="error" class="message--error" role="alert">{{ error }}</p>
+    <p v-if="realtimeNotice" class="chat-notice" role="status">{{ realtimeNotice }}</p>
+
+    <div :class="['chat-layout', { 'chat-layout--manager': managerMode }]">
+      <aside v-if="managerMode" class="chat-list" aria-label="Чаты клиентов">
+        <h2>Чаты клиентов</h2>
+        <button
+          v-for="item in chats"
+          :key="item.id"
+          type="button"
+          :class="['chat-list__item', { 'chat-list__item--active': item.id === chat?.id }]"
+          @click="selectChat(item.id)"
+        >
+          <strong>{{ item.customer_name || 'Клиент' }}</strong>
+          <span>{{ item.assigned_to ? `Взял: ${item.assigned_to}` : 'Ожидает ответа' }}</span>
+          <small v-if="item.unread_messages_count" class="chat-badge">
+            {{ item.unread_messages_count > 9 ? '9+' : item.unread_messages_count }}
+          </small>
+        </button>
+        <p v-if="!loading && chats.length === 0" class="empty-note">Чатов пока нет.</p>
+      </aside>
+
+      <section v-if="chat" class="chat-panel">
+        <header class="chat-panel__heading">
+          <div>
+            <h2>{{ managerMode ? chat.customer_name || 'Клиент' : 'Переписка с организацией' }}</h2>
+            <p v-if="managerMode && chat.assigned_to">
+              Чат ведёт {{ chat.assigned_to }}
+            </p>
+            <p v-else-if="managerMode">Чат ещё никто не взял.</p>
+          </div>
+          <BaseButton
+            v-if="managerMode && !chat.assigned_tenant_user_id"
+            variant="secondary"
+            :loading="saving"
+            @click="claimChat"
+          >
+            Взять чат
+          </BaseButton>
+        </header>
+
+        <div class="chat-messages" aria-label="История переписки">
+          <article
+            v-for="item in chat.messages ?? []"
+            :key="item.id"
+            :class="['chat-message', { 'chat-message--own': item.sender_id === auth.user?.id }]"
+          >
+            <strong>{{ item.sender_name }}</strong>
+            <p>{{ item.body }}</p>
+            <div v-if="item.attachments?.length" class="chat-attachments">
+              <a
+                v-for="attachment in item.attachments"
+                :key="attachment.id"
+                :href="attachment.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
+                <span>{{ attachment.name }}</span>
+              </a>
+            </div>
+            <time>{{ new Date(item.created_at).toLocaleString() }}</time>
+          </article>
+          <p v-if="chat.messages?.length === 0" class="empty-note">Напишите первое сообщение.</p>
+        </div>
+
+        <form v-if="canReply" class="chat-compose" @submit.prevent="sendMessage">
+          <textarea v-model.trim="message" rows="3" maxlength="5000" required placeholder="Ваше сообщение…" />
+          <label>
+            <span>Изображения (до 5, JPEG/PNG/WebP)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
+          </label>
+          <ul v-if="attachments.length" class="selected-files">
+            <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
+          </ul>
+          <BaseButton type="submit" :loading="saving">Отправить</BaseButton>
+        </form>
+        <p v-else class="chat-assigned-note">Этот чат ведёт другой сотрудник.</p>
+      </section>
+      <section v-else-if="!managerMode" class="chat-panel">
+        <p class="empty-note">Задайте вопрос организации — переписка сохранится здесь.</p>
+        <form class="chat-compose" @submit.prevent="sendMessage">
+          <textarea v-model.trim="message" rows="3" maxlength="5000" required placeholder="Ваше сообщение…" />
+          <label>
+            <span>Изображения (до 5, JPEG/PNG/WebP)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
+          </label>
+          <ul v-if="attachments.length" class="selected-files">
+            <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
+          </ul>
+          <BaseButton type="submit" :loading="saving">Начать чат</BaseButton>
+        </form>
+      </section>
+      <section v-else class="chat-panel chat-panel--empty">
+        <p class="empty-note">Выберите чат клиента из списка.</p>
+      </section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.organization-chat { display: grid; gap: 1rem; margin: 0 auto; max-width: 76rem; }
+.chat-heading,.chat-panel__heading { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
+.chat-heading h1,.chat-panel__heading h2 { margin: 0; }
+.eyebrow { color: #678076; font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .45rem; }
+.chat-layout { display: grid; gap: 1rem; }
+.chat-layout--manager { grid-template-columns: minmax(14rem,.65fr) minmax(0,1.35fr); }
+.chat-list,.chat-panel { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; padding: 1rem; }
+.chat-list { align-content: start; }
+.chat-list h2 { font-size: 1rem; margin: 0; }
+.chat-list__item { background: #fff; border: 1px solid #e6ece7; border-radius: .7rem; cursor: pointer; display: grid; gap: .25rem; padding: .7rem; position: relative; text-align: left; }
+.chat-list__item--active { border-color: #638578; }
+.chat-list__item span,.chat-list__item small,.empty-note,.chat-panel__heading p { color: #66776c; margin: 0; }
+.chat-badge { align-items: center; background: #c94b40; border-radius: 999px; color: #fff !important; display: inline-flex; font-size: .68rem; font-weight: 800; justify-content: center; min-height: 1.15rem; min-width: 1.15rem; padding: 0 .25rem; position: absolute; right: .6rem; top: .6rem; }
+.chat-messages { align-content: start; display: grid; gap: .65rem; max-height: 55vh; min-height: 12rem; overflow: auto; }
+.chat-message { background: #f0f4f1; border-radius: .8rem; justify-self: start; max-width: min(90%,40rem); padding: .75rem; }
+.chat-message--own { background: #e6f1e9; justify-self: end; }
+.chat-message p { margin: .35rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-message time { color: #718176; font-size: .72rem; }
+.chat-compose { border-top: 1px solid #e6ece7; display: grid; gap: .65rem; padding-top: .8rem; }
+.chat-compose textarea { border: 1px solid #d5dfd7; border-radius: .6rem; padding: .65rem; resize: vertical; }
+.chat-compose label { display: grid; font-size: .85rem; gap: .35rem; }
+.selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
+.chat-attachments { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chat-attachments a { align-items: center; color: #285d4f; display: grid; font-size: .8rem; gap: .25rem; max-width: 10rem; overflow-wrap: anywhere; }
+.chat-attachments img { border-radius: .4rem; max-height: 8rem; max-width: 10rem; object-fit: cover; }
+.chat-assigned-note,.chat-notice { color: #66776c; margin: 0; }
+.message--error { color: #9c3d32; margin: 0; }
+.chat-panel--empty { align-content: center; min-height: 15rem; }
+@media (max-width: 760px) { .chat-layout--manager { grid-template-columns: 1fr; } }
+</style>

@@ -135,6 +135,44 @@ class PlatformTenantController
         ]);
     }
 
+    public function unfreeze(int $tenantId): JsonResponse
+    {
+        $tenant = $this->tenant($tenantId);
+
+        if ($tenant->archived_at !== null) {
+            return response()->json([
+                'message' => 'Архивированную организацию нельзя разморозить.',
+            ], 409);
+        }
+
+        $wasFrozen = DB::transaction(function () use ($tenant): bool {
+            $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
+
+            if ($lockedTenant->archived_at !== null) {
+                abort(409, 'Архивированную организацию нельзя разморозить.');
+            }
+
+            if (! $lockedTenant->is_frozen) {
+                return false;
+            }
+
+            $lockedTenant->is_frozen = false;
+            $lockedTenant->frozen_at = null;
+            $lockedTenant->freeze_reason = null;
+            $lockedTenant->frozen_by_platform_user_id = null;
+            $lockedTenant->save();
+
+            return true;
+        });
+
+        return response()->json([
+            'data' => [
+                'is_frozen' => false,
+                'already_unfrozen' => ! $wasFrozen,
+            ],
+        ]);
+    }
+
     public function archive(Request $request, int $tenantId): JsonResponse
     {
         abort_unless($request->user('platform')?->role === PlatformRole::Superuser, 403);

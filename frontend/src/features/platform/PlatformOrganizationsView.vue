@@ -46,6 +46,24 @@ async function freeze(organization: PlatformOrganization): Promise<void> {
   }
 }
 
+async function unfreeze(organization: PlatformOrganization): Promise<void> {
+  const confirmed = window.confirm(
+    `Разморозить организацию «${organization.name}»? Новые записи снова станут доступны. Уже замороженные записи и возвраты не изменятся.`,
+  )
+  if (!confirmed) return
+
+  busyId.value = organization.id
+  error.value = ''
+  try {
+    await api.post(`/platform/organizations/${organization.id}/unfreeze`)
+    await load()
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось разморозить организацию.').message
+  } finally {
+    busyId.value = null
+  }
+}
+
 async function archive(organization: PlatformOrganization): Promise<void> {
   if (!window.confirm(`Архивировать организацию «${organization.name}»? История будет сохранена.`)) return
   busyId.value = organization.id
@@ -81,7 +99,11 @@ onMounted(load)
     <div class="page-heading">
       <div>
         <h2>Организации</h2>
-        <p>При заморозке новые записи блокируются, будущие записи замораживаются, невыплаченные предоплаты ставятся на возврат.</p>
+        <p>
+          При заморозке новые записи блокируются, будущие записи замораживаются, невыплаченные
+          предоплаты ставятся на возврат. Разморозка не отменяет возвраты и не восстанавливает
+          старые записи.
+        </p>
       </div>
       <BaseButton variant="secondary" :loading="loading" @click="load">Обновить</BaseButton>
     </div>
@@ -110,6 +132,14 @@ onMounted(load)
             @click="freeze(organization)"
           >
             Заморозить
+          </BaseButton>
+          <BaseButton
+            v-if="organization.is_frozen && !organization.archived_at"
+            variant="secondary"
+            :loading="busyId === organization.id"
+            @click="unfreeze(organization)"
+          >
+            Разморозить
           </BaseButton>
           <BaseButton
             v-if="!organization.archived_at"

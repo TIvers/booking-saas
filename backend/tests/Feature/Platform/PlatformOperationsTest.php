@@ -140,6 +140,35 @@ it('freezes future bookings, blocks new bookings, and notifies the customer', fu
         ->getJson('/api/v1/notifications')
         ->assertOk()
         ->assertJsonFragment(['message' => 'Запись №'.$bookingId.' заморожена.']);
+
+    $this->actingAs($platformUser, 'platform')
+        ->postJson('/api/v1/platform/organizations/'.$fixtures['tenant']->getKey().'/unfreeze')
+        ->assertOk()
+        ->assertJsonPath('data.is_frozen', false)
+        ->assertJsonPath('data.already_unfrozen', false);
+
+    TenantFixtures::activate($fixtures['tenant']);
+    $unfrozenTenant = $fixtures['tenant']->fresh();
+    expect($unfrozenTenant->is_frozen)->toBeFalse()
+        ->and($unfrozenTenant->frozen_at)->toBeNull()
+        ->and($unfrozenTenant->freeze_reason)->toBeNull()
+        ->and($unfrozenTenant->frozen_by_platform_user_id)->toBeNull()
+        ->and(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Frozen);
+
+    $availableSlots = $this->withHeaders($headers)
+        ->getJson('/api/v1/slots?'.http_build_query([
+            'staff_id' => $fixtures['staff']->getKey(),
+            'service_id' => $fixtures['service']->getKey(),
+            'date' => $fixtures['starts_at']->toDateString(),
+        ]))
+        ->assertOk()
+        ->json('data');
+    expect($availableSlots)->not->toBeEmpty();
+
+    $this->actingAs($platformUser, 'platform')
+        ->postJson('/api/v1/platform/organizations/'.$fixtures['tenant']->getKey().'/unfreeze')
+        ->assertOk()
+        ->assertJsonPath('data.already_unfrozen', true);
 });
 
 it('records and ends owner impersonation without dropping the platform session', function () {

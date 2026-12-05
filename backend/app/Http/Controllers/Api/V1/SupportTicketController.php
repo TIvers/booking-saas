@@ -178,6 +178,7 @@ class SupportTicketController
 
         if ($role === Role::Customer) {
             return $query->where('requester_type', 'customer')
+                ->where('kind', '!=', 'organization_chat')
                 ->where('requester_user_id', $request->user()->getAuthIdentifier());
         }
 
@@ -202,6 +203,7 @@ class SupportTicketController
 
         if ($role === Role::Customer) {
             $query->where('requester_type', 'customer')
+                ->where('kind', '!=', 'organization_chat')
                 ->where('requester_user_id', $request->user()->getAuthIdentifier());
         } elseif ($role->canManageTenant()) {
             $query->where(function ($tickets) use ($request): void {
