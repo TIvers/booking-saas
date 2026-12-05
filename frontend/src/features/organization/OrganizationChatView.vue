@@ -20,9 +20,13 @@ const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const realtimeNotice = ref('')
-const surfacedNewMessageIds = new Set<number>()
+const visibleNewMessageIds = new Set<number>()
+const dismissedNewMessageIds = new Set<number>()
+const newMessageIndicatorsVisible = ref(false)
 const managerMode = computed(() => auth.canManageTenant)
-const firstNewMessageId = computed(() => chat.value?.messages?.find((item) => item.is_new)?.id ?? null)
+const firstNewMessageId = computed(() => newMessageIndicatorsVisible.value
+  ? chat.value?.messages?.find((item) => visibleNewMessageIds.has(item.id))?.id ?? null
+  : null)
 const selectedChatId = computed(() => {
   const value = Number(route.params.chatId)
   return Number.isSafeInteger(value) && value > 0 ? value : null
@@ -31,16 +35,64 @@ const canReply = computed(() =>
   !managerMode.value || chat.value?.assigned_tenant_user_id === auth.user?.id,
 )
 let realtime: SupportRealtimeConnection | null = null
+let newMessageTimer: number | null = null
+
+function clearNewMessageTimer(): void {
+  if (newMessageTimer !== null) window.clearTimeout(newMessageTimer)
+  newMessageTimer = null
+}
+
+function clearMessageFlags(): void {
+  if (!chat.value?.messages) return
+  chat.value = {
+    ...chat.value,
+    messages: chat.value.messages.map((item) => ({ ...item, is_new: false })),
+  }
+}
+
+function dismissNewMessageIndicators(): void {
+  clearNewMessageTimer()
+  for (const id of visibleNewMessageIds) dismissedNewMessageIds.add(id)
+  for (const item of chat.value?.messages ?? []) {
+    if (item.is_new) dismissedNewMessageIds.add(item.id)
+  }
+  visibleNewMessageIds.clear()
+  newMessageIndicatorsVisible.value = false
+  clearMessageFlags()
+}
+
+function resetNewMessageIndicators(): void {
+  clearNewMessageTimer()
+  visibleNewMessageIds.clear()
+  dismissedNewMessageIds.clear()
+  newMessageIndicatorsVisible.value = false
+  clearMessageFlags()
+}
+
+function restartNewMessageTimer(): void {
+  clearNewMessageTimer()
+  newMessageTimer = window.setTimeout(dismissNewMessageIndicators, 30_000)
+}
 
 function preserveNewMessages(loadedChat: OrganizationChat | null): OrganizationChat | null {
   if (!loadedChat?.messages) return loadedChat
 
-  loadedChat.messages = loadedChat.messages.map((item) => {
-    if (item.is_new) surfacedNewMessageIds.add(item.id)
-    return surfacedNewMessageIds.has(item.id) ? { ...item, is_new: true } : item
-  })
+  const freshMessageIds = loadedChat.messages
+    .filter((item) => item.is_new && !visibleNewMessageIds.has(item.id) && !dismissedNewMessageIds.has(item.id))
+    .map((item) => item.id)
+  if (freshMessageIds.length > 0) {
+    for (const id of freshMessageIds) visibleNewMessageIds.add(id)
+    newMessageIndicatorsVisible.value = true
+    restartNewMessageTimer()
+  }
 
-  return loadedChat
+  return {
+    ...loadedChat,
+    messages: loadedChat.messages.map((item) => ({
+      ...item,
+      is_new: newMessageIndicatorsVisible.value && visibleNewMessageIds.has(item.id),
+    })),
+  }
 }
 
 async function loadList(): Promise<void> {
@@ -110,6 +162,7 @@ async function sendMessage(): Promise<void> {
     } else {
       await api.post('/organization-chat/messages', data)
     }
+    dismissNewMessageIndicators()
     message.value = ''
     attachments.value = []
     await load()
@@ -150,7 +203,7 @@ onMounted(async () => {
   await load()
 })
 watch(() => route.params.chatId, async () => {
-  surfacedNewMessageIds.clear()
+  resetNewMessageIndicators()
   await load()
   await connectToChat()
 })
@@ -159,7 +212,10 @@ watch(() => unread.activityVersion, async () => {
   await connectToChat()
 })
 watch(() => chat.value?.id, () => void connectToChat())
-onBeforeUnmount(() => realtime?.close())
+onBeforeUnmount(() => {
+  clearNewMessageTimer()
+  realtime?.close()
+})
 </script>
 
 <template>
@@ -252,6 +308,7 @@ onBeforeUnmount(() => realtime?.close())
             required
             placeholder="Ваше сообщение…"
             @keydown="handleMessageKeydown"
+            @focus="dismissNewMessageIndicators"
           />
           <label>
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
@@ -276,6 +333,7 @@ onBeforeUnmount(() => realtime?.close())
             required
             placeholder="Ваше сообщение…"
             @keydown="handleMessageKeydown"
+            @focus="dismissNewMessageIndicators"
           />
           <label>
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
