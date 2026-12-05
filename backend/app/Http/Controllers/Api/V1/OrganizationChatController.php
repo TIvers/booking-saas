@@ -13,6 +13,7 @@ use App\Models\SupportTicket;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -240,19 +241,14 @@ class OrganizationChatController
             abort_unless($role->canManageTenant(), 403);
         }
 
+        /** @var FilesystemAdapter $disk */
         $disk = Storage::disk('local');
         abort_unless($disk->exists($attachment->storage_path), 404);
 
-        return $disk->response(
-            $attachment->storage_path,
-            $attachment->original_name,
-            [
-                'Content-Type' => $attachment->mime_type,
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'private, no-store',
-            ],
-            'inline',
-        );
+        return $disk->response($attachment->storage_path, null, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     private function role(Request $request): Role

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
@@ -17,6 +17,8 @@ const chats = ref<OrganizationChat[]>([])
 const chat = ref<OrganizationChat | null>(null)
 const message = ref('')
 const attachments = ref<File[]>([])
+const imagePreviewDialog = ref<HTMLDialogElement | null>(null)
+const previewAttachment = ref<{ name: string; url: string } | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -148,6 +150,22 @@ async function claimChat(): Promise<void> {
 function updateAttachments(event: Event): void {
   const input = event.target as HTMLInputElement
   attachments.value = Array.from(input.files ?? [])
+}
+
+async function openImagePreview(attachment: { name: string; url: string }): Promise<void> {
+  previewAttachment.value = attachment
+  await nextTick()
+  if (imagePreviewDialog.value && !imagePreviewDialog.value.open) {
+    imagePreviewDialog.value.showModal()
+  }
+}
+
+function closeImagePreview(): void {
+  imagePreviewDialog.value?.close()
+}
+
+function closeImagePreviewOnBackdrop(event: MouseEvent): void {
+  if (event.target === imagePreviewDialog.value) closeImagePreview()
 }
 
 function pasteAttachments(event: ClipboardEvent): void {
@@ -293,16 +311,23 @@ onBeforeUnmount(() => {
               </div>
               <p>{{ item.body }}</p>
               <div v-if="item.attachments?.length" class="chat-attachments">
-                <a
+                <div
                   v-for="attachment in item.attachments"
                   :key="attachment.id"
-                  :href="attachment.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  class="chat-attachment"
                 >
-                  <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
-                  <span>{{ attachment.name }}</span>
-                </a>
+                  <button
+                    class="chat-attachment__preview"
+                    type="button"
+                    :aria-label="`Увеличить изображение ${attachment.name}`"
+                    @click="openImagePreview(attachment)"
+                  >
+                    <img :src="attachment.url" :alt="attachment.name" loading="lazy" />
+                  </button>
+                  <a :href="attachment.url" target="_blank" rel="noopener noreferrer">
+                    {{ attachment.name }}
+                  </a>
+                </div>
               </div>
               <time>{{ new Date(item.created_at).toLocaleString() }}</time>
             </article>
@@ -359,6 +384,23 @@ onBeforeUnmount(() => {
         <p class="empty-note">Выберите чат клиента из списка.</p>
       </section>
     </div>
+
+    <Teleport to="body">
+      <dialog
+        v-if="previewAttachment"
+        ref="imagePreviewDialog"
+        class="image-preview"
+        aria-label="Просмотр изображения"
+        @click="closeImagePreviewOnBackdrop"
+        @close="previewAttachment = null"
+      >
+        <button class="image-preview__close" type="button" aria-label="Закрыть" @click="closeImagePreview">
+          ×
+        </button>
+        <img :src="previewAttachment.url" :alt="previewAttachment.name" />
+        <p>{{ previewAttachment.name }}</p>
+      </dialog>
+    </Teleport>
   </section>
 </template>
 
@@ -393,8 +435,15 @@ onBeforeUnmount(() => {
 .chat-compose label { display: grid; font-size: .85rem; gap: .35rem; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .chat-attachments { display: flex; flex-wrap: wrap; gap: .5rem; }
-.chat-attachments a { align-items: center; color: #285d4f; display: grid; font-size: .8rem; gap: .25rem; max-width: 10rem; overflow-wrap: anywhere; }
-.chat-attachments img { border-radius: .4rem; max-height: 8rem; max-width: 10rem; object-fit: cover; }
+.chat-attachment { display: grid; gap: .25rem; max-width: 10rem; }
+.chat-attachments a { color: #285d4f; font-size: .8rem; max-width: 10rem; overflow-wrap: anywhere; }
+.chat-attachment__preview { background: transparent; border: 0; cursor: zoom-in; justify-self: start; max-width: 10rem; padding: 0; }
+.chat-attachment__preview img { border-radius: .4rem; max-height: 8rem; max-width: 10rem; object-fit: cover; }
+.image-preview { background: #111; border: 0; border-radius: .75rem; color: #fff; max-height: 96vh; max-width: 96vw; overflow: visible; padding: 2rem 1rem 1rem; }
+.image-preview::backdrop { background: rgb(0 0 0 / .8); }
+.image-preview > img { display: block; max-height: 86vh; max-width: 92vw; object-fit: contain; }
+.image-preview > p { font-size: .85rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
+.image-preview__close { background: #fff; border: 0; border-radius: 50%; color: #222; cursor: pointer; font-size: 1.5rem; height: 2rem; line-height: 1; position: absolute; right: .5rem; top: .25rem; width: 2rem; }
 .chat-assigned-note,.chat-notice { color: #66776c; margin: 0; }
 .message--error { color: #9c3d32; margin: 0; }
 .chat-panel--empty { align-content: center; min-height: 15rem; }
