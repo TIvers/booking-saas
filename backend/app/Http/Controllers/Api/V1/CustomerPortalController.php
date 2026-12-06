@@ -183,16 +183,29 @@ class CustomerPortalController
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
+            'home_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
+            'home_longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
         ]);
+        if (array_key_exists('home_latitude', $data) !== array_key_exists('home_longitude', $data)) {
+            throw ValidationException::withMessages([
+                'home_latitude' => ['Координаты местоположения нужно передать вместе.'],
+            ]);
+        }
 
         $user->name = trim($data['name']);
         $user->phone = isset($data['phone']) ? trim($data['phone']) : null;
+        if (array_key_exists('home_latitude', $data)) {
+            $user->home_latitude = $data['home_latitude'];
+            $user->home_longitude = $data['home_longitude'];
+        }
         $user->save();
 
         return response()->json([
             'data' => [
                 'name' => $user->name,
                 'phone' => $user->phone,
+                'home_latitude' => $user->home_latitude === null ? null : (float) $user->home_latitude,
+                'home_longitude' => $user->home_longitude === null ? null : (float) $user->home_longitude,
             ],
         ]);
     }
@@ -448,6 +461,8 @@ class CustomerPortalController
                 'email' => $user->email,
                 'email_verified' => $user->email_verified_at !== null,
                 'phone' => $user->phone,
+                'home_latitude' => $user->home_latitude === null ? null : (float) $user->home_latitude,
+                'home_longitude' => $user->home_longitude === null ? null : (float) $user->home_longitude,
                 'username' => $user->username,
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,

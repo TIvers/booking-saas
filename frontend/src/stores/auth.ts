@@ -12,6 +12,8 @@ export interface AuthUser {
   email: string | null
   email_verified: boolean
   phone: string | null
+  home_latitude: number | null
+  home_longitude: number | null
   username: string | null
   interface_theme: SiteTheme
   use_organization_theme: boolean
@@ -431,19 +433,35 @@ export const useAuthStore = defineStore('auth', () => {
     return response.data.data
   }
 
-  async function updateProfile(name: string, phone: string | null): Promise<void> {
+  async function updateProfile(
+    name: string,
+    phone: string | null,
+    homeLocation: { latitude: number | null; longitude: number | null },
+  ): Promise<void> {
     const endpoint = user.value?.account_type === 'customer'
       ? '/customer/auth/profile'
       : useTenantStore().slug
         ? '/auth/profile'
         : '/customer/auth/profile'
-    const response = await api.put<ApiResponse<{ name: string; phone: string | null }>>(
+    const response = await api.put<ApiResponse<{
+      name: string
+      phone: string | null
+      home_latitude: number | null
+      home_longitude: number | null
+    }>>(
       endpoint,
-      { name, phone },
+      {
+        name,
+        phone,
+        home_latitude: homeLocation.latitude,
+        home_longitude: homeLocation.longitude,
+      },
     )
     if (user.value) {
       user.value.name = response.data.data.name
       user.value.phone = response.data.data.phone
+      user.value.home_latitude = response.data.data.home_latitude
+      user.value.home_longitude = response.data.data.home_longitude
     }
   }
 

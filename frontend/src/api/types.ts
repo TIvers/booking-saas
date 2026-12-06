@@ -38,6 +38,11 @@ export interface OrganizationLocation {
   work_schedules?: OrganizationWorkSchedule[]
 }
 
+export interface GeoCoordinates {
+  latitude: number
+  longitude: number
+}
+
 export interface OrganizationPageBlock {
   id: string
   type: OrganizationPageBlockType

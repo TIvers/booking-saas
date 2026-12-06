@@ -24,6 +24,8 @@ const route = useRoute()
 const router = useRouter()
 const name = ref(auth.user?.name ?? '')
 const phone = ref(formatRussianPhone(auth.user?.phone ?? ''))
+const homeLatitude = ref<number | null>(auth.user?.home_latitude ?? null)
+const homeLongitude = ref<number | null>(auth.user?.home_longitude ?? null)
 const email = ref(auth.user?.email ?? '')
 const username = ref(auth.user?.username ?? '')
 const password = ref('')
@@ -116,6 +118,8 @@ watch(
   () => {
     name.value = auth.user?.name ?? ''
     phone.value = formatRussianPhone(auth.user?.phone ?? '')
+    homeLatitude.value = auth.user?.home_latitude ?? null
+    homeLongitude.value = auth.user?.home_longitude ?? null
     email.value = auth.user?.email ?? ''
     username.value = auth.user?.username ?? ''
   },
@@ -128,13 +132,45 @@ async function saveProfile(): Promise<void> {
   profileError.value = ''
 
   try {
-    await auth.updateProfile(name.value.trim(), phone.value.trim() || null)
+    await auth.updateProfile(name.value.trim(), phone.value.trim() || null, {
+      latitude: homeLatitude.value,
+      longitude: homeLongitude.value,
+    })
     profileMessage.value = 'Данные профиля сохранены.'
   } catch (error) {
     profileError.value = getApiProblem(error, 'Не удалось сохранить данные профиля.').message
   } finally {
     profileBusy.value = false
   }
+}
+
+function locateProfilePosition(): void {
+  profileError.value = ''
+  profileMessage.value = ''
+  if (!navigator.geolocation) {
+    profileError.value = 'Этот браузер не поддерживает определение местоположения.'
+    return
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      homeLatitude.value = position.coords.latitude
+      homeLongitude.value = position.coords.longitude
+      profileMessage.value = 'Местоположение определено. Нажмите «Сохранить данные», чтобы обновить профиль.'
+    },
+    (error) => {
+      profileError.value = error.code === error.PERMISSION_DENIED
+        ? 'Доступ к местоположению запрещён в настройках браузера.'
+        : 'Не удалось определить местоположение. Попробуйте ещё раз.'
+    },
+    { enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000 },
+  )
+}
+
+async function removeProfileLocation(): Promise<void> {
+  homeLatitude.value = null
+  homeLongitude.value = null
+  await saveProfile()
 }
 
 async function saveEmail(): Promise<void> {
@@ -343,6 +379,30 @@ onMounted(() => {
             Формат российского номера: +7 (900) 000-00-00. Подтверждение по SMS пока не используется.
           </small>
         </label>
+        <div v-if="auth.user?.account_type === 'customer'" class="profile-location">
+          <div>
+            <strong>Местоположение для поиска филиалов</strong>
+            <p>
+              {{ homeLatitude !== null && homeLongitude !== null
+                ? 'Местоположение сохранено в профиле.'
+                : 'Не сохранено. Можно определить по GPS и сохранить для следующих записей.' }}
+            </p>
+          </div>
+          <div class="profile-location__actions">
+            <BaseButton type="button" variant="secondary" @click="locateProfilePosition">
+              Определить по GPS
+            </BaseButton>
+            <BaseButton
+              v-if="homeLatitude !== null && homeLongitude !== null"
+              type="button"
+              variant="secondary"
+              :disabled="profileBusy"
+              @click="removeProfileLocation"
+            >
+              Удалить из профиля
+            </BaseButton>
+          </div>
+        </div>
         <p v-if="profileError" class="message message--error" role="alert">{{ profileError }}</p>
         <p v-if="profileMessage" class="message message--success" role="status">{{ profileMessage }}</p>
         <BaseButton type="submit" :loading="profileBusy">Сохранить данные</BaseButton>
@@ -585,6 +645,21 @@ onMounted(() => {
   display: grid;
   gap: 0.8rem;
   max-width: 30rem;
+}
+.profile-location {
+  border-top: 1px solid var(--theme-border);
+  display: grid;
+  gap: .75rem;
+  padding-top: 1rem;
+}
+.profile-location p {
+  color: var(--theme-muted);
+  margin: .35rem 0 0;
+}
+.profile-location__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
 }
 
 .field {

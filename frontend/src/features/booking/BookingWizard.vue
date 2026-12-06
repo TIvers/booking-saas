@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse, Booking, DemoPayment, Service, Slot, StaffMember } from '@/api/types'
+import type {
+  ApiResponse,
+  Booking,
+  DemoPayment,
+  GeoCoordinates,
+  OrganizationLocation,
+  Service,
+  Slot,
+  StaffMember,
+} from '@/api/types'
 import ServicePicker from '@/features/booking/ServicePicker.vue'
+import LocationPicker from '@/features/booking/LocationPicker.vue'
 import SlotPicker from '@/features/booking/SlotPicker.vue'
 import StaffPicker from '@/features/booking/StaffPicker.vue'
 import { useSlots } from '@/composables/useSlots'
@@ -19,11 +29,18 @@ const route = useRoute()
 const router = useRouter()
 const services = ref<Service[]>([])
 const staff = ref<StaffMember[]>([])
+const locations = ref<OrganizationLocation[]>([])
 const catalogLoading = ref(true)
 const catalogError = ref('')
 const step = ref(1)
 const serviceId = ref<number | null>(null)
+const locationId = ref<number | null>(null)
 const staffId = ref<number | null>(null)
+const userLocation = ref<GeoCoordinates | null>(null)
+const locationError = ref('')
+const savingProfileLocation = ref(false)
+const locationConsentDialog = ref<HTMLDialogElement | null>(null)
+const saveLocationDialog = ref<HTMLDialogElement | null>(null)
 const selectedDate = ref('')
 const selectedSlot = ref<Slot | null>(null)
 const pendingSlotStart = ref<string | null>(null)
@@ -41,13 +58,23 @@ const minimumDate = computed(() => dateInTimezone(timezone.value))
 const selectedService = computed(
   () => services.value.find((service) => service.id === serviceId.value) ?? null,
 )
-const availableStaff = computed(() => {
+const serviceStaff = computed(() => {
   if (serviceId.value === null) return []
 
   return staff.value.filter((member) => member.services.some((service) => service.id === serviceId.value))
 })
+const availableLocations = computed(() => {
+  const serviceLocationIds = new Set(serviceStaff.value.map((member) => member.location.id))
+  return locations.value.filter((location) => location.is_active && serviceLocationIds.has(location.id))
+})
+const selectedLocation = computed(
+  () => availableLocations.value.find((location) => location.id === locationId.value) ?? null,
+)
+const availableStaff = computed(() => serviceStaff.value.filter(
+  (member) => member.location.id === locationId.value,
+))
 const selectedStaff = computed(
-  () => staff.value.find((member) => member.id === staffId.value) ?? null,
+  () => availableStaff.value.find((member) => member.id === staffId.value) ?? null,
 )
 const slotsQuery = useSlots(serviceId, staffId, selectedDate)
 const slots = computed(() => slotsQuery.data.value ?? [])
@@ -65,7 +92,7 @@ watch(
   { immediate: true },
 )
 
-watch([serviceId, staffId, selectedDate], () => {
+watch([serviceId, locationId, staffId, selectedDate], () => {
   selectedSlot.value = null
 })
 
@@ -78,9 +105,9 @@ watch([slotsQuery.data, slotsQuery.isFetching], ([availableSlots, isFetching]) =
 
   if (restoredSlot) {
     selectedSlot.value = restoredSlot
-    step.value = 4
+    step.value = 5
   } else {
-    step.value = 3
+    step.value = 4
     bookingError.value = 'Выбранное время уже недоступно. Выберите другой свободный слот.'
   }
 })
@@ -95,19 +122,22 @@ async function loadCatalog(): Promise<void> {
     const catalog = await queryClient.fetchQuery({
       queryKey: catalogKey,
       queryFn: async () => {
-        const [serviceResponse, staffResponse] = await Promise.all([
+        const [serviceResponse, staffResponse, locationResponse] = await Promise.all([
           api.get<ApiResponse<Service[]>>('/services'),
           api.get<ApiResponse<StaffMember[]>>('/staff'),
+          api.get<ApiResponse<OrganizationLocation[]>>('/locations'),
         ])
         return {
           services: serviceResponse.data.data,
           staff: staffResponse.data.data,
+          locations: locationResponse.data.data,
         }
       },
       staleTime: 5 * 60 * 1000,
     })
     services.value = catalog.services
     staff.value = catalog.staff
+    locations.value = catalog.locations
     const startParam = window.Telegram?.WebApp?.initDataUnsafe.start_param
     const telegramServiceId = startParam?.match(/^service-([1-9][0-9]*)$/)?.[1]
     const queryServiceId = typeof route.query.service === 'string' ? route.query.service : null
@@ -129,10 +159,11 @@ async function loadCatalog(): Promise<void> {
       && isValidDate(queryDate)
     ) {
       serviceId.value = requestedServiceId
+      locationId.value = requestedStaff.location.id
       staffId.value = requestedStaff.id
       selectedDate.value = queryDate
       pendingSlotStart.value = querySlot || null
-      step.value = 3
+      step.value = 4
       return
     }
 
@@ -153,6 +184,7 @@ function isValidDate(value: string): boolean {
 
 function chooseService(id: number): void {
   serviceId.value = id
+  locationId.value = null
   staffId.value = null
   selectedSlot.value = null
   bookingError.value = ''
@@ -160,13 +192,132 @@ function chooseService(id: number): void {
 
 function moveForward(): void {
   if (step.value === 1 && selectedService.value) step.value = 2
-  else if (step.value === 2 && selectedStaff.value) step.value = 3
-  else if (step.value === 3 && selectedSlot.value) step.value = 4
+  else if (step.value === 2 && selectedLocation.value) step.value = 3
+  else if (step.value === 3 && selectedStaff.value) step.value = 4
+  else if (step.value === 4 && selectedSlot.value) step.value = 5
 }
 
 function moveBack(): void {
   if (step.value > 1) step.value -= 1
   bookingError.value = ''
+}
+
+function userHasSavedLocation(): boolean {
+  return authStore.user?.account_type === 'customer'
+    && authStore.user.home_latitude !== null
+    && authStore.user.home_longitude !== null
+}
+
+function isDifferentFromSavedLocation(location: GeoCoordinates): boolean {
+  if (!userHasSavedLocation()) return true
+  const savedUser = authStore.user!
+  return Math.abs(savedUser.home_latitude! - location.latitude) > 0.00001
+    || Math.abs(savedUser.home_longitude! - location.longitude) > 0.00001
+}
+
+async function openLocationConsent(): Promise<void> {
+  await nextTick()
+  if (locationConsentDialog.value && !locationConsentDialog.value.open) {
+    locationConsentDialog.value.showModal()
+  }
+}
+
+async function openSaveLocationPrompt(): Promise<void> {
+  await nextTick()
+  if (saveLocationDialog.value && !saveLocationDialog.value.open) {
+    saveLocationDialog.value.showModal()
+  }
+}
+
+function acceptLocationUse(): void {
+  try {
+    window.localStorage.setItem('booking-location-use-consent', 'accepted')
+  } catch {
+    // Continue with the user's explicit consent even if browser storage is unavailable.
+  }
+  locationConsentDialog.value?.close()
+  detectCurrentLocation()
+}
+
+function requestCurrentLocation(): void {
+  locationError.value = ''
+  let hasConsent = false
+  try {
+    hasConsent = window.localStorage.getItem('booking-location-use-consent') === 'accepted'
+  } catch {
+    hasConsent = false
+  }
+  if (hasConsent) {
+    detectCurrentLocation()
+    return
+  }
+  void openLocationConsent()
+}
+
+function detectCurrentLocation(): void {
+  if (!navigator.geolocation) {
+    locationError.value = 'Этот браузер не поддерживает определение местоположения.'
+    return
+  }
+
+  locationError.value = ''
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      void setUserLocation({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      })
+    },
+    (error) => {
+      locationError.value = error.code === error.PERMISSION_DENIED
+        ? 'Доступ к местоположению запрещён в настройках браузера.'
+        : 'Не удалось определить местоположение. Попробуйте ещё раз или отметьте точку на карте.'
+    },
+    { enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000 },
+  )
+}
+
+async function setUserLocation(location: GeoCoordinates): Promise<void> {
+  userLocation.value = location
+  locationError.value = ''
+  if (
+    authStore.user?.account_type === 'customer'
+    && isDifferentFromSavedLocation(location)
+  ) {
+    await openSaveLocationPrompt()
+  }
+}
+
+function useSavedProfileLocation(): void {
+  if (!userHasSavedLocation()) return
+  userLocation.value = {
+    latitude: authStore.user!.home_latitude!,
+    longitude: authStore.user!.home_longitude!,
+  }
+  locationError.value = ''
+}
+
+async function saveDetectedLocationToProfile(): Promise<void> {
+  if (!userLocation.value || authStore.user?.account_type !== 'customer') return
+
+  savingProfileLocation.value = true
+  locationError.value = ''
+  try {
+    await authStore.updateProfile(
+      authStore.user.name,
+      authStore.user.phone,
+      userLocation.value,
+    )
+    saveLocationDialog.value?.close()
+  } catch (error) {
+    locationError.value = getApiProblem(error, 'Не удалось сохранить местоположение в профиле.').message
+  } finally {
+    savingProfileLocation.value = false
+  }
+}
+
+function closeSaveLocationPrompt(): void {
+  saveLocationDialog.value?.close()
 }
 
 async function confirmBooking(): Promise<void> {
@@ -209,7 +360,7 @@ async function confirmBooking(): Promise<void> {
       navigateToLogin()
     } else if (problem.status === 409 && problem.code === 'slot_already_taken') {
       selectedSlot.value = null
-      step.value = 3
+      step.value = 4
       bookingError.value = 'Это время только что заняли. Выберите другой свободный слот.'
       await slotsQuery.refetch()
     } else {
@@ -288,6 +439,7 @@ function startAnotherBooking(): void {
   bookingError.value = ''
   paymentError.value = ''
   serviceId.value = null
+  locationId.value = null
   staffId.value = null
   selectedSlot.value = null
   pendingSlotStart.value = null
@@ -310,7 +462,7 @@ onMounted(loadCatalog)
       <div class="booking-hero__badge" aria-hidden="true">
         <span>01</span>
         <span class="booking-hero__badge-line"></span>
-        <span>04</span>
+        <span>05</span>
       </div>
     </div>
 
@@ -445,7 +597,7 @@ onMounted(loadCatalog)
     <section v-else class="booking-card">
       <div class="stepper" aria-label="Шаги записи">
         <div
-          v-for="(label, index) in ['Услуга', 'Специалист', 'Время', 'Подтверждение']"
+          v-for="(label, index) in ['Услуга', 'Заведение', 'Специалист', 'Время', 'Подтверждение']"
           :key="label"
           class="stepper__item"
           :class="{
@@ -462,7 +614,7 @@ onMounted(loadCatalog)
         <template v-if="step === 1">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 1 ИЗ 4</p>
+              <p class="eyebrow">ШАГ 1 ИЗ 5</p>
               <h2>Выберите услугу</h2>
             </div>
             <span class="section-heading__meta">{{ services.length }} услуг</span>
@@ -484,11 +636,48 @@ onMounted(loadCatalog)
         <template v-else-if="step === 2">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 2 ИЗ 4</p>
-              <h2>Выберите специалиста</h2>
+              <p class="eyebrow">ШАГ 2 ИЗ 5</p>
+              <h2>Выберите заведение</h2>
               <p class="section-heading__subtitle">{{ selectedService?.name }}</p>
             </div>
             <button type="button" class="text-link" @click="step = 1">Изменить услугу</button>
+          </div>
+          <div class="location-tools">
+            <button type="button" class="secondary-button" @click="requestCurrentLocation">
+              Определить моё местоположение
+            </button>
+            <button
+              v-if="userHasSavedLocation()"
+              type="button"
+              class="text-link"
+              @click="useSavedProfileLocation"
+            >
+              Использовать местоположение из профиля
+            </button>
+          </div>
+          <p v-if="locationError" class="inline-error" role="alert">{{ locationError }}</p>
+          <LocationPicker
+            v-model="locationId"
+            :locations="availableLocations"
+            :user-location="userLocation"
+            @update:user-location="setUserLocation"
+          />
+          <div class="wizard-actions">
+            <button type="button" class="secondary-button" @click="moveBack">Назад</button>
+            <button type="button" class="primary-button" :disabled="!selectedLocation" @click="moveForward">
+              Выбрать специалиста
+            </button>
+          </div>
+        </template>
+
+        <template v-else-if="step === 3">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ШАГ 3 ИЗ 5</p>
+              <h2>Выберите специалиста</h2>
+              <p class="section-heading__subtitle">{{ selectedService?.name }} · {{ selectedLocation?.name }}</p>
+            </div>
+            <button type="button" class="text-link" @click="step = 2">Изменить заведение</button>
           </div>
           <StaffPicker v-model="staffId" :staff="availableStaff" />
           <div class="wizard-actions">
@@ -499,13 +688,13 @@ onMounted(loadCatalog)
           </div>
         </template>
 
-        <template v-else-if="step === 3">
+        <template v-else-if="step === 4">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 3 ИЗ 4</p>
+              <p class="eyebrow">ШАГ 4 ИЗ 5</p>
               <h2>Выберите дату и время</h2>
               <p class="section-heading__subtitle">
-                {{ selectedService?.name }} · {{ selectedStaff?.display_name }}
+                {{ selectedService?.name }} · {{ selectedStaff?.display_name }} · {{ selectedLocation?.name }}
               </p>
             </div>
           </div>
@@ -532,7 +721,7 @@ onMounted(loadCatalog)
         <template v-else>
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 4 ИЗ 4</p>
+              <p class="eyebrow">ШАГ 5 ИЗ 5</p>
               <h2>Проверьте детали</h2>
             </div>
           </div>
@@ -544,7 +733,11 @@ onMounted(loadCatalog)
             </div>
             <div>
               <dt>Специалист</dt>
-              <dd>{{ selectedStaff?.display_name }} · {{ selectedStaff?.location.name }}</dd>
+              <dd>{{ selectedStaff?.display_name }}</dd>
+            </div>
+            <div>
+              <dt>Заведение</dt>
+              <dd>{{ selectedLocation?.name }} · {{ selectedLocation?.address || 'Адрес не указан' }}</dd>
             </div>
             <div>
               <dt>Дата и время</dt>
@@ -598,6 +791,51 @@ onMounted(loadCatalog)
         </template>
       </div>
     </section>
+
+    <Teleport to="body">
+      <dialog ref="locationConsentDialog" class="location-dialog">
+        <h2>Использовать местоположение?</h2>
+        <p>
+          Разрешите определить ваше местоположение, чтобы показать расстояние до ближайших филиалов.
+          Координаты будут использоваться только для выбора заведения.
+        </p>
+        <div class="location-dialog__actions">
+          <button type="button" class="secondary-button" @click="locationConsentDialog?.close()">
+            Не сейчас
+          </button>
+          <button type="button" class="primary-button" @click="acceptLocationUse">
+            Разрешить использовать
+          </button>
+        </div>
+      </dialog>
+
+      <dialog ref="saveLocationDialog" class="location-dialog">
+        <h2>Сохранить местоположение в профиле?</h2>
+        <p>
+          Сохранённое место можно будет использовать при следующих записях. Вы сможете изменить или удалить его
+          в профиле, в разделе «Личные данные».
+        </p>
+        <p v-if="locationError" class="inline-error" role="alert">{{ locationError }}</p>
+        <div class="location-dialog__actions">
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="savingProfileLocation"
+            @click="closeSaveLocationPrompt"
+          >
+            Не сохранять
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="savingProfileLocation"
+            @click="saveDetectedLocationToProfile"
+          >
+            {{ savingProfileLocation ? 'Сохраняем…' : 'Сохранить в профиле' }}
+          </button>
+        </div>
+      </dialog>
+    </Teleport>
   </section>
 </template>
 
@@ -768,6 +1006,46 @@ onMounted(loadCatalog)
 .section-heading__meta {
   color: var(--theme-muted);
   font-size: 0.82rem;
+}
+
+.location-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.location-dialog {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  box-shadow: var(--theme-shadow);
+  color: var(--theme-text);
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+}
+
+.location-dialog::backdrop {
+  background: rgb(0 0 0 / .55);
+}
+
+.location-dialog h2 {
+  font-family: var(--theme-heading-font);
+  margin: 0 0 .75rem;
+}
+
+.location-dialog p {
+  color: var(--theme-muted);
+  line-height: 1.5;
+}
+
+.location-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
 }
 
 .eyebrow {
@@ -983,16 +1261,22 @@ onMounted(loadCatalog)
 
   .stepper {
     align-items: flex-start;
+    gap: 0.2rem;
+    padding: 0.75rem 0.6rem;
   }
 
   .stepper__item {
     flex-direction: column;
+    flex: 1;
     gap: 0.35rem;
+    min-width: 0;
     text-align: center;
   }
 
   .stepper__label {
-    font-size: 0.68rem;
+    font-size: 0.62rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .stepper__number {
