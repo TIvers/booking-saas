@@ -440,9 +440,9 @@ export const useAuthStore = defineStore('auth', () => {
     homeLocation: { latitude: number | null; longitude: number | null },
     homeAddress: string | null = user.value?.home_address ?? null,
   ): Promise<void> {
-    const endpoint = useTenantStore().slug
-      ? '/auth/profile'
-      : '/customer/auth/profile'
+    const endpoint = user.value?.account_type === 'customer'
+      ? '/customer/auth/profile'
+      : '/auth/profile'
     const response = await api.put<ApiResponse<{
       name: string
       phone: string | null

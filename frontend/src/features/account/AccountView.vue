@@ -127,16 +127,6 @@ function onPhoneInput(event: Event): void {
   void nextTick(() => input.setSelectionRange(nextCursor, nextCursor))
 }
 
-function handleExpiredProfileSession(message: string): void {
-  auth.clear()
-  profileError.value = message
-  const query: Record<string, string> = { redirect: route.fullPath }
-  const tenantSlug = route.params.tenantSlug
-  if (typeof tenantSlug === 'string') query.tenant = tenantSlug
-  else if (typeof route.query.tenant === 'string') query.tenant = route.query.tenant
-  void router.push({ name: 'login', query })
-}
-
 watch(
   () => auth.user,
   () => {
@@ -163,11 +153,9 @@ async function saveProfile(): Promise<void> {
     profileMessage.value = 'Данные профиля сохранены.'
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось сохранить данные профиля.')
-    if (problem.status === 401) {
-      handleExpiredProfileSession('Сессия завершена. Войдите снова, чтобы сохранить изменения.')
-    } else {
-      profileError.value = problem.message
-    }
+    profileError.value = problem.status === 401
+      ? 'Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.'
+      : problem.message
   } finally {
     profileBusy.value = false
   }
@@ -210,11 +198,9 @@ async function removeProfileLocation(): Promise<void> {
     profileMessage.value = 'Местоположение удалено из профиля.'
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось удалить местоположение из профиля.')
-    if (problem.status === 401) {
-      handleExpiredProfileSession('Сессия завершена. Войдите снова, чтобы изменить профиль.')
-    } else {
-      profileError.value = problem.message
-    }
+    profileError.value = problem.status === 401
+      ? 'Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.'
+      : problem.message
   } finally {
     profileBusy.value = false
   }

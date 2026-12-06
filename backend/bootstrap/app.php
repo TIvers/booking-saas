@@ -9,6 +9,7 @@ use App\Http\Middleware\PlatformReviewIdentityContext;
 use App\Http\Middleware\PortalContext;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\SetPostgresTenantContext;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
             SetPostgresTenantContext::class,
             ResolveTenant::class,
         ]);
+        $middleware->prependToPriorityList(
+            AuthenticatesRequests::class,
+            PortalContext::class,
+        );
         $middleware->alias([
             'tenant.member' => EnsureTenantMembership::class,
             'tenant.manager' => EnsureTenantManager::class,
