@@ -27,7 +27,6 @@ const name = ref(auth.user?.name ?? '')
 const phone = ref(formatRussianPhone(auth.user?.phone ?? ''))
 const homeLatitude = ref<number | null>(auth.user?.home_latitude ?? null)
 const homeLongitude = ref<number | null>(auth.user?.home_longitude ?? null)
-const homeAddress = ref(auth.user?.home_address ?? '')
 const email = ref(auth.user?.email ?? '')
 const username = ref(auth.user?.username ?? '')
 const password = ref('')
@@ -56,7 +55,7 @@ const telegramInitData = computed(() => window.Telegram?.WebApp?.initData ?? '')
 const showPersonal = computed(() => props.section === 'all' || props.section === 'personal')
 const showSecurity = computed(() => props.section === 'all' || props.section === 'security')
 const showConnections = computed(() => props.section === 'all')
-const hasHomeLocation = computed(() => homeAddress.value.trim().length > 0
+const hasHomeLocation = computed(() => Boolean(auth.user?.home_address)
   || (homeLatitude.value !== null && homeLongitude.value !== null))
 const homeLocation = computed<GeoCoordinates | null>({
   get: () => homeLatitude.value !== null && homeLongitude.value !== null
@@ -128,6 +127,16 @@ function onPhoneInput(event: Event): void {
   void nextTick(() => input.setSelectionRange(nextCursor, nextCursor))
 }
 
+function handleExpiredProfileSession(message: string): void {
+  auth.clear()
+  profileError.value = message
+  const query: Record<string, string> = { redirect: route.fullPath }
+  const tenantSlug = route.params.tenantSlug
+  if (typeof tenantSlug === 'string') query.tenant = tenantSlug
+  else if (typeof route.query.tenant === 'string') query.tenant = route.query.tenant
+  void router.push({ name: 'login', query })
+}
+
 watch(
   () => auth.user,
   () => {
@@ -135,7 +144,6 @@ watch(
     phone.value = formatRussianPhone(auth.user?.phone ?? '')
     homeLatitude.value = auth.user?.home_latitude ?? null
     homeLongitude.value = auth.user?.home_longitude ?? null
-    homeAddress.value = auth.user?.home_address ?? ''
     email.value = auth.user?.email ?? ''
     username.value = auth.user?.username ?? ''
   },
@@ -151,10 +159,15 @@ async function saveProfile(): Promise<void> {
     await auth.updateProfile(name.value.trim(), phone.value.trim() || null, {
       latitude: homeLatitude.value,
       longitude: homeLongitude.value,
-    }, homeAddress.value.trim() || null)
+    })
     profileMessage.value = 'Данные профиля сохранены.'
   } catch (error) {
-    profileError.value = getApiProblem(error, 'Не удалось сохранить данные профиля.').message
+    const problem = getApiProblem(error, 'Не удалось сохранить данные профиля.')
+    if (problem.status === 401) {
+      handleExpiredProfileSession('Сессия завершена. Войдите снова, чтобы сохранить изменения.')
+    } else {
+      profileError.value = problem.message
+    }
   } finally {
     profileBusy.value = false
   }
@@ -172,7 +185,7 @@ function locateProfilePosition(): void {
     (position) => {
       homeLatitude.value = position.coords.latitude
       homeLongitude.value = position.coords.longitude
-      profileMessage.value = 'Местоположение определено. При необходимости укажите примерный адрес и нажмите «Сохранить данные».'
+      profileMessage.value = 'Местоположение определено. Нажмите «Сохранить данные», чтобы обновить профиль.'
     },
     (error) => {
       profileError.value = error.code === error.PERMISSION_DENIED
@@ -184,10 +197,27 @@ function locateProfilePosition(): void {
 }
 
 async function removeProfileLocation(): Promise<void> {
-  homeLatitude.value = null
-  homeLongitude.value = null
-  homeAddress.value = ''
-  await saveProfile()
+  profileBusy.value = true
+  profileMessage.value = ''
+  profileError.value = ''
+  try {
+    await auth.updateProfile(name.value.trim(), phone.value.trim() || null, {
+      latitude: null,
+      longitude: null,
+    }, null)
+    homeLatitude.value = null
+    homeLongitude.value = null
+    profileMessage.value = 'Местоположение удалено из профиля.'
+  } catch (error) {
+    const problem = getApiProblem(error, 'Не удалось удалить местоположение из профиля.')
+    if (problem.status === 401) {
+      handleExpiredProfileSession('Сессия завершена. Войдите снова, чтобы изменить профиль.')
+    } else {
+      profileError.value = problem.message
+    }
+  } finally {
+    profileBusy.value = false
+  }
 }
 
 async function saveEmail(): Promise<void> {
@@ -399,25 +429,16 @@ onMounted(() => {
         <div v-if="auth.user?.account_type === 'customer'" class="profile-location">
           <div>
             <strong>Местоположение для поиска филиалов</strong>
-            <p v-if="homeAddress">
-              Адрес в профиле: {{ homeAddress }}
+            <p v-if="homeLatitude !== null && homeLongitude !== null">
+              Точка местоположения сохранена в профиле.
             </p>
-            <p v-else-if="homeLatitude !== null && homeLongitude !== null">
-              Точка местоположения сохранена. Можно добавить примерный адрес.
+            <p v-else-if="auth.user?.home_address">
+              В профиле сохранена подпись без точки на карте.
             </p>
-            <p v-else>Не сохранено. Укажите адрес вручную или отметьте точку на карте.</p>
+            <p v-else>Не сохранено. Определите по GPS или отметьте точку на карте.</p>
           </div>
-          <label class="field">
-            <span>Примерный адрес</span>
-            <input
-              v-model.trim="homeAddress"
-              maxlength="500"
-              autocomplete="street-address"
-              placeholder="Город, улица, район"
-            />
-          </label>
           <p class="profile-location__hint">
-            Адрес вводится вручную. Нажмите на карту или перетащите маркер, чтобы изменить точку.
+            Нажмите на карту или перетащите маркер, чтобы изменить точку. Адрес не запрашивается.
           </p>
           <ProfileLocationMap v-model="homeLocation" />
           <div class="profile-location__actions">

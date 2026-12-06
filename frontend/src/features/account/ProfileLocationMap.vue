@@ -31,7 +31,17 @@ function setLocation(location: GeoCoordinates): void {
 
   const point = L.latLng(location.latitude, location.longitude)
   if (!marker) {
-    marker = L.marker(point, { draggable: true }).addTo(map)
+    marker = L.marker(point, {
+      alt: 'Местоположение профиля',
+      draggable: true,
+      icon: L.divIcon({
+        className: 'profile-location-map__marker',
+        html: '<span></span>',
+        iconSize: [28, 36],
+        iconAnchor: [14, 34],
+      }),
+      title: 'Местоположение профиля',
+    }).addTo(map)
     marker.on('dragend', emitMarkerLocation)
   } else {
     marker.setLatLng(point)
@@ -97,6 +107,22 @@ onBeforeUnmount(() => {
   height: 18rem;
   overflow: hidden;
   width: 100%;
+}
+
+:global(.profile-location-map__marker) {
+  background: transparent;
+  border: 0;
+}
+
+:global(.profile-location-map__marker span) {
+  background: var(--theme-primary);
+  border: 3px solid var(--theme-page);
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 1px 5px rgb(0 0 0 / .35);
+  display: block;
+  height: 24px;
+  transform: rotate(-45deg);
+  width: 24px;
 }
 
 @media (max-width: 600px) {
