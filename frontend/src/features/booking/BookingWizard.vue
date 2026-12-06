@@ -1,3 +1,7 @@
+<script lang="ts">
+let hasShownSaveLocationPrompt = false
+</script>
+
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -39,6 +43,7 @@ const staffId = ref<number | null>(null)
 const userLocation = ref<GeoCoordinates | null>(null)
 const locationError = ref('')
 const savingProfileLocation = ref(false)
+const dontShowSaveLocationPrompt = ref(false)
 const locationConsentDialog = ref<HTMLDialogElement | null>(null)
 const saveLocationDialog = ref<HTMLDialogElement | null>(null)
 const selectedDate = ref('')
@@ -51,6 +56,7 @@ const paymentBusy = ref(false)
 const bookingError = ref('')
 const paymentError = ref('')
 
+const saveLocationPromptPreferenceKey = 'booking-location-profile-save-prompt-disabled'
 const timezone = computed(() => tenantStore.tenant?.timezone ?? 'UTC')
 const currency = computed(() => tenantStore.tenant?.currency ?? 'USD')
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
@@ -223,9 +229,29 @@ async function openLocationConsent(): Promise<void> {
 }
 
 async function openSaveLocationPrompt(): Promise<void> {
+  if (hasShownSaveLocationPrompt) return
+
+  try {
+    if (window.localStorage.getItem(saveLocationPromptPreferenceKey) === 'true') return
+  } catch {
+    // Keep the prompt available when browser storage is unavailable.
+  }
+
+  hasShownSaveLocationPrompt = true
   await nextTick()
   if (saveLocationDialog.value && !saveLocationDialog.value.open) {
     saveLocationDialog.value.showModal()
+  }
+}
+
+function persistSaveLocationPromptPreference(): string | null {
+  if (!dontShowSaveLocationPrompt.value) return null
+
+  try {
+    window.localStorage.setItem(saveLocationPromptPreferenceKey, 'true')
+    return null
+  } catch {
+    return 'Не удалось сохранить настройку «Больше не показывать» в браузере.'
   }
 }
 
@@ -301,7 +327,8 @@ async function saveDetectedLocationToProfile(): Promise<void> {
   if (!userLocation.value || authStore.user?.account_type !== 'customer') return
 
   savingProfileLocation.value = true
-  locationError.value = ''
+  const preferenceError = persistSaveLocationPromptPreference()
+  locationError.value = preferenceError ?? ''
   try {
     await authStore.updateProfile(
       authStore.user.name,
@@ -310,13 +337,17 @@ async function saveDetectedLocationToProfile(): Promise<void> {
     )
     saveLocationDialog.value?.close()
   } catch (error) {
-    locationError.value = getApiProblem(error, 'Не удалось сохранить местоположение в профиле.').message
+    const saveError = getApiProblem(error, 'Не удалось сохранить местоположение в профиле.').message
+    locationError.value = preferenceError
+      ? `${saveError} ${preferenceError}`
+      : saveError
   } finally {
     savingProfileLocation.value = false
   }
 }
 
 function closeSaveLocationPrompt(): void {
+  locationError.value = persistSaveLocationPromptPreference() ?? ''
   saveLocationDialog.value?.close()
 }
 
@@ -809,12 +840,20 @@ onMounted(loadCatalog)
         </div>
       </dialog>
 
-      <dialog ref="saveLocationDialog" class="location-dialog">
+      <dialog
+        ref="saveLocationDialog"
+        class="location-dialog"
+        @cancel.prevent="closeSaveLocationPrompt"
+      >
         <h2>Сохранить местоположение в профиле?</h2>
         <p>
           Сохранённое место можно будет использовать при следующих записях. Вы сможете изменить или удалить его
           в профиле, в разделе «Личные данные».
         </p>
+        <label class="location-dialog__preference">
+          <input v-model="dontShowSaveLocationPrompt" type="checkbox">
+          <span>Больше не показывать</span>
+        </label>
         <p v-if="locationError" class="inline-error" role="alert">{{ locationError }}</p>
         <div class="location-dialog__actions">
           <button
@@ -1038,6 +1077,22 @@ onMounted(loadCatalog)
 .location-dialog p {
   color: var(--theme-muted);
   line-height: 1.5;
+}
+
+.location-dialog__preference {
+  align-items: center;
+  color: var(--theme-text);
+  cursor: pointer;
+  display: flex;
+  gap: .55rem;
+  margin-top: 1rem;
+}
+
+.location-dialog__preference input {
+  accent-color: var(--theme-primary);
+  height: 1rem;
+  margin: 0;
+  width: 1rem;
 }
 
 .location-dialog__actions {
