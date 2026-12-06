@@ -5,9 +5,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
-import type { ApiResponse } from '@/api/types'
+import type { ApiResponse, GeoCoordinates } from '@/api/types'
 import EmailVerificationPrompt from '@/features/auth/EmailVerificationPrompt.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
+import ProfileLocationMap from '@/features/account/ProfileLocationMap.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { EmailVerificationChallenge } from '@/stores/auth'
 import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
@@ -26,6 +27,7 @@ const name = ref(auth.user?.name ?? '')
 const phone = ref(formatRussianPhone(auth.user?.phone ?? ''))
 const homeLatitude = ref<number | null>(auth.user?.home_latitude ?? null)
 const homeLongitude = ref<number | null>(auth.user?.home_longitude ?? null)
+const homeAddress = ref(auth.user?.home_address ?? '')
 const email = ref(auth.user?.email ?? '')
 const username = ref(auth.user?.username ?? '')
 const password = ref('')
@@ -54,6 +56,19 @@ const telegramInitData = computed(() => window.Telegram?.WebApp?.initData ?? '')
 const showPersonal = computed(() => props.section === 'all' || props.section === 'personal')
 const showSecurity = computed(() => props.section === 'all' || props.section === 'security')
 const showConnections = computed(() => props.section === 'all')
+const hasHomeLocation = computed(() => homeAddress.value.trim().length > 0
+  || (homeLatitude.value !== null && homeLongitude.value !== null))
+const homeLocation = computed<GeoCoordinates | null>({
+  get: () => homeLatitude.value !== null && homeLongitude.value !== null
+    ? { latitude: homeLatitude.value, longitude: homeLongitude.value }
+    : null,
+  set: (location) => {
+    homeLatitude.value = location?.latitude ?? null
+    homeLongitude.value = location?.longitude ?? null
+    profileMessage.value = 'Точка выбрана. Нажмите «Сохранить данные», чтобы обновить профиль.'
+    profileError.value = ''
+  },
+})
 const canLinkProviders = computed(() => auth.user?.account_type === 'customer')
 const canLinkTelegram = computed(
   () => canLinkProviders.value && auth.role === 'customer',
@@ -120,6 +135,7 @@ watch(
     phone.value = formatRussianPhone(auth.user?.phone ?? '')
     homeLatitude.value = auth.user?.home_latitude ?? null
     homeLongitude.value = auth.user?.home_longitude ?? null
+    homeAddress.value = auth.user?.home_address ?? ''
     email.value = auth.user?.email ?? ''
     username.value = auth.user?.username ?? ''
   },
@@ -135,7 +151,7 @@ async function saveProfile(): Promise<void> {
     await auth.updateProfile(name.value.trim(), phone.value.trim() || null, {
       latitude: homeLatitude.value,
       longitude: homeLongitude.value,
-    })
+    }, homeAddress.value.trim() || null)
     profileMessage.value = 'Данные профиля сохранены.'
   } catch (error) {
     profileError.value = getApiProblem(error, 'Не удалось сохранить данные профиля.').message
@@ -156,7 +172,7 @@ function locateProfilePosition(): void {
     (position) => {
       homeLatitude.value = position.coords.latitude
       homeLongitude.value = position.coords.longitude
-      profileMessage.value = 'Местоположение определено. Нажмите «Сохранить данные», чтобы обновить профиль.'
+      profileMessage.value = 'Местоположение определено. При необходимости укажите примерный адрес и нажмите «Сохранить данные».'
     },
     (error) => {
       profileError.value = error.code === error.PERMISSION_DENIED
@@ -170,6 +186,7 @@ function locateProfilePosition(): void {
 async function removeProfileLocation(): Promise<void> {
   homeLatitude.value = null
   homeLongitude.value = null
+  homeAddress.value = ''
   await saveProfile()
 }
 
@@ -382,18 +399,33 @@ onMounted(() => {
         <div v-if="auth.user?.account_type === 'customer'" class="profile-location">
           <div>
             <strong>Местоположение для поиска филиалов</strong>
-            <p>
-              {{ homeLatitude !== null && homeLongitude !== null
-                ? 'Местоположение сохранено в профиле.'
-                : 'Не сохранено. Можно определить по GPS и сохранить для следующих записей.' }}
+            <p v-if="homeAddress">
+              Адрес в профиле: {{ homeAddress }}
             </p>
+            <p v-else-if="homeLatitude !== null && homeLongitude !== null">
+              Точка местоположения сохранена. Можно добавить примерный адрес.
+            </p>
+            <p v-else>Не сохранено. Укажите адрес вручную или отметьте точку на карте.</p>
           </div>
+          <label class="field">
+            <span>Примерный адрес</span>
+            <input
+              v-model.trim="homeAddress"
+              maxlength="500"
+              autocomplete="street-address"
+              placeholder="Город, улица, район"
+            />
+          </label>
+          <p class="profile-location__hint">
+            Адрес вводится вручную. Нажмите на карту или перетащите маркер, чтобы изменить точку.
+          </p>
+          <ProfileLocationMap v-model="homeLocation" />
           <div class="profile-location__actions">
             <BaseButton type="button" variant="secondary" @click="locateProfilePosition">
               Определить по GPS
             </BaseButton>
             <BaseButton
-              v-if="homeLatitude !== null && homeLongitude !== null"
+              v-if="hasHomeLocation"
               type="button"
               variant="secondary"
               :disabled="profileBusy"

@@ -491,6 +491,7 @@ class AuthController
             'phone' => ['nullable', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
             'home_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'home_longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
+            'home_address' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
         if (array_key_exists('home_latitude', $data) !== array_key_exists('home_longitude', $data)) {
             throw ValidationException::withMessages([
@@ -504,6 +505,11 @@ class AuthController
             $user->home_latitude = $data['home_latitude'];
             $user->home_longitude = $data['home_longitude'];
         }
+        if (array_key_exists('home_address', $data)) {
+            $user->home_address = isset($data['home_address']) && trim($data['home_address']) !== ''
+                ? trim($data['home_address'])
+                : null;
+        }
         $user->save();
 
         return response()->json([
@@ -512,6 +518,7 @@ class AuthController
                 'phone' => $user->phone,
                 'home_latitude' => $user->home_latitude === null ? null : (float) $user->home_latitude,
                 'home_longitude' => $user->home_longitude === null ? null : (float) $user->home_longitude,
+                'home_address' => $user->home_address,
             ],
         ]);
     }
@@ -1277,6 +1284,7 @@ class AuthController
                 'phone' => $user->phone,
                 'home_latitude' => $user->home_latitude === null ? null : (float) $user->home_latitude,
                 'home_longitude' => $user->home_longitude === null ? null : (float) $user->home_longitude,
+                'home_address' => $user->home_address,
                 'username' => $username,
                 'interface_theme' => $user->interface_theme,
                 'use_organization_theme' => (bool) $user->use_organization_theme,

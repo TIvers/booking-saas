@@ -14,6 +14,7 @@ export interface AuthUser {
   phone: string | null
   home_latitude: number | null
   home_longitude: number | null
+  home_address: string | null
   username: string | null
   interface_theme: SiteTheme
   use_organization_theme: boolean
@@ -437,6 +438,7 @@ export const useAuthStore = defineStore('auth', () => {
     name: string,
     phone: string | null,
     homeLocation: { latitude: number | null; longitude: number | null },
+    homeAddress: string | null = user.value?.home_address ?? null,
   ): Promise<void> {
     const endpoint = user.value?.account_type === 'customer'
       ? '/customer/auth/profile'
@@ -448,6 +450,7 @@ export const useAuthStore = defineStore('auth', () => {
       phone: string | null
       home_latitude: number | null
       home_longitude: number | null
+      home_address: string | null
     }>>(
       endpoint,
       {
@@ -455,6 +458,7 @@ export const useAuthStore = defineStore('auth', () => {
         phone,
         home_latitude: homeLocation.latitude,
         home_longitude: homeLocation.longitude,
+        home_address: homeAddress,
       },
     )
     if (user.value) {
@@ -462,6 +466,7 @@ export const useAuthStore = defineStore('auth', () => {
       user.value.phone = response.data.data.phone
       user.value.home_latitude = response.data.data.home_latitude
       user.value.home_longitude = response.data.data.home_longitude
+      user.value.home_address = response.data.data.home_address
     }
   }
 

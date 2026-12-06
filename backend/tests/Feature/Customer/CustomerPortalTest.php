@@ -74,17 +74,20 @@ it('allows a customer to manage their global profile and credentials', function 
             'phone' => '+7 (900) 123-45-67',
             'home_latitude' => 55.7558,
             'home_longitude' => 37.6173,
+            'home_address' => 'Москва, Тверская улица',
         ])
         ->assertOk()
         ->assertJsonPath('data.name', 'Updated Customer')
         ->assertJsonPath('data.phone', '+7 (900) 123-45-67')
         ->assertJsonPath('data.home_latitude', 55.7558)
-        ->assertJsonPath('data.home_longitude', 37.6173);
+        ->assertJsonPath('data.home_longitude', 37.6173)
+        ->assertJsonPath('data.home_address', 'Москва, Тверская улица');
 
     $this->getJson('/api/v1/customer/auth/me')
         ->assertOk()
         ->assertJsonPath('data.user.home_latitude', 55.7558)
-        ->assertJsonPath('data.user.home_longitude', 37.6173);
+        ->assertJsonPath('data.user.home_longitude', 37.6173)
+        ->assertJsonPath('data.user.home_address', 'Москва, Тверская улица');
 
     $this->putJson('/api/v1/customer/auth/username', [
         'username' => 'updated-global-customer',
