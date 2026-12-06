@@ -73,7 +73,7 @@ async function updateMap(): Promise<void> {
   if (!map) {
     map = L.map(mapElement.value, {
       attributionControl: false,
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
     })
     L.control.attribution({ prefix: false }).addTo(map)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
