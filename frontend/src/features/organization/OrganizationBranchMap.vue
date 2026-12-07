@@ -15,6 +15,7 @@ const mappedLocations = computed(() => props.locations.filter(
 let map: L.Map | null = null
 let markerLayer: L.LayerGroup | null = null
 
+
 async function updateMap(): Promise<void> {
   await nextTick()
   if (!mapElement.value || mappedLocations.value.length === 0) return
