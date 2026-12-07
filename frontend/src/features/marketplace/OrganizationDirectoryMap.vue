@@ -13,7 +13,6 @@ const mapElement = ref<HTMLDivElement | null>(null)
 const router = useRouter()
 let map: L.Map | null = null
 let markerLayer: L.LayerGroup | null = null
-let coverageLayer: L.LayerGroup | null = null
 
 function colorForOrganization(id: number): string {
   const hue = ((id * 137.508) % 360).toFixed(1)
@@ -52,31 +51,16 @@ function renderMap(mapData: OrganizationMapData): void {
     attributionControl: false,
     scrollWheelZoom: true,
   }).setView(
-    mapData.coverage
-      ? [mapData.coverage.latitude, mapData.coverage.longitude]
-      : [55.7558, 37.6173],
-    4,
+    mapData.coverage ? [mapData.coverage.latitude, mapData.coverage.longitude] : [55.7558, 37.6173],
+    9,
   )
   L.control.attribution({ prefix: false }).addTo(map)
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
     maxZoom: 19,
   }).addTo(map)
-  coverageLayer = L.layerGroup().addTo(map)
   markerLayer = L.layerGroup().addTo(map)
   const bounds = L.latLngBounds([])
-
-  if (mapData.coverage) {
-    const center = L.latLng(mapData.coverage.latitude, mapData.coverage.longitude)
-    const coverage = L.circle(center, {
-      color: '#315f54',
-      fillColor: '#75a69a',
-      fillOpacity: 0.13,
-      weight: 2,
-      radius: mapData.coverage.radius_meters,
-    }).addTo(coverageLayer)
-    bounds.extend(coverage.getBounds())
-  }
 
   for (const marker of mapData.markers) {
     const point = L.latLng(marker.latitude, marker.longitude)
@@ -117,9 +101,9 @@ function renderMap(mapData: OrganizationMapData): void {
   }
 
   if (bounds.isValid()) {
-    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 12 })
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 9 })
   } else {
-    map.setView([55.7558, 37.6173], 4)
+    map.setView([55.7558, 37.6173], 9)
   }
   map.invalidateSize()
 }
@@ -145,7 +129,6 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
   markerLayer = null
-  coverageLayer = null
 })
 </script>
 
@@ -162,10 +145,6 @@ onBeforeUnmount(() => {
       </span>
     </header>
 
-    <p v-if="data?.coverage" class="organization-directory-map__legend">
-      <span aria-hidden="true"></span>
-      Зона, где находится большинство организаций
-    </p>
     <p v-if="error" class="organization-directory-map__error" role="alert">{{ error }}</p>
     <p v-if="loading && !data" class="organization-directory-map__status" role="status">
       Загружаем карту организаций…
@@ -190,8 +169,6 @@ onBeforeUnmount(() => {
 .organization-directory-map__heading p:not(.eyebrow) { color: var(--theme-muted); line-height: 1.5; margin: .35rem 0 0; }
 .eyebrow { color: var(--theme-primary); font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .35rem; }
 .organization-directory-map__count { color: var(--theme-muted); font-size: .85rem; white-space: nowrap; }
-.organization-directory-map__legend { align-items: center; color: var(--theme-muted); display: flex; font-size: .8rem; gap: .45rem; margin: 0; }
-.organization-directory-map__legend span { background: rgb(117 166 154 / .25); border: 1px solid #315f54; border-radius: 50%; display: inline-block; height: .85rem; width: .85rem; }
 .organization-directory-map__canvas { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .75); height: clamp(22rem, 52vw, 36rem); overflow: hidden; width: 100%; }
 .organization-directory-map__coverage,.organization-directory-map__status,.organization-directory-map__error { color: var(--theme-muted); font-size: .84rem; line-height: 1.5; margin: 0; }
 .organization-directory-map__error { color: #a53d35; }
