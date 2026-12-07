@@ -76,7 +76,7 @@ const bookingTemplate = computed<BookingTemplate>(
 const specialistFirstMode = computed(() => bookingTemplate.value === 'specialist_first')
 const anyStaffMode = computed(() => bookingTemplate.value === 'any_available')
 const flowSteps = computed<BookingStep[]>(() => {
-  if (specialistFirstMode.value) return ['staff', 'service', 'location', 'time', 'confirm']
+  if (specialistFirstMode.value) return ['staff', 'service', 'time', 'confirm']
   if (anyStaffMode.value) return ['service', 'location', 'time', 'confirm']
 
   return ['service', 'location', 'staff', 'time', 'confirm']
@@ -89,9 +89,7 @@ const forwardButtonLabel = computed(() => {
   if (currentStep.value === 'time') return 'Проверить запись'
   if (currentStep.value === 'staff' && specialistFirstMode.value) return 'Выбрать услугу'
   if (currentStep.value === 'location') {
-    return specialistFirstMode.value || anyStaffMode.value
-      ? 'Выбрать время'
-      : 'Выбрать специалиста'
+    return anyStaffMode.value ? 'Выбрать время' : 'Выбрать специалиста'
   }
   if (currentStep.value === 'staff') return 'Выбрать время'
 

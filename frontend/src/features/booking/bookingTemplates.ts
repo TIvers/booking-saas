@@ -15,8 +15,8 @@ export const bookingTemplateOptions: Array<{
   {
     value: 'specialist_first',
     label: 'Сначала специалист',
-    flow: 'Специалист → услуга → филиал → время',
-    description: 'Подходит, когда клиент приходит к конкретному эксперту.',
+    flow: 'Специалист → услуга → время',
+    description: 'Филиал определяется по специалисту и показывается в его карточке.',
   },
   {
     value: 'any_available',
