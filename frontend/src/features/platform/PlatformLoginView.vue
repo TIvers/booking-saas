@@ -2,11 +2,19 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import TurnstileCaptcha from '@/components/ui/TurnstileCaptcha.vue'
 import { getApiProblem } from '@/api/client'
+import { useAdaptiveCaptcha } from '@/composables/useAdaptiveCaptcha'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 
 const auth = usePlatformAuthStore()
 const router = useRouter()
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  handleError: handleCaptchaError,
+  reset: resetCaptcha,
+} = useAdaptiveCaptcha()
 const username = ref('')
 const password = ref('')
 const busy = ref(false)
@@ -16,9 +24,12 @@ async function submit(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
-    await auth.login(username.value, password.value)
+    await auth.login(username.value, password.value, captchaToken.value || undefined)
+    resetCaptcha()
     await router.replace({ name: 'platform-organizations' })
   } catch (requestError) {
+    const submittedToken = captchaToken.value !== ''
+    if (!handleCaptchaError(requestError) && submittedToken) resetCaptcha()
     error.value = getApiProblem(requestError, 'Не удалось войти в панель платформы.').message
   } finally {
     busy.value = false
@@ -40,6 +51,11 @@ async function submit(): Promise<void> {
         <span>Пароль</span>
         <input v-model="password" type="password" autocomplete="current-password" required />
       </label>
+      <TurnstileCaptcha
+        v-if="captchaSiteKey"
+        v-model="captchaToken"
+        :site-key="captchaSiteKey"
+      />
       <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
       <BaseButton type="submit" :loading="busy">Войти</BaseButton>
     </form>

@@ -2,8 +2,10 @@
 import { ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
+import TurnstileCaptcha from '@/components/ui/TurnstileCaptcha.vue'
 import { getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
+import { useAdaptiveCaptcha } from '@/composables/useAdaptiveCaptcha'
 import { preferredEmailVerificationChannel } from './emailVerification'
 import { useAuthStore } from '@/stores/auth'
 
@@ -13,6 +15,13 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  requestData: captchaRequestData,
+  handleError: handleCaptchaError,
+  reset: resetCaptcha,
+} = useAdaptiveCaptcha()
 const login = ref('')
 const password = ref('')
 const remember = ref(true)
@@ -29,9 +38,13 @@ async function submit(): Promise<void> {
       password: password.value,
       remember: remember.value,
       verification_channel: preferredEmailVerificationChannel(),
+      ...captchaRequestData(),
     })
+    resetCaptcha()
     emit('authenticated')
   } catch (requestError) {
+    const submittedToken = captchaToken.value !== ''
+    if (!handleCaptchaError(requestError) && submittedToken) resetCaptcha()
     error.value = getApiProblem(requestError, 'Не удалось войти. Проверьте данные и повторите попытку.').message
   } finally {
     busy.value = false
@@ -68,6 +81,11 @@ async function submit(): Promise<void> {
       <span>Запомнить меня</span>
     </label>
 
+    <TurnstileCaptcha
+      v-if="captchaSiteKey"
+      v-model="captchaToken"
+      :site-key="captchaSiteKey"
+    />
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     <BaseButton type="submit" :loading="busy" class="customer-portal-login__submit">
       Войти

@@ -33,11 +33,12 @@ export const usePlatformAuthStore = defineStore('platform-auth', () => {
     }
   }
 
-  async function login(username: string, password: string): Promise<void> {
+  async function login(username: string, password: string, captcha_token?: string): Promise<void> {
     await ensureCsrfCookie()
     const response = await api.post<ApiResponse<{ user: PlatformUser }>>('/platform/auth/login', {
       username,
       password,
+      captcha_token,
     })
     user.value = response.data.data.user
     impersonating.value = false

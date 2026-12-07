@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\PlatformUser;
+use App\Services\Auth\AdaptiveCaptchaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,13 +14,18 @@ use Illuminate\Support\Facades\Hash;
 
 class PlatformAuthController
 {
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, AdaptiveCaptchaService $captcha): JsonResponse
     {
         $data = $request->validate([
             'username' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'password' => ['required', 'string'],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
         ]);
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'login')) {
+            return $challengeResponse;
+        }
+
         $login = mb_strtolower(trim((string) ($data['username'] ?? $data['email'] ?? '')));
         if ($login === '') {
             return response()->json(['message' => 'Введите логин.'], 422);
@@ -34,9 +40,12 @@ class PlatformAuthController
             ->first();
 
         if ($user === null || ! Hash::check($data['password'], $user->password)) {
+            $captcha->recordFailure($request, 'login');
+
             return response()->json(['message' => 'Неверный логин или пароль.'], 422);
         }
 
+        $captcha->clear($request, 'login');
         Auth::guard('platform')->login($user);
         $request->session()->regenerate();
 

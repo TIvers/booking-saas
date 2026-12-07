@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\AccountType;
 use App\Models\Tenant;
+use App\Services\Auth\AdaptiveCaptchaService;
 use App\Services\Auth\PasswordResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,15 +14,23 @@ use Illuminate\Validation\Rule;
 
 class PasswordResetController
 {
-    public function request(Request $request, PasswordResetService $passwordReset): JsonResponse
-    {
+    public function request(
+        Request $request,
+        PasswordResetService $passwordReset,
+        AdaptiveCaptchaService $captcha,
+    ): JsonResponse {
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255'],
             'account_type' => ['required', Rule::in([
                 AccountType::Customer->value,
                 AccountType::Organization->value,
             ])],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
         ]);
+
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'password-reset')) {
+            return $challengeResponse;
+        }
 
         /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
@@ -30,6 +39,7 @@ class PasswordResetController
             AccountType::from($data['account_type']),
             $tenant,
         );
+        $captcha->recordRequest($request, 'password-reset');
 
         return response()->json([
             'data' => [

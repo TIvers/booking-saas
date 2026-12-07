@@ -63,6 +63,31 @@ export interface ApiProblem {
   errors: Record<string, string[]>
 }
 
+export interface CaptchaChallenge {
+  code: 'captcha_required' | 'captcha_invalid'
+  siteKey: string
+}
+
+export function getCaptchaChallenge(error: unknown): CaptchaChallenge | null {
+  if (!axios.isAxiosError(error)) return null
+
+  const payload = error.response?.data as
+    | { error?: unknown; captcha?: { site_key?: unknown } }
+    | undefined
+  const code = payload?.error
+  const siteKey = payload?.captcha?.site_key
+
+  if (
+    (code !== 'captcha_required' && code !== 'captcha_invalid')
+    || typeof siteKey !== 'string'
+    || siteKey === ''
+  ) {
+    return null
+  }
+
+  return { code, siteKey }
+}
+
 export function getApiProblem(error: unknown, fallback = 'Не удалось выполнить запрос.'): ApiProblem {
   if (!axios.isAxiosError(error)) {
     return {

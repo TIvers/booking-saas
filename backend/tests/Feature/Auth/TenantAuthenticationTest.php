@@ -7,7 +7,9 @@ use App\Mail\VerifyAccountEmail;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
@@ -155,6 +157,62 @@ it('authenticates a tenant member and returns the selected tenant context', func
         ->assertJsonPath('data.user.id', $user->getKey())
         ->assertJsonPath('data.user.account_type', 'organization')
         ->assertJsonPath('data.role', 'owner');
+});
+
+it('requires a valid Turnstile token after repeated failed logins', function () {
+    config([
+        'services.turnstile.site_key' => 'test-site-key',
+        'services.turnstile.secret_key' => 'test-secret-key',
+    ]);
+    $ip = '192.0.2.41';
+    RateLimiter::clear('adaptive-captcha:login:'.hash('sha256', $ip));
+    $tenant = TenantFixtures::createTenant('captcha-login-tenant');
+    TenantFixtures::createMember($tenant, [
+        'email' => 'captcha-owner@example.test',
+        'password' => 'correct-horse-battery',
+    ]);
+    $headers = [
+        'Origin' => 'http://localhost',
+        'X-Tenant' => (string) $tenant->getKey(),
+    ];
+
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->withHeaders($headers)
+            ->postJson('/api/v1/auth/organization/login', [
+                'login' => 'captcha-owner@example.test',
+                'password' => 'wrong-password',
+            ])
+            ->assertUnprocessable();
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/organization/login', [
+            'login' => 'captcha-owner@example.test',
+            'password' => 'correct-horse-battery',
+        ])
+        ->assertStatus(428)
+        ->assertJsonPath('error', 'captcha_required')
+        ->assertJsonPath('captcha.site_key', 'test-site-key');
+
+    Http::fake([
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => true]),
+    ]);
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/organization/login', [
+            'login' => 'captcha-owner@example.test',
+            'password' => 'correct-horse-battery',
+            'captcha_token' => 'valid-turnstile-token',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.role', 'owner');
+
+    Http::assertSent(fn ($request): bool => $request['secret'] === 'test-secret-key'
+        && $request['response'] === 'valid-turnstile-token'
+        && $request['remoteip'] === $ip);
 });
 
 it('persists whether the organization interface follows the page theme', function () {

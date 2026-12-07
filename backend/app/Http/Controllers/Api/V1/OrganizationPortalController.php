@@ -8,6 +8,7 @@ use App\Enums\AccountType;
 use App\Enums\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\AdaptiveCaptchaService;
 use App\Services\Auth\EmailVerificationService;
 use App\Services\Auth\PasswordResetService;
 use Illuminate\Http\JsonResponse;
@@ -21,11 +22,19 @@ use Symfony\Component\HttpFoundation\Response;
 
 class OrganizationPortalController
 {
-    public function requestPasswordReset(Request $request, PasswordResetService $passwordReset): JsonResponse
-    {
+    public function requestPasswordReset(
+        Request $request,
+        PasswordResetService $passwordReset,
+        AdaptiveCaptchaService $captcha,
+    ): JsonResponse {
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255'],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
         ]);
+
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'password-reset')) {
+            return $challengeResponse;
+        }
 
         $login = mb_strtolower(trim($data['email']));
         $user = User::query()
@@ -63,6 +72,8 @@ class OrganizationPortalController
             }
         }
 
+        $captcha->recordRequest($request, 'password-reset');
+
         return response()->json([
             'data' => [
                 'message' => 'Если аккаунт с таким email может восстановить пароль, мы отправили ссылку на почту.',
@@ -70,13 +81,21 @@ class OrganizationPortalController
         ]);
     }
 
-    public function login(Request $request, EmailVerificationService $emailVerification): JsonResponse
-    {
+    public function login(
+        Request $request,
+        EmailVerificationService $emailVerification,
+        AdaptiveCaptchaService $captcha,
+    ): JsonResponse {
         $credentials = $request->validate([
             'login' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'verification_channel' => ['sometimes', Rule::in(['code', 'link'])],
         ]);
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'login')) {
+            return $challengeResponse;
+        }
+
         $login = mb_strtolower(trim($credentials['login']));
         $users = User::query()
             ->where('account_type', AccountType::Organization->value)
@@ -109,9 +128,10 @@ class OrganizationPortalController
             ),
         );
         if ($user === null) {
-            $this->rejectCredentials();
+            $this->rejectCredentials($request, $captcha);
         }
 
+        $captcha->clear($request, 'login');
         DB::select(
             "select set_config('app.auth_user_id', ?, true)",
             [(string) $user->getKey()],
@@ -164,7 +184,7 @@ class OrganizationPortalController
         }
 
         if ($organizations === [] || $verificationTenant === null) {
-            $this->rejectCredentials();
+            $this->rejectCredentials($request, $captcha);
         }
 
         if (
@@ -192,7 +212,9 @@ class OrganizationPortalController
             filter_var(trim($credentials['login']), FILTER_VALIDATE_EMAIL) !== false
             && $user->email_verified_at === null
         ) {
-            $this->rejectCredentials();
+            throw ValidationException::withMessages([
+                'login' => ['Неверный логин или пароль.'],
+            ]);
         }
 
         Auth::guard('web')->login($user);
@@ -203,8 +225,10 @@ class OrganizationPortalController
         ]);
     }
 
-    private function rejectCredentials(): never
+    private function rejectCredentials(Request $request, AdaptiveCaptchaService $captcha): never
     {
+        $captcha->recordFailure($request, 'login');
+
         throw ValidationException::withMessages([
             'login' => ['Неверный логин или пароль.'],
         ]);

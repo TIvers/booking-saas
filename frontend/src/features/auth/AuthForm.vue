@@ -2,8 +2,10 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
+import TurnstileCaptcha from '@/components/ui/TurnstileCaptcha.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
+import { useAdaptiveCaptcha } from '@/composables/useAdaptiveCaptcha'
 import type { ApiResponse } from '@/api/types'
 import EmailVerificationPrompt from './EmailVerificationPrompt.vue'
 import { preferredEmailVerificationChannel } from './emailVerification'
@@ -20,6 +22,13 @@ const emit = defineEmits<{
 
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  requestData: captchaRequestData,
+  handleError: handleCaptchaError,
+  reset: resetCaptcha,
+} = useAdaptiveCaptcha()
 const mode = ref<'login' | 'register'>(
   props.initialMode ?? (window.Telegram?.WebApp?.initData ? 'login' : 'register'),
 )
@@ -55,6 +64,7 @@ const telegramBot = computed<'main' | 'tenant'>(() =>
 
 function chooseMode(nextMode: 'login' | 'register'): void {
   mode.value = nextMode
+  resetCaptcha()
   message.value = ''
   fieldErrors.value = {}
   showPasswordResetForm.value = false
@@ -72,9 +82,12 @@ async function requestPasswordReset(): Promise<void> {
     await api.post('/auth/password/forgot', {
       email: resetEmail.value.trim(),
       account_type: 'customer',
+      ...captchaRequestData(),
     })
     resetRequestSent.value = true
+    resetCaptcha()
   } catch (error) {
+    applyCaptchaError(error)
     const problem = getApiProblem(error, 'Не удалось отправить ссылку. Попробуйте позже.')
     message.value = problem.message
     fieldErrors.value = problem.errors
@@ -98,6 +111,7 @@ async function submit(): Promise<void> {
         password_confirmation: passwordConfirmation.value,
         verification_channel: preferredEmailVerificationChannel(),
       })
+      resetCaptcha()
       return
     }
 
@@ -106,7 +120,9 @@ async function submit(): Promise<void> {
       password: password.value,
       remember: remember.value,
       verification_channel: preferredEmailVerificationChannel(),
+      ...captchaRequestData(),
     })
+    resetCaptcha()
     if (verification) {
       verificationChallenge.value = verification
       return
@@ -132,12 +148,18 @@ async function submit(): Promise<void> {
 
     emit('authenticated')
   } catch (error) {
+    applyCaptchaError(error)
     const problem = getApiProblem(error, 'Не удалось войти. Проверьте данные и повторите попытку.')
     message.value = problem.message
     fieldErrors.value = problem.errors
   } finally {
     busy.value = false
   }
+}
+
+function applyCaptchaError(error: unknown): void {
+  const submittedToken = captchaToken.value !== ''
+  if (!handleCaptchaError(error) && submittedToken) resetCaptcha()
 }
 
 async function signInWithGoogle(response: GoogleCredentialResponse): Promise<void> {
@@ -475,6 +497,11 @@ onMounted(() => {
         />
         <small v-if="fieldErrors.email">{{ fieldErrors.email[0] }}</small>
       </label>
+      <TurnstileCaptcha
+        v-if="captchaSiteKey"
+        v-model="captchaToken"
+        :site-key="captchaSiteKey"
+      />
       <p v-if="message" class="form-message" role="alert">{{ message }}</p>
       <BaseButton type="submit" :loading="busy" class="auth-form__submit">
         Сохранить email
@@ -522,7 +549,7 @@ onMounted(() => {
         type="button"
         class="auth-form__text-button"
         :disabled="busy"
-        @click="showPasswordResetForm = false; resetRequestSent = false; message = ''"
+        @click="showPasswordResetForm = false; resetRequestSent = false; message = ''; resetCaptcha()"
       >
         Вернуться ко входу
       </button>
@@ -659,6 +686,11 @@ onMounted(() => {
         <span>Запомнить меня</span>
       </label>
 
+      <TurnstileCaptcha
+        v-if="mode === 'login' && captchaSiteKey"
+        v-model="captchaToken"
+        :site-key="captchaSiteKey"
+      />
       <p v-if="message" class="form-message" role="alert">{{ message }}</p>
 
       <BaseButton
@@ -677,7 +709,7 @@ onMounted(() => {
         v-if="mode === 'login'"
         type="button"
         class="auth-form__text-button"
-        @click="showPasswordResetForm = true; resetEmail = login.includes('@') ? login : ''"
+        @click="showPasswordResetForm = true; resetEmail = login.includes('@') ? login : ''; resetCaptcha()"
       >
         Забыли пароль?
       </button>

@@ -3,8 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
+import TurnstileCaptcha from '@/components/ui/TurnstileCaptcha.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
+import { useAdaptiveCaptcha } from '@/composables/useAdaptiveCaptcha'
 import type { ApiResponse } from '@/api/types'
 import AuthForm from '@/features/auth/AuthForm.vue'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
@@ -14,6 +16,13 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const passwordVisibility = usePasswordVisibility()
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  requestData: captchaRequestData,
+  handleError: handleCaptchaError,
+  reset: resetCaptcha,
+} = useAdaptiveCaptcha()
 const isTelegramLinkFlow = computed(() => route.query.link === 'telegram')
 const tenantSlug = computed(() =>
   typeof route.query.tenant === 'string' ? route.query.tenant : '',
@@ -85,6 +94,7 @@ function afterAuthentication(): void {
 }
 
 function selectAccountType(accountType: 'customer' | 'organization'): void {
+  resetCaptcha()
   const query: LocationQueryRaw = { ...route.query }
   if (tenantSlug.value) {
     query.tenant = tenantSlug.value
@@ -110,6 +120,7 @@ function enterOrganization(organization: OrganizationLoginChoice): void {
 }
 
 function backToAccountChoice(): void {
+  resetCaptcha()
   const query: LocationQueryRaw = { ...route.query }
   delete query.account
   delete query.redirect
@@ -127,7 +138,9 @@ async function submitOrganizationLogin(): Promise<void> {
       login: organizationLogin.value,
       password: organizationPassword.value,
       verification_channel: preferredEmailVerificationChannel(),
+      ...captchaRequestData(),
     })
+    resetCaptcha()
 
     if ('status' in result) {
       await router.push({
@@ -148,6 +161,7 @@ async function submitOrganizationLogin(): Promise<void> {
     }
     return
   } catch (error) {
+    applyCaptchaError(error)
     organizationError.value = getApiProblem(
       error,
       'Не удалось войти в организацию. Проверьте данные и повторите попытку.',
@@ -165,9 +179,12 @@ async function requestOrganizationPasswordReset(): Promise<void> {
     await ensureCsrfCookie()
     await api.post('/organization/auth/password/forgot', {
       email: organizationResetEmail.value.trim(),
+      ...captchaRequestData(),
     })
     organizationResetSent.value = true
+    resetCaptcha()
   } catch (error) {
+    applyCaptchaError(error)
     organizationResetError.value = getApiProblem(
       error,
       'Не удалось отправить ссылку. Попробуйте позже.',
@@ -175,6 +192,11 @@ async function requestOrganizationPasswordReset(): Promise<void> {
   } finally {
     organizationResetBusy.value = false
   }
+}
+
+function applyCaptchaError(error: unknown): void {
+  const submittedToken = captchaToken.value !== ''
+  if (!handleCaptchaError(error) && submittedToken) resetCaptcha()
 }
 
 async function submitPasswordReset(): Promise<void> {
@@ -470,6 +492,11 @@ onMounted(() => {
             autocomplete="email"
           />
         </label>
+        <TurnstileCaptcha
+          v-if="captchaSiteKey"
+          v-model="captchaToken"
+          :site-key="captchaSiteKey"
+        />
         <p v-if="organizationResetError" class="telegram-link__error" role="alert">
           {{ organizationResetError }}
         </p>
@@ -480,7 +507,7 @@ onMounted(() => {
       <button
         type="button"
         class="login-view__text-button"
-        @click="organizationResetMode = false; organizationResetSent = false"
+        @click="organizationResetMode = false; organizationResetSent = false; resetCaptcha()"
       >
         Вернуться ко входу
       </button>
@@ -532,6 +559,11 @@ onMounted(() => {
           />
         </div>
       </label>
+      <TurnstileCaptcha
+        v-if="captchaSiteKey"
+        v-model="captchaToken"
+        :site-key="captchaSiteKey"
+      />
       <p v-if="organizationError" class="telegram-link__error" role="alert">
         {{ organizationError }}
       </p>
@@ -541,7 +573,7 @@ onMounted(() => {
       <button
         type="button"
         class="login-view__text-button"
-        @click="organizationResetMode = true; organizationResetEmail = organizationLogin.includes('@') ? organizationLogin : ''"
+        @click="organizationResetMode = true; organizationResetEmail = organizationLogin.includes('@') ? organizationLogin : ''; resetCaptcha()"
       >
         Забыли пароль?
       </button>

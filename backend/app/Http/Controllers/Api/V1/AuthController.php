@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\Auth\AccountMergeService;
+use App\Services\Auth\AdaptiveCaptchaService;
 use App\Services\Auth\EmailVerificationService;
 use App\Services\Auth\GoogleIdentityVerifier;
 use App\Services\Telegram\TelegramBotApi;
@@ -177,28 +178,38 @@ class AuthController
         ], Response::HTTP_ACCEPTED);
     }
 
-    public function login(Request $request, EmailVerificationService $emailVerification): JsonResponse
-    {
-        return $this->loginForAccountType($request, $emailVerification, AccountType::Customer);
+    public function login(
+        Request $request,
+        EmailVerificationService $emailVerification,
+        AdaptiveCaptchaService $captcha,
+    ): JsonResponse {
+        return $this->loginForAccountType($request, $emailVerification, $captcha, AccountType::Customer);
     }
 
     public function loginOrganization(
         Request $request,
         EmailVerificationService $emailVerification,
+        AdaptiveCaptchaService $captcha,
     ): JsonResponse {
-        return $this->loginForAccountType($request, $emailVerification, AccountType::Organization);
+        return $this->loginForAccountType($request, $emailVerification, $captcha, AccountType::Organization);
     }
 
     private function loginForAccountType(
         Request $request,
         EmailVerificationService $emailVerification,
+        AdaptiveCaptchaService $captcha,
         AccountType $accountType,
     ): JsonResponse {
         $credentials = $request->validate([
             'login' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'verification_channel' => ['sometimes', Rule::in(['code', 'link'])],
         ]);
+
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'login')) {
+            return $challengeResponse;
+        }
 
         $login = trim($credentials['login']);
         $membership = null;
@@ -251,9 +262,12 @@ class AuthController
             || ! $roleAllowed
             || ! Hash::check($credentials['password'], $membership->user->getAuthPassword())
         ) {
+            $captcha->recordFailure($request, 'login');
+
             return response()->json(['message' => 'The provided credentials are invalid.'], 422);
         }
 
+        $captcha->clear($request, 'login');
         $user = $membership->user;
         if (
             $user->email_verification_pending

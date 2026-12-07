@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Auth\AdaptiveCaptchaService;
 use App\Services\Auth\EmailVerificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -130,13 +131,18 @@ class CustomerPortalController
         ], Response::HTTP_ACCEPTED);
     }
 
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, AdaptiveCaptchaService $captcha): JsonResponse
     {
         $data = $request->validate([
             'login' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
+            'captcha_token' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'remember' => ['sometimes', 'boolean'],
         ]);
+        if ($challengeResponse = $captcha->requireIfNeeded($request, 'login')) {
+            return $challengeResponse;
+        }
+
         $login = mb_strtolower(trim($data['login']));
         $user = User::query()
             ->where('account_type', AccountType::Customer->value)
@@ -148,11 +154,14 @@ class CustomerPortalController
             ->first();
 
         if ($user === null || ! Hash::check($data['password'], $user->getAuthPassword())) {
+            $captcha->recordFailure($request, 'login');
+
             throw ValidationException::withMessages([
                 'login' => ['Неверный логин или пароль.'],
             ]);
         }
 
+        $captcha->clear($request, 'login');
         if (
             $user->email_verification_pending
             || ($user->email !== null && $user->email_verified_at === null)

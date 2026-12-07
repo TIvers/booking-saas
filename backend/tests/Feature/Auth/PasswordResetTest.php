@@ -7,7 +7,9 @@ use App\Mail\ResetAccountPassword;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
@@ -56,6 +58,60 @@ it('sends a reset link to verified customers and consumes it once', function () 
         'password' => 'another-customer-password',
         'password_confirmation' => 'another-customer-password',
     ])->assertUnprocessable();
+});
+
+it('requires a valid Turnstile token after repeated password-reset requests', function () {
+    Mail::fake();
+    config([
+        'services.turnstile.site_key' => 'test-site-key',
+        'services.turnstile.secret_key' => 'test-secret-key',
+    ]);
+    $ip = '192.0.2.42';
+    RateLimiter::clear('adaptive-captcha:password-reset:'.hash('sha256', $ip));
+    $tenant = TenantFixtures::createTenant('captcha-password-reset');
+    $user = TenantFixtures::createMember(
+        $tenant,
+        ['email' => 'captcha-reset@example.test'],
+        Role::Customer,
+    );
+    $headers = passwordResetHeaders($tenant);
+
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->withHeaders($headers)
+            ->postJson('/api/v1/auth/password/forgot', [
+                'email' => $user->email,
+                'account_type' => 'customer',
+            ])
+            ->assertOk();
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/password/forgot', [
+            'email' => $user->email,
+            'account_type' => 'customer',
+        ])
+        ->assertStatus(428)
+        ->assertJsonPath('error', 'captcha_required')
+        ->assertJsonPath('captcha.site_key', 'test-site-key');
+
+    Http::fake([
+        'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => true]),
+    ]);
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/password/forgot', [
+            'email' => $user->email,
+            'account_type' => 'customer',
+            'captcha_token' => 'valid-turnstile-token',
+        ])
+        ->assertOk();
+
+    Http::assertSent(fn ($request): bool => $request['secret'] === 'test-secret-key'
+    && $request['response'] === 'valid-turnstile-token'
+    && $request['remoteip'] === $ip);
 });
 
 it('allows organization owners but does not send reset links to managers', function () {

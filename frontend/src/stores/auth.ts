@@ -154,6 +154,7 @@ export const useAuthStore = defineStore('auth', () => {
     password: string
     remember: boolean
     verification_channel: 'code' | 'link'
+    captcha_token?: string
   }): Promise<EmailVerificationChallenge | null> {
     await ensureCsrfCookie()
     const endpoint = useTenantStore().slug ? '/auth/login' : '/customer/auth/login'
@@ -177,6 +178,7 @@ export const useAuthStore = defineStore('auth', () => {
     login: string
     password: string
     verification_channel: 'code' | 'link'
+    captcha_token?: string
   }): Promise<EmailVerificationChallenge | null> {
     await ensureCsrfCookie()
     const response = await api.post<ApiResponse<
@@ -199,6 +201,7 @@ export const useAuthStore = defineStore('auth', () => {
     login: string
     password: string
     verification_channel: 'code' | 'link'
+    captcha_token?: string
   }): Promise<OrganizationPortalLoginResponse> {
     await ensureCsrfCookie()
     const response = await api.post<ApiResponse<OrganizationPortalLoginResponse>>(
