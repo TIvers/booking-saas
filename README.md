@@ -67,6 +67,17 @@ origin локального сайта разработки. Секрет OAuth 
 не задан, кнопки Google-входа и привязки аккаунта не показываются. Google можно
 привязать к уже существующему аккаунту в разделе профиля «Привязанные аккаунты».
 
+## CAPTCHA (Cloudflare Turnstile)
+
+Создайте Turnstile widget в Cloudflare и добавьте hostname сайта
+`booking.iversdev.ru`. Для production добавьте в GitHub repository secrets
+`TURNSTILE_SITE_KEY` и `TURNSTILE_SECRET_KEY`. Deploy workflow запишет их в
+backend `.env`; после этого обычный вход останется без CAPTCHA, а проверка будет
+запрашиваться после нескольких неудачных попыток.
+
+Для локальной разработки задайте те же переменные в `backend/.env`. Secret key
+используется только backend и не должен попадать во frontend или Git.
+
 ## Telegram
 
 Основной бот открывает главную страницу приложения как Telegram Mini App. Для

@@ -48,6 +48,8 @@ jobs:
           REVERB_APP_KEY: ${{ secrets.REVERB_APP_KEY }}
           REVERB_APP_SECRET: ${{ secrets.REVERB_APP_SECRET }}
           TELEGRAM_MAIN_BOT_TOKEN: ${{ secrets.TELEGRAM_MAIN_BOT_TOKEN }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           TELEGRAM_LOGIN_CLIENT_ID: ${{ vars.TELEGRAM_LOGIN_CLIENT_ID }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           PAYMENTS_DRIVER: ${{ vars.PAYMENTS_DRIVER }}
@@ -67,6 +69,8 @@ jobs:
           : "${DB_APP_PASSWORD:?Add the DB_APP_PASSWORD repository secret}"
           : "${REVERB_APP_KEY:?Add the REVERB_APP_KEY repository secret}"
           : "${REVERB_APP_SECRET:?Add the REVERB_APP_SECRET repository secret}"
+          : "${TURNSTILE_SITE_KEY:?Add the TURNSTILE_SITE_KEY repository secret}"
+          : "${TURNSTILE_SECRET_KEY:?Add the TURNSTILE_SECRET_KEY repository secret}"
           : "${MAIL_HOST:?Add the MAIL_HOST repository secret}"
           : "${MAIL_PORT:?Add the MAIL_PORT repository variable}"
           : "${MAIL_SCHEME:?Add the MAIL_SCHEME repository variable}"
@@ -102,6 +106,8 @@ jobs:
             printf 'MAIL_PASSWORD='; dotenv_quote "$MAIL_PASSWORD"; printf '\n'
             printf 'MAIL_SCHEME='; dotenv_quote "$MAIL_SCHEME"; printf '\n'
             printf 'MAIL_FROM_ADDRESS='; dotenv_quote "$MAIL_FROM_ADDRESS"; printf '\n'
+            printf 'TURNSTILE_SITE_KEY='; dotenv_quote "$TURNSTILE_SITE_KEY"; printf '\n'
+            printf 'TURNSTILE_SECRET_KEY='; dotenv_quote "$TURNSTILE_SECRET_KEY"; printf '\n'
           } >> backend/.env
 
       - name: Write deployment variables
