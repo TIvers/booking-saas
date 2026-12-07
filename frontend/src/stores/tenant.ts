@@ -7,6 +7,7 @@ export interface Tenant {
   id: number
   name: string
   slug: string
+  icon_url: string | null
   timezone: string
   currency: string
   demo_payments_enabled: boolean

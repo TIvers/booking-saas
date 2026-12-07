@@ -35,12 +35,17 @@ class AuthController
     {
         /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
+        $iconId = $tenant->settings['directory_icon_id'] ?? null;
+        $iconUrl = \is_string($iconId) && preg_match('/^[0-9a-f-]{36}$/D', $iconId) === 1
+            ? "/api/v1/directory/{$tenant->slug}/icon?v=".rawurlencode($iconId)
+            : null;
 
         return response()->json([
             'data' => [
                 'id' => $tenant->getKey(),
                 'name' => $tenant->name,
                 'slug' => $tenant->slug,
+                'icon_url' => $iconUrl,
                 'timezone' => $tenant->timezone,
                 'currency' => $tenant->currency,
                 'demo_payments_enabled' => (bool) config('payments.demo_enabled'),

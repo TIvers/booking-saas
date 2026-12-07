@@ -49,6 +49,7 @@ it('creates a tenant and owner account that can access the new tenant by slug', 
         ->getJson('/api/v1/tenant')
         ->assertOk()
         ->assertJsonPath('data.name', 'Новая студия')
+        ->assertJsonPath('data.icon_url', null)
         ->assertJsonPath('data.currency', 'RUB');
 
     $this->withHeader('X-Tenant-Slug', 'new-studio')

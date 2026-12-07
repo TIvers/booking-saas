@@ -149,6 +149,8 @@ const brandName = computed(() =>
     ? tenant.tenant.name
     : 'Онлайн-запись',
 )
+const brandIconUrl = computed(() => tenant.tenant?.icon_url ?? null)
+const brandIconFailed = ref(false)
 const loginLocation = computed(() => tenant.slug
   ? { name: 'login', query: { tenant: tenant.slug } }
   : { name: 'login' })
@@ -177,6 +179,10 @@ const specialistLocation = computed(() => ({
   name: 'specialist-calendar',
   params: { tenantSlug: tenant.slug ?? '' },
 }))
+
+watch(brandIconUrl, () => {
+  brandIconFailed.value = false
+})
 
 async function loadMainTelegramBot(): Promise<void> {
   if (!isTenantTelegramApp.value) return
@@ -431,7 +437,14 @@ onMounted(() => {
   <div class="app-shell" :class="{ 'app-shell--telegram': isTelegramWebApp }">
     <header class="site-header">
       <RouterLink class="brand" :to="brandLocation" aria-label="На главную">
-        <span class="brand__mark" aria-hidden="true">b</span>
+        <span
+          v-if="brandIconUrl && !brandIconFailed"
+          class="brand__mark brand__mark--image"
+          aria-hidden="true"
+        >
+          <img :src="brandIconUrl" alt="" @error="brandIconFailed = true">
+        </span>
+        <span v-else class="brand__mark" aria-hidden="true">b</span>
         <span class="brand__text">
           <strong>{{ brandName }}</strong>
           <small>Забота начинается со времени</small>
@@ -1227,6 +1240,18 @@ input:focus-visible {
   font-style: italic;
   height: 2.45rem;
   justify-content: center;
+}
+
+.brand__mark--image {
+  background: transparent;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.brand__mark--image img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
 }
 
 .brand__text {

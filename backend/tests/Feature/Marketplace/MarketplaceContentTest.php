@@ -132,6 +132,11 @@ it('allows only an organization owner to manage its public directory icon', func
         ->assertJsonPath('data.description', 'Уютный салон в центре')
         ->json('data.icon_url');
 
+    $this->withHeaders($headers)
+        ->getJson('/api/v1/tenant')
+        ->assertOk()
+        ->assertJsonPath('data.icon_url', $iconUrl);
+
     $this->get($iconUrl)
         ->assertOk()
         ->assertHeader('Content-Type', 'image/png');
