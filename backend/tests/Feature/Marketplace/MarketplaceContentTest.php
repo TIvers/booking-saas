@@ -3,10 +3,15 @@
 declare(strict_types=1);
 
 use App\Enums\PlatformRole;
+use App\Enums\Role;
+use App\Models\Location;
 use App\Models\PlatformUser;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\BookingFixtures;
+use Tests\Support\TenantFixtures;
 
 uses(DatabaseMigrations::class);
 
@@ -31,6 +36,86 @@ it('lists active organizations and their review totals on the public directory',
         ->not->toBeNull()
         ->and($organization['reviews_count'])->toBe(1)
         ->and($organization['rating'])->toBe(5);
+});
+
+it('caps directory map markers and prioritizes one branch per organization', function () {
+    $first = TenantFixtures::createTenant('directory-map-first');
+    TenantFixtures::activate($first);
+    foreach (range(0, 100) as $index) {
+        Location::query()->create([
+            'name' => "Branch {$index}",
+            'timezone' => 'UTC',
+            'latitude' => 55.7 + ($index / 10000),
+            'longitude' => 37.6 + ($index / 10000),
+            'is_active' => true,
+        ]);
+    }
+
+    $second = TenantFixtures::createTenant('directory-map-second');
+    TenantFixtures::activate($second);
+    Location::query()->create([
+        'name' => 'Second organization branch',
+        'timezone' => 'UTC',
+        'latitude' => 56.0,
+        'longitude' => 38.0,
+        'is_active' => true,
+    ]);
+
+    $data = $this->getJson('/api/v1/directory/map')
+        ->assertOk()
+        ->assertJsonCount(100, 'data.markers')
+        ->json('data');
+
+    expect($data['organizations_count'])->toBe(2)
+        ->and(array_unique(array_column(array_slice($data['markers'], 0, 2), 'organization_id')))
+        ->toHaveCount(2)
+        ->and($data['coverage']['percentage'])->toBeGreaterThanOrEqual(80);
+});
+
+it('allows only an organization owner to manage its public directory icon', function () {
+    Storage::fake('local');
+    $tenant = TenantFixtures::createTenant('directory-icon-test');
+    $owner = TenantFixtures::createMember($tenant, ['username' => 'directory-icon-owner']);
+    $manager = TenantFixtures::createMember(
+        $tenant,
+        ['username' => 'directory-icon-manager'],
+        Role::Manager,
+    );
+    TenantFixtures::activate($tenant);
+    $headers = [
+        'X-Tenant-Slug' => $tenant->slug,
+        'Accept' => 'application/json',
+    ];
+    $png = (string) base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rWQAAAAASUVORK5CYII=',
+    );
+
+    $this->actingAs($manager)
+        ->withHeaders($headers)
+        ->post('/api/v1/manage/organization-icon', [
+            'image' => UploadedFile::fake()->createWithContent('icon.png', $png),
+        ])
+        ->assertForbidden();
+
+    $iconUrl = $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->post('/api/v1/manage/organization-icon', [
+            'image' => UploadedFile::fake()->createWithContent('icon.png', $png),
+        ])
+        ->assertCreated()
+        ->json('data.icon_url');
+
+    $this->get($iconUrl)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/png');
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->deleteJson('/api/v1/manage/organization-icon')
+        ->assertOk()
+        ->assertJsonPath('data.icon_url', null);
+
+    $this->get($iconUrl)->assertNotFound();
 });
 
 it('allows a registered member to update one organization review', function () {

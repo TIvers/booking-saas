@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\LocationScheduleController;
 use App\Http\Controllers\Api\V1\ManagePaymentController;
 use App\Http\Controllers\Api\V1\OrganizationChatController;
+use App\Http\Controllers\Api\V1\OrganizationIconController;
 use App\Http\Controllers\Api\V1\OrganizationPageController;
 use App\Http\Controllers\Api\V1\OrganizationPortalController;
 use App\Http\Controllers\Api\V1\OrganizationReviewController;
@@ -97,6 +98,9 @@ Route::prefix('v1')
         });
 
         Route::get('/directory', [DirectoryController::class, 'index']);
+        Route::get('/directory/map', [DirectoryController::class, 'map']);
+        Route::get('/directory/{slug}/icon', [DirectoryController::class, 'icon'])
+            ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
         Route::get('/news', [PlatformNewsController::class, 'index']);
         Route::middleware('portal.context:customer')->prefix('customer')->group(function (): void {
             Route::post('/auth/register', [CustomerPortalController::class, 'register'])
@@ -244,6 +248,9 @@ Route::prefix('v1')
             ->middleware(['auth:sanctum', 'tenant.member', 'tenant.staff']);
 
         Route::middleware(['auth:sanctum', 'tenant.member', 'tenant.manager'])->group(function (): void {
+            Route::get('/manage/organization-icon', [OrganizationIconController::class, 'show']);
+            Route::post('/manage/organization-icon', [OrganizationIconController::class, 'store']);
+            Route::delete('/manage/organization-icon', [OrganizationIconController::class, 'destroy']);
             Route::get('/manage/client-chats', [OrganizationChatController::class, 'managerIndex']);
             Route::get('/manage/client-chats/{chatId}', [OrganizationChatController::class, 'managerShow'])
                 ->whereNumber('chatId');

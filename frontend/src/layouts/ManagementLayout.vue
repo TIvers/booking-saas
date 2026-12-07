@@ -55,6 +55,12 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
       </RouterLink>
       <RouterLink
         v-if="auth.role === 'owner'"
+        :to="{ name: 'manage-organization-icon', params: { tenantSlug: tenantStore.slug ?? '' } }"
+      >
+        Иконка организации
+      </RouterLink>
+      <RouterLink
+        v-if="auth.role === 'owner'"
         :to="{ name: 'manage-telegram', params: { tenantSlug: tenantStore.slug ?? '' } }"
       >
         Telegram

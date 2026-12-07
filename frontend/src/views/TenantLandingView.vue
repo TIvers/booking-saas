@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import OrganizationDirectoryMap from '@/features/marketplace/OrganizationDirectoryMap.vue'
 import type {
   ApiResponse,
   MarketplaceOrganization,
@@ -220,6 +221,7 @@ onMounted(load)
     </section>
 
     <p v-if="error" class="page-error" role="alert">{{ error }}</p>
+    <OrganizationDirectoryMap />
     <section id="services" class="marketplace-section">
       <div class="section-heading">
         <div>
@@ -238,7 +240,8 @@ onMounted(load)
             :to="{ name: 'organization-home', params: { tenantSlug: organization.slug } }"
           >
             <span class="organization-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
+              <img v-if="organization.icon_url" :src="organization.icon_url" alt="">
+              <svg v-else viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M5 27h22M8 27V11l8-5 8 5v16M12 14h2m4 0h2m-8 5h2m4 0h2m-5 8v-5h4v5" />
               </svg>
             </span>
@@ -415,6 +418,7 @@ onMounted(load)
 .organization-card__main { align-items: center; color: inherit; display: flex; gap: .85rem; text-decoration: none; }
 .organization-icon { align-items: center; background: #f1f5f1; border: 1px solid #e2eae2; border-radius: .8rem; color: #31574e; display: inline-flex; flex: 0 0 4.25rem; height: 4.25rem; justify-content: center; }
 .organization-icon svg { height: 2.2rem; width: 2.2rem; }
+.organization-icon img { height: 100%; object-fit: cover; width: 100%; }
 .organization-card__copy { display: grid; gap: .25rem; min-width: 0; }
 .organization-card__copy strong { color: #1b3026; font-size: 1.1rem; }
 .organization-card__copy span { color: #66776c; font-size: .88rem; line-height: 1.4; }

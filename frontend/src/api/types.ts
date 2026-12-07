@@ -349,8 +349,39 @@ export interface MarketplaceOrganization {
   name: string
   slug: string
   description: string | null
+  icon_url: string | null
   rating: number | null
   reviews_count: number
+}
+
+export interface OrganizationMapMarker {
+  organization_id: number
+  organization_name: string
+  slug: string
+  icon_url: string | null
+  location_id: number
+  location_name: string
+  address: string | null
+  latitude: number
+  longitude: number
+}
+
+export interface OrganizationMapData {
+  organizations_count: number
+  marker_limit: number
+  markers: OrganizationMapMarker[]
+  coverage: {
+    latitude: number
+    longitude: number
+    radius_meters: number
+    organizations_in_zone: number
+    total_organizations: number
+    percentage: number
+  } | null
+}
+
+export interface OrganizationIconSettings {
+  icon_url: string | null
 }
 
 export interface PublicNewsArticle {

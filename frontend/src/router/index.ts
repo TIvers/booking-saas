@@ -4,6 +4,7 @@ import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import BookingWizard from '@/features/booking/BookingWizard.vue'
 import BookingSettingsView from '@/features/settings/BookingSettingsView.vue'
+import OrganizationIconSettingsView from '@/features/settings/OrganizationIconSettingsView.vue'
 import AccountView from '@/features/account/AccountView.vue'
 import ProfilePreferencesView from '@/features/account/ProfilePreferencesView.vue'
 import ProfileLayout from '@/features/account/ProfileLayout.vue'
@@ -321,6 +322,12 @@ export const router = createRouter({
           path: 'booking-settings',
           name: 'manage-booking-settings',
           component: BookingSettingsView,
+          meta: { requiresOwner: true },
+        },
+        {
+          path: 'organization-icon',
+          name: 'manage-organization-icon',
+          component: OrganizationIconSettingsView,
           meta: { requiresOwner: true },
         },
         {
