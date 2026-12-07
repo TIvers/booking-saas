@@ -159,7 +159,7 @@ it('authenticates a tenant member and returns the selected tenant context', func
         ->assertJsonPath('data.role', 'owner');
 });
 
-it('requires a valid Turnstile token after repeated failed logins', function () {
+it('requires a fresh Turnstile token for each login after repeated failures', function () {
     config([
         'services.turnstile.site_key' => 'test-site-key',
         'services.turnstile.secret_key' => 'test-secret-key',
@@ -196,22 +196,44 @@ it('requires a valid Turnstile token after repeated failed logins', function () 
         ->assertJsonPath('error', 'captcha_required')
         ->assertJsonPath('captcha.site_key', 'test-site-key');
 
-    Http::fake([
-        'https://challenges.cloudflare.com/turnstile/v0/siteverify' => Http::response(['success' => true]),
-    ]);
+    Http::fakeSequence('https://challenges.cloudflare.com/turnstile/v0/siteverify')
+        ->push(['success' => true])
+        ->push(['success' => true]);
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/organization/login', [
+            'login' => 'captcha-owner@example.test',
+            'password' => 'wrong-password',
+            'captcha_token' => 'first-turnstile-token',
+        ])
+        ->assertUnprocessable();
+
+    Http::assertSent(fn ($request): bool => $request['secret'] === 'test-secret-key'
+        && $request['response'] === 'first-turnstile-token'
+        && $request['remoteip'] === $ip);
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
         ->withHeaders($headers)
         ->postJson('/api/v1/auth/organization/login', [
             'login' => 'captcha-owner@example.test',
             'password' => 'correct-horse-battery',
-            'captcha_token' => 'valid-turnstile-token',
+        ])
+        ->assertStatus(428)
+        ->assertJsonPath('error', 'captcha_required');
+
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/auth/organization/login', [
+            'login' => 'captcha-owner@example.test',
+            'password' => 'correct-horse-battery',
+            'captcha_token' => 'second-turnstile-token',
         ])
         ->assertOk()
         ->assertJsonPath('data.role', 'owner');
 
     Http::assertSent(fn ($request): bool => $request['secret'] === 'test-secret-key'
-        && $request['response'] === 'valid-turnstile-token'
+        && $request['response'] === 'second-turnstile-token'
         && $request['remoteip'] === $ip);
 });
 

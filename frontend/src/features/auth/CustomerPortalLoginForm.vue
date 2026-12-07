@@ -21,6 +21,7 @@ const {
   requestData: captchaRequestData,
   handleError: handleCaptchaError,
   reset: resetCaptcha,
+  clearToken: clearCaptchaToken,
 } = useAdaptiveCaptcha()
 const login = ref('')
 const password = ref('')
@@ -44,7 +45,7 @@ async function submit(): Promise<void> {
     emit('authenticated')
   } catch (requestError) {
     const submittedToken = captchaToken.value !== ''
-    if (!handleCaptchaError(requestError) && submittedToken) resetCaptcha()
+    if (!handleCaptchaError(requestError) && submittedToken) clearCaptchaToken()
     error.value = getApiProblem(requestError, 'Не удалось войти. Проверьте данные и повторите попытку.').message
   } finally {
     busy.value = false

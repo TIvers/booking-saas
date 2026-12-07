@@ -14,6 +14,7 @@ const {
   token: captchaToken,
   handleError: handleCaptchaError,
   reset: resetCaptcha,
+  clearToken: clearCaptchaToken,
 } = useAdaptiveCaptcha()
 const username = ref('')
 const password = ref('')
@@ -29,7 +30,7 @@ async function submit(): Promise<void> {
     await router.replace({ name: 'platform-organizations' })
   } catch (requestError) {
     const submittedToken = captchaToken.value !== ''
-    if (!handleCaptchaError(requestError) && submittedToken) resetCaptcha()
+    if (!handleCaptchaError(requestError) && submittedToken) clearCaptchaToken()
     error.value = getApiProblem(requestError, 'Не удалось войти в панель платформы.').message
   } finally {
     busy.value = false

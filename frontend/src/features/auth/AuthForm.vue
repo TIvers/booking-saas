@@ -28,6 +28,7 @@ const {
   requestData: captchaRequestData,
   handleError: handleCaptchaError,
   reset: resetCaptcha,
+  clearToken: clearCaptchaToken,
 } = useAdaptiveCaptcha()
 const mode = ref<'login' | 'register'>(
   props.initialMode ?? (window.Telegram?.WebApp?.initData ? 'login' : 'register'),
@@ -159,7 +160,7 @@ async function submit(): Promise<void> {
 
 function applyCaptchaError(error: unknown): void {
   const submittedToken = captchaToken.value !== ''
-  if (!handleCaptchaError(error) && submittedToken) resetCaptcha()
+  if (!handleCaptchaError(error) && submittedToken) clearCaptchaToken()
 }
 
 async function signInWithGoogle(response: GoogleCredentialResponse): Promise<void> {

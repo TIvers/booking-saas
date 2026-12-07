@@ -22,6 +22,7 @@ const {
   requestData: captchaRequestData,
   handleError: handleCaptchaError,
   reset: resetCaptcha,
+  clearToken: clearCaptchaToken,
 } = useAdaptiveCaptcha()
 const isTelegramLinkFlow = computed(() => route.query.link === 'telegram')
 const tenantSlug = computed(() =>
@@ -196,7 +197,7 @@ async function requestOrganizationPasswordReset(): Promise<void> {
 
 function applyCaptchaError(error: unknown): void {
   const submittedToken = captchaToken.value !== ''
-  if (!handleCaptchaError(error) && submittedToken) resetCaptcha()
+  if (!handleCaptchaError(error) && submittedToken) clearCaptchaToken()
 }
 
 async function submitPasswordReset(): Promise<void> {

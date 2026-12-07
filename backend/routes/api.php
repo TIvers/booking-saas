@@ -46,7 +46,7 @@ Route::prefix('v1')
     ->group(function (): void {
         Route::prefix('platform')->group(function (): void {
             Route::post('/auth/login', [PlatformAuthController::class, 'login'])
-                ->middleware('throttle:6,1');
+                ->middleware('throttle:60,1');
             Route::middleware('auth:platform')->group(function (): void {
                 Route::get('/auth/me', [PlatformAuthController::class, 'me']);
 
@@ -109,7 +109,7 @@ Route::prefix('v1')
             Route::post('/auth/register', [CustomerPortalController::class, 'register'])
                 ->middleware('throttle:6,1');
             Route::post('/auth/login', [CustomerPortalController::class, 'login'])
-                ->middleware('throttle:6,1');
+                ->middleware('throttle:60,1');
             Route::get('/auth/me', [CustomerPortalController::class, 'me']);
             Route::post('/auth/logout', [CustomerPortalController::class, 'logout']);
             Route::post('/auth/ensure-tenant', [CustomerPortalController::class, 'ensureTenant']);
@@ -142,7 +142,7 @@ Route::prefix('v1')
                 ->middleware('throttle:5,1');
         });
         Route::post('/organization/auth/login', [OrganizationPortalController::class, 'login'])
-            ->middleware(['portal.context:organization', 'throttle:6,1']);
+            ->middleware(['portal.context:organization', 'throttle:60,1']);
         Route::post('/organization/auth/password/forgot', [OrganizationPortalController::class, 'requestPasswordReset'])
             ->middleware(['portal.context:organization', 'throttle:5,1']);
         Route::middleware('platform.review.identity')->group(function (): void {
@@ -169,9 +169,9 @@ Route::prefix('v1')
             ->whereUuid('imageId');
         Route::get('/organization-page', [OrganizationPageController::class, 'show']);
         Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
-        Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+        Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:60,1');
         Route::post('/auth/organization/login', [AuthController::class, 'loginOrganization'])
-            ->middleware('throttle:6,1');
+            ->middleware('throttle:60,1');
         Route::post('/auth/password/forgot', [PasswordResetController::class, 'request'])
             ->middleware('throttle:5,1');
         Route::post('/auth/password/reset', [PasswordResetController::class, 'reset'])

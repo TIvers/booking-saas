@@ -23,5 +23,9 @@ export function useAdaptiveCaptcha() {
     token.value = ''
   }
 
-  return { siteKey, token, requestData, handleError, reset }
+  function clearToken(): void {
+    token.value = ''
+  }
+
+  return { siteKey, token, requestData, handleError, reset, clearToken }
 }
