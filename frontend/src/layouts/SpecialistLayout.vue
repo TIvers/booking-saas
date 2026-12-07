@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { RouterLink, RouterView } from 'vue-router'
 import { useTenantStore } from '@/stores/tenant'
+import { useUserNotificationsStore } from '@/stores/userNotifications'
 
 const tenant = useTenantStore()
+const userNotifications = useUserNotificationsStore()
 const routeParams = { tenantSlug: tenant.slug ?? '' }
 </script>
 
@@ -17,6 +19,12 @@ const routeParams = { tenantSlug: tenant.slug ?? '' }
       <RouterLink :to="{ name: 'specialist-calendar', params: routeParams }">Календарь</RouterLink>
       <RouterLink :to="{ name: 'specialist-bookings', params: routeParams }">Мои записи</RouterLink>
       <RouterLink :to="{ name: 'specialist-schedule', params: routeParams }">Моё расписание</RouterLink>
+      <RouterLink :to="{ name: 'specialist-notifications', params: routeParams }">
+        Уведомления
+        <span v-if="userNotifications.unreadCount" class="portal-nav__badge">
+          {{ userNotifications.unreadCount > 9 ? '9+' : userNotifications.unreadCount }}
+        </span>
+      </RouterLink>
     </nav>
 
     <RouterView />
@@ -68,5 +76,20 @@ const routeParams = { tenantSlug: tenant.slug ?? '' }
 .portal-nav a.router-link-active {
   background: #e8eee9;
   color: #204c43;
+}
+
+.portal-nav__badge {
+  align-items: center;
+  background: #c94b40;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: .68rem;
+  font-weight: 800;
+  justify-content: center;
+  line-height: 1;
+  margin-left: .35rem;
+  min-width: 1.15rem;
+  padding: .2rem .25rem;
 }
 </style>

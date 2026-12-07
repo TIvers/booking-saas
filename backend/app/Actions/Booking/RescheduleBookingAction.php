@@ -15,6 +15,7 @@ use App\Models\Service;
 use App\Models\Staff;
 use App\Services\Slots\Slot;
 use App\Services\Slots\SlotGenerator;
+use App\Services\UserNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,11 @@ class RescheduleBookingAction
                     'to_starts_at' => $booking->starts_at,
                     'reason' => $reason,
                 ]);
+                app(UserNotificationService::class)->bookingRescheduled(
+                    $booking,
+                    $previousStartsAt,
+                    $reason,
+                );
 
                 $tenantId = (int) app('currentTenant')->getKey();
                 SendTelegramNotification::dispatch(

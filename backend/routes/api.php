@@ -220,6 +220,12 @@ Route::prefix('v1')
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);
+            Route::get('/notifications/unread-count', [UserNotificationController::class, 'unreadCount']);
+            Route::post('/notifications/read-all', [UserNotificationController::class, 'markAllRead']);
+            Route::patch('/notifications/{notificationId}/read', [UserNotificationController::class, 'markRead'])
+                ->whereNumber('notificationId');
+            Route::get('/notifications/preferences', [UserNotificationController::class, 'preferences']);
+            Route::put('/notifications/preferences', [UserNotificationController::class, 'updatePreferences']);
             Route::get('/organization-chat/unread-count', [OrganizationChatController::class, 'unreadCount']);
             Route::get('/organization-chat', [OrganizationChatController::class, 'customerShow']);
             Route::post('/organization-chat/messages', [OrganizationChatController::class, 'customerReply']);

@@ -7,6 +7,7 @@ namespace App\Actions\Support;
 use App\Events\SupportActivity;
 use App\Models\SupportMessage;
 use App\Models\SupportTicket;
+use App\Services\UserNotificationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -79,6 +80,18 @@ class CreateSupportMessageAction
 
                 return $message->load('attachments');
             });
+
+            if (
+                $ticket->kind === 'organization_chat'
+                && $senderType === 'user'
+                && $senderId === (int) $ticket->requester_user_id
+            ) {
+                app(UserNotificationService::class)->customerChatMessage(
+                    $ticket,
+                    $senderId,
+                    $body,
+                );
+            }
 
             SupportActivity::afterCommit($ticket, 'message', $senderType, $senderId);
 

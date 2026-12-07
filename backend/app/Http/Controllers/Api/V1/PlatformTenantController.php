@@ -15,6 +15,7 @@ use App\Models\BookingChange;
 use App\Models\Membership;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Services\UserNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -76,7 +77,8 @@ class PlatformTenantController
 
         $bookingIds = [];
         $paymentIds = [];
-        DB::transaction(function () use ($tenant, $request, $data, &$bookingIds, &$paymentIds): void {
+        DB::transaction(function () use ($tenant, $request, $data, $tenantId, &$bookingIds, &$paymentIds): void {
+            DB::select("select set_config('app.tenant_id', ?, true)", [(string) $tenantId]);
             $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
             $lockedTenant->is_frozen = true;
             $lockedTenant->frozen_at = CarbonImmutable::now('UTC');
@@ -85,6 +87,7 @@ class PlatformTenantController
             $lockedTenant->save();
 
             app()->instance('currentTenant', $lockedTenant);
+            app(UserNotificationService::class)->organizationFrozen($data['reason']);
 
             $bookings = Booking::query()
                 ->whereIn('status', [BookingStatus::Pending, BookingStatus::Confirmed])
@@ -145,7 +148,8 @@ class PlatformTenantController
             ], 409);
         }
 
-        $wasFrozen = DB::transaction(function () use ($tenant): bool {
+        $wasFrozen = DB::transaction(function () use ($tenant, $tenantId): bool {
+            DB::select("select set_config('app.tenant_id', ?, true)", [(string) $tenantId]);
             $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
 
             if ($lockedTenant->archived_at !== null) {
@@ -161,6 +165,8 @@ class PlatformTenantController
             $lockedTenant->freeze_reason = null;
             $lockedTenant->frozen_by_platform_user_id = null;
             $lockedTenant->save();
+            app()->instance('currentTenant', $lockedTenant);
+            app(UserNotificationService::class)->organizationUnfrozen();
 
             return true;
         });

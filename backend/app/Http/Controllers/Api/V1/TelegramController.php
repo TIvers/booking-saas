@@ -270,7 +270,7 @@ class TelegramController
 
     public function subscription(Request $request): JsonResponse
     {
-        $this->ensureCustomer($request);
+        $membership = $this->ensureTenantMember($request);
         $subscription = TelegramSubscription::query()
             ->where('user_id', $request->user()->getAuthIdentifier())
             ->first();
@@ -283,15 +283,20 @@ class TelegramController
                     ->where('provider', 'telegram')
                     ->exists(),
                 'connected' => $subscription?->enabled ?? false,
-                'remind_24h' => $subscription?->remind_24h ?? true,
-                'remind_2h' => $subscription?->remind_2h ?? true,
+                'role' => $membership->role->value,
+                'remind_24h' => $membership->role === Role::Customer
+                    ? ($subscription?->remind_24h ?? true)
+                    : null,
+                'remind_2h' => $membership->role === Role::Customer
+                    ? ($subscription?->remind_2h ?? true)
+                    : null,
             ],
         ]);
     }
 
     public function connectNotifications(Request $request): JsonResponse
     {
-        $this->ensureCustomer($request);
+        $this->ensureTenantMember($request);
         $userId = (int) $request->user()->getAuthIdentifier();
 
         if (! UserIdentity::query()->where('user_id', $userId)->where('provider', 'telegram')->exists()) {
@@ -345,7 +350,7 @@ class TelegramController
 
     public function disconnectNotifications(Request $request): Response
     {
-        $this->ensureCustomer($request);
+        $this->ensureTenantMember($request);
         TelegramSubscription::query()
             ->where('user_id', $request->user()->getAuthIdentifier())
             ->delete();
@@ -386,7 +391,7 @@ class TelegramController
             $telegramApi->call($bot->bot_token, 'sendMessage', [
                 'chat_id' => $chatId,
                 'text' => $activated
-                    ? 'Уведомления о записях подключены. Изменить настройки можно в личном кабинете.'
+                    ? 'Уведомления подключены. Изменить настройки можно в профиле.'
                     : 'Не удалось подключить уведомления. Создайте новую ссылку в личном кабинете и откройте её из привязанного Telegram-аккаунта.',
             ]);
         } elseif (preg_match('/^\\/stop(?:@\\w+)?$/', $text) === 1) {
@@ -463,6 +468,11 @@ class TelegramController
     {
         $membership = $this->membership($request);
         abort_unless($membership->role === Role::Customer, Response::HTTP_FORBIDDEN);
+    }
+
+    private function ensureTenantMember(Request $request): Membership
+    {
+        return $this->membership($request);
     }
 
     private function membership(Request $request): Membership

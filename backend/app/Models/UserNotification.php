@@ -19,12 +19,14 @@ class UserNotification extends Model
         'booking_id',
         'message',
         'created_at',
+        'read_at',
     ];
 
     protected function casts(): array
     {
         return [
             'created_at' => 'immutable_datetime',
+            'read_at' => 'immutable_datetime',
         ];
     }
 

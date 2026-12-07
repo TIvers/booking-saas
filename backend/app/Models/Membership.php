@@ -18,12 +18,16 @@ class Membership extends Model
         'user_id',
         'role',
         'username',
+        'browser_toasts_enabled',
+        'telegram_notifications_enabled',
     ];
 
     protected function casts(): array
     {
         return [
             'role' => Role::class,
+            'browser_toasts_enabled' => 'boolean',
+            'telegram_notifications_enabled' => 'boolean',
         ];
     }
 

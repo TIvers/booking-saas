@@ -253,6 +253,7 @@ export interface UserNotification {
   booking_id: number | null
   message: string
   created_at: string
+  read_at: string | null
 }
 
 export interface SupportTicket {

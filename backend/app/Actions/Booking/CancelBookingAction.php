@@ -10,6 +10,7 @@ use App\Jobs\SendTelegramNotification;
 use App\Models\Booking;
 use App\Models\BookingChange;
 use App\Models\Payment;
+use App\Services\UserNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -77,6 +78,9 @@ class CancelBookingAction
                 (int) app('currentTenant')->getKey(),
                 'booking_cancelled',
             )->afterCommit();
+            if ($customerInitiated) {
+                app(UserNotificationService::class)->customerCancelledBooking($booking, $reason);
+            }
 
             return [
                 'booking' => $booking,

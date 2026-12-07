@@ -4,12 +4,17 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
+import { useUserNotificationsStore } from '@/stores/userNotifications'
 
 const auth = useAuthStore()
 const tenantStore = useTenantStore()
 const organizationChatUnread = useOrganizationChatUnreadStore()
+const userNotifications = useUserNotificationsStore()
 const route = useRoute()
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
+const combinedUnreadCount = computed(
+  () => userNotifications.unreadCount + organizationChatUnread.unreadCount,
+)
 const isOrganizationPageEditor = computed(() => route.name === 'manage-organization-page')
 </script>
 
@@ -39,6 +44,16 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
           :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
         >
           {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+        </span>
+      </RouterLink>
+      <RouterLink :to="{ name: 'manage-notifications', params: { tenantSlug: tenantStore.slug ?? '' } }">
+        Уведомления
+        <span
+          v-if="combinedUnreadCount"
+          class="management-nav__badge"
+          :aria-label="`${combinedUnreadCount} непрочитанных уведомлений и сообщений`"
+        >
+          {{ combinedUnreadCount > 9 ? '9+' : combinedUnreadCount }}
         </span>
       </RouterLink>
       <RouterLink

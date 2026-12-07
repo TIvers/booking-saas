@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse, OrganizationPageContent } from '@/api/types'
+import type { ApiResponse, OrganizationPageContent, UserNotification } from '@/api/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
@@ -10,6 +10,7 @@ import { useTenantStore } from '@/stores/tenant'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
 import { useOrganizationChatUnreadStore } from '@/stores/organizationChatUnread'
+import { useUserNotificationsStore } from '@/stores/userNotifications'
 import { isTenantTelegramWebApp } from '@/composables/useTenantTelegramApp'
 import { getSavedSiteTheme, type SiteTheme } from '@/composables/useSiteTheme'
 
@@ -18,6 +19,7 @@ const tenant = useTenantStore()
 const platformAuth = usePlatformAuthStore()
 const supportUnread = useSupportUnreadStore()
 const organizationChatUnread = useOrganizationChatUnreadStore()
+const userNotifications = useUserNotificationsStore()
 const router = useRouter()
 const isOrganizationEditorRoute = computed(
   () => router.currentRoute.value.name === 'manage-organization-page',
@@ -43,6 +45,23 @@ let supportRealtime: SupportRealtimeConnection | null = null
 let organizationChatRealtime: SupportRealtimeConnection | null = null
 let tenantThemeRequest = 0
 const organizationTheme = ref<SiteTheme>('standard')
+const notificationToasts = ref<Array<{ id: number; message: string }>>([])
+let notificationToastSequence = 0
+const combinedUnreadCount = computed(
+  () => userNotifications.unreadCount + organizationChatUnread.unreadCount,
+)
+
+function showNotificationToast(message: string): void {
+  const id = ++notificationToastSequence
+  notificationToasts.value.push({ id, message })
+  window.setTimeout(() => {
+    notificationToasts.value = notificationToasts.value.filter((toast) => toast.id !== id)
+  }, 6500)
+}
+
+function dismissNotificationToast(id: number): void {
+  notificationToasts.value = notificationToasts.value.filter((toast) => toast.id !== id)
+}
 
 watch(
   () => tenant.slug,
@@ -314,8 +333,15 @@ watch(
     try {
       const connection = await connectSupportRealtime(false, channelNames.map((name) => ({
         name,
-        onActivity: () => {
+        onActivity: (activity) => {
           organizationChatUnread.notifyActivity()
+          if (
+            activity.activity === 'message'
+            && activity.sender_id !== userId
+            && userNotifications.browserToastsEnabled
+          ) {
+            showNotificationToast('Новое сообщение в чате организации.')
+          }
           void organizationChatUnread.refresh().catch((requestError: unknown) => {
             console.error('Unable to refresh organization chat unread count:', requestError)
           })
@@ -330,6 +356,64 @@ watch(
     } catch (requestError) {
       if (active) console.error('Unable to connect to organization chat notifications:', requestError)
     }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [tenant.slug, auth.user?.id, auth.role] as const,
+  ([tenantSlug, userId, role], _previous, onCleanup) => {
+    userNotifications.reset()
+    notificationToasts.value = []
+    let active = true
+    let initialized = false
+    let pollTimer: number | undefined
+    const seenIds = new Set<number>()
+
+    onCleanup(() => {
+      active = false
+      if (pollTimer !== undefined) window.clearInterval(pollTimer)
+    })
+
+    if (!tenantSlug || !userId || !['customer', 'owner', 'manager', 'staff'].includes(role ?? '')) {
+      return
+    }
+
+    void userNotifications.loadPreferences().catch((requestError: unknown) => {
+      if (active) console.error('Unable to load notification preferences:', requestError)
+    })
+
+    const pollNotifications = async (): Promise<void> => {
+      try {
+        const response = await api.get<ApiResponse<UserNotification[]>>('/notifications')
+        if (!active) return
+
+        const rows = response.data.data
+        if (!initialized) {
+          rows.forEach((notification) => seenIds.add(notification.id))
+          initialized = true
+        } else {
+          const newNotifications = rows
+            .filter((notification) => !seenIds.has(notification.id))
+            .reverse()
+          for (const notification of newNotifications) {
+            seenIds.add(notification.id)
+            if (!notification.read_at && userNotifications.browserToastsEnabled) {
+              showNotificationToast(notification.message)
+            }
+          }
+        }
+
+        await userNotifications.refresh()
+      } catch (requestError) {
+        if (active) console.error('Unable to refresh user notifications:', requestError)
+      }
+    }
+
+    void pollNotifications()
+    pollTimer = window.setInterval(() => {
+      void pollNotifications()
+    }, 30000)
   },
   { immediate: true },
 )
@@ -381,17 +465,23 @@ onMounted(() => {
               {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
             </span>
           </RouterLink>
+          <RouterLink v-if="auth.isAuthenticated" class="site-nav__notifications" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
+            Уведомления
+            <span v-if="combinedUnreadCount" class="support-unread-badge">
+              {{ combinedUnreadCount > 9 ? '9+' : combinedUnreadCount }}
+            </span>
+          </RouterLink>
           <RouterLink v-if="auth.role === 'staff'" :to="specialistLocation">
             Кабинет специалиста
           </RouterLink>
           <RouterLink class="site-nav__management" v-if="auth.canManageTenant" :to="managementLocation">
             Управление
             <span
-              v-if="organizationChatUnread.unreadCount"
+              v-if="combinedUnreadCount"
               class="support-unread-badge"
-              :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+              :aria-label="`${combinedUnreadCount} непрочитанных уведомлений и сообщений`"
             >
-              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+              {{ combinedUnreadCount > 9 ? '9+' : combinedUnreadCount }}
             </span>
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
@@ -436,8 +526,11 @@ onMounted(() => {
               {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
             </span>
           </RouterLink>
-          <RouterLink v-if="auth.role === 'customer'" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
+          <RouterLink v-if="auth.isAuthenticated" class="site-nav__notifications" :to="{ name: 'notifications', params: { tenantSlug: tenant.slug ?? '' } }">
             Уведомления
+            <span v-if="combinedUnreadCount" class="support-unread-badge">
+              {{ combinedUnreadCount > 9 ? '9+' : combinedUnreadCount }}
+            </span>
           </RouterLink>
           <RouterLink v-if="auth.role === 'customer' || auth.canManageTenant" class="site-nav__support" :to="{ name: 'support', params: { tenantSlug: tenant.slug ?? '' } }">
             Поддержка
@@ -455,11 +548,11 @@ onMounted(() => {
           >
             Управление
             <span
-              v-if="auth.canManageTenant && organizationChatUnread.unreadCount"
+              v-if="auth.canManageTenant && combinedUnreadCount"
               class="support-unread-badge"
-              :aria-label="`${organizationChatUnread.unreadCount} непрочитанных сообщений`"
+              :aria-label="`${combinedUnreadCount} непрочитанных уведомлений и сообщений`"
             >
-              {{ organizationChatUnread.unreadCount > 9 ? '9+' : organizationChatUnread.unreadCount }}
+              {{ combinedUnreadCount > 9 ? '9+' : combinedUnreadCount }}
             </span>
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" :to="accountLocation">
@@ -526,6 +619,15 @@ onMounted(() => {
         <a href="https://github.com/TIvers" target="_blank" rel="noopener noreferrer">github.com/TIvers</a>
       </div>
     </footer>
+
+    <aside v-if="notificationToasts.length" class="notification-toasts" aria-live="polite" aria-label="Новые уведомления">
+      <article v-for="toast in notificationToasts" :key="toast.id" class="notification-toast">
+        <p>{{ toast.message }}</p>
+        <button type="button" aria-label="Закрыть уведомление" @click="dismissNotificationToast(toast.id)">
+          ×
+        </button>
+      </article>
+    </aside>
   </div>
 </template>
 
@@ -1175,6 +1277,7 @@ input:focus-visible {
 
 .site-nav > .site-nav__support,
 .site-nav > .site-nav__chat,
+.site-nav > .site-nav__notifications,
 .site-nav > .site-nav__management {
   align-items: center;
   display: inline-flex;
@@ -1194,6 +1297,45 @@ input:focus-visible {
   line-height: 1;
   min-width: 1.15rem;
   padding: 0 0.25rem;
+}
+
+.notification-toasts {
+  bottom: 1rem;
+  display: grid;
+  gap: .55rem;
+  left: 1rem;
+  max-width: min(27rem, calc(100vw - 2rem));
+  position: fixed;
+  z-index: 1000;
+}
+
+.notification-toast {
+  align-items: start;
+  background: var(--theme-surface, #fff);
+  border: 1px solid var(--theme-border, #dfe7df);
+  border-radius: .85rem;
+  box-shadow: 0 8px 28px rgb(23 45 34 / 18%);
+  color: var(--theme-text, #23352b);
+  display: flex;
+  gap: .75rem;
+  justify-content: space-between;
+  padding: .8rem 1rem;
+}
+
+.notification-toast p {
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notification-toast button {
+  background: transparent;
+  border: 0;
+  color: var(--theme-muted, #66776c);
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
 }
 
 .site-nav__user {

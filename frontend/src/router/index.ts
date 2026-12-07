@@ -353,6 +353,11 @@ export const router = createRouter({
           name: 'manage-client-chats',
           component: OrganizationChatView,
         },
+        {
+          path: 'notifications',
+          name: 'manage-notifications',
+          component: UserNotificationsView,
+        },
       ],
     },
     {
@@ -378,6 +383,11 @@ export const router = createRouter({
           path: 'schedule',
           name: 'specialist-schedule',
           component: MyScheduleView,
+        },
+        {
+          path: 'notifications',
+          name: 'specialist-notifications',
+          component: UserNotificationsView,
         },
       ],
     },

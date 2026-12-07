@@ -121,6 +121,10 @@ it('freezes future bookings, blocks new bookings, and notifies the customer', fu
     TenantFixtures::activate($fixtures['tenant']);
     expect(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Frozen);
     expect(UserNotification::query()->where('booking_id', $bookingId)->exists())->toBeTrue();
+    expect(UserNotification::query()
+        ->where('user_id', $fixtures['owner']->getKey())
+        ->where('message', 'like', 'Сайт организации заморожен%')
+        ->exists())->toBeTrue();
 
     $this->getJson('/api/v1/slots', $headers)
         ->assertOk()
@@ -153,7 +157,11 @@ it('freezes future bookings, blocks new bookings, and notifies the customer', fu
         ->and($unfrozenTenant->frozen_at)->toBeNull()
         ->and($unfrozenTenant->freeze_reason)->toBeNull()
         ->and($unfrozenTenant->frozen_by_platform_user_id)->toBeNull()
-        ->and(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Frozen);
+        ->and(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Frozen)
+        ->and(UserNotification::query()
+            ->where('user_id', $fixtures['owner']->getKey())
+            ->where('message', 'Сайт организации разморожен.')
+            ->count())->toBe(1);
 
     $availableSlots = $this->withHeaders($headers)
         ->getJson('/api/v1/slots?'.http_build_query([

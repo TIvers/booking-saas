@@ -50,6 +50,12 @@ function profileLocation(section: 'personal' | 'security' | 'orders' | 'preferen
           Записи
         </RouterLink>
         <RouterLink :to="profileLocation('preferences')">Настройки интерфейса</RouterLink>
+        <RouterLink
+          v-if="tenantSlug"
+          :to="{ name: 'notifications', params: { tenantSlug } }"
+        >
+          Уведомления
+        </RouterLink>
       </nav>
 
       <div class="profile-layout__section">

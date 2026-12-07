@@ -7,12 +7,14 @@ namespace App\Observers;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\UserNotification;
+use App\Services\UserNotificationService;
 
 class BookingObserver
 {
     public function created(Booking $booking): void
     {
         $this->notifyCustomer($booking);
+        app(UserNotificationService::class)->bookingCreated($booking);
     }
 
     public function updated(Booking $booking): void
