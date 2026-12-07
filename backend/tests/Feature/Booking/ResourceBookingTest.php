@@ -26,7 +26,6 @@ function resourceBookingFixtures(int $depositCents = 0): array
     $fixtures = BookingFixtures::bookable();
     $tenant = $fixtures['tenant'];
     $tenant->settings = ['booking_template' => 'resource_first'];
-    $tenant->booking_lead_time_minutes = 0;
     $tenant->save();
     TenantFixtures::activate($tenant->refresh());
 

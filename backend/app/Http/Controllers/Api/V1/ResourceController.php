@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Models\Booking;
 use App\Models\Resource;
 use App\Services\Slots\ResourceSlotGenerator;
+use App\Services\Slots\Slot;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -72,11 +73,14 @@ class ResourceController
         $slots = [];
 
         if (isset($data['duration_min'])) {
-            $slots = $generator->forDay(
-                $resource,
-                $date,
-                (int) $data['duration_min'],
-                excludeBookingId: $this->validatedExcludeBookingId($request, $resource, $data),
+            $slots = array_map(
+                static fn (Slot $slot): array => $slot->toArray(),
+                $generator->forDay(
+                    $resource,
+                    $date,
+                    (int) $data['duration_min'],
+                    excludeBookingId: $this->validatedExcludeBookingId($request, $resource, $data),
+                ),
             );
         }
 
