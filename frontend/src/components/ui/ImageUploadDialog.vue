@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { appendClipboardImages, appendImageFiles } from '@/utils/clipboardImages'
 
 const props = withDefaults(defineProps<{
@@ -10,12 +10,14 @@ const props = withDefaults(defineProps<{
   title?: string
   triggerClass?: string
   disabled?: boolean
+  circleCrop?: boolean
 }>(), {
   buttonLabel: 'Добавить изображения',
   ariaLabel: 'Добавить изображения',
   title: '',
   triggerClass: 'image-upload-trigger',
   disabled: false,
+  circleCrop: false,
 })
 
 const emit = defineEmits<{
@@ -28,14 +30,42 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const error = ref('')
 const dragging = ref(false)
 const pendingImages = ref<Array<{ file: File; previewUrl: string }>>([])
+const cropViewport = ref<HTMLDivElement | null>(null)
+const cropImageElement = ref<HTMLImageElement | null>(null)
+const cropBaseScale = ref(0)
+const cropZoom = ref(1)
+const cropOffsetX = ref(0)
+const cropOffsetY = ref(0)
+const cropRotation = ref(0)
+const cropDragging = ref(false)
+const cropLastPointer = ref({ x: 0, y: 0 })
+const cropBusy = ref(false)
 const remainingSlots = computed(
   () => Math.max(0, props.maxCount - props.currentCount - pendingImages.value.length),
 )
+const cropImageStyle = computed(() => {
+  const image = cropImageElement.value
+  if (!image || cropBaseScale.value <= 0) return {}
+
+  return {
+    width: `${image.naturalWidth * cropBaseScale.value}px`,
+    height: `${image.naturalHeight * cropBaseScale.value}px`,
+    transform: `translate(calc(-50% + ${cropOffsetX.value}px), calc(-50% + ${cropOffsetY.value}px)) rotate(${cropRotation.value}deg) scale(${cropZoom.value})`,
+  }
+})
 
 function clearPendingImages(): void {
   for (const image of pendingImages.value) URL.revokeObjectURL(image.previewUrl)
   pendingImages.value = []
+  cropBaseScale.value = 0
+  cropZoom.value = 1
+  cropOffsetX.value = 0
+  cropOffsetY.value = 0
+  cropRotation.value = 0
+  cropDragging.value = false
 }
+
+onBeforeUnmount(clearPendingImages)
 
 function open(): void {
   error.value = ''
@@ -45,20 +75,178 @@ function open(): void {
 }
 
 function close(): void {
+  if (cropBusy.value) return
   dialog.value?.close()
   dragging.value = false
   clearPendingImages()
 }
 
-function confirmSelection(): void {
-  if (!pendingImages.value.length) return
-  emit('files', pendingImages.value.map(({ file }) => file))
+async function confirmSelection(): Promise<void> {
+  if (!pendingImages.value.length || cropBusy.value) return
+
+  let files = pendingImages.value.map(({ file }) => file)
+  if (props.circleCrop) {
+    cropBusy.value = true
+    error.value = ''
+    try {
+      files = [await createCircularCrop(files[0])]
+    } catch (cropError) {
+      error.value = cropError instanceof Error
+        ? cropError.message
+        : 'Не удалось обработать изображение. Попробуйте другой файл.'
+      return
+    } finally {
+      cropBusy.value = false
+    }
+  }
+
+  emit('files', files)
   close()
 }
 
 function removePendingImage(index: number): void {
   const [image] = pendingImages.value.splice(index, 1)
   if (image) URL.revokeObjectURL(image.previewUrl)
+  if (props.circleCrop) {
+    cropBaseScale.value = 0
+    cropZoom.value = 1
+    cropOffsetX.value = 0
+    cropOffsetY.value = 0
+    cropRotation.value = 0
+  }
+}
+
+function updateCropBaseScale(): void {
+  const image = cropImageElement.value
+  const size = cropViewport.value?.clientWidth ?? 0
+  if (!image || !size || !image.naturalWidth || !image.naturalHeight) return
+
+  const rotated = cropRotation.value % 180 !== 0
+  const width = rotated ? image.naturalHeight : image.naturalWidth
+  const height = rotated ? image.naturalWidth : image.naturalHeight
+  cropBaseScale.value = Math.max(size / width, size / height)
+}
+
+function constrainCropPosition(): void {
+  const image = cropImageElement.value
+  const size = cropViewport.value?.clientWidth ?? 0
+  if (!image || !size || cropBaseScale.value <= 0) return
+
+  const rotated = cropRotation.value % 180 !== 0
+  const width = (rotated ? image.naturalHeight : image.naturalWidth)
+    * cropBaseScale.value
+    * cropZoom.value
+  const height = (rotated ? image.naturalWidth : image.naturalHeight)
+    * cropBaseScale.value
+    * cropZoom.value
+  const maxOffsetX = Math.max(0, (width - size) / 2)
+  const maxOffsetY = Math.max(0, (height - size) / 2)
+  cropOffsetX.value = Math.max(-maxOffsetX, Math.min(maxOffsetX, cropOffsetX.value))
+  cropOffsetY.value = Math.max(-maxOffsetY, Math.min(maxOffsetY, cropOffsetY.value))
+}
+
+function initializeCrop(): void {
+  cropZoom.value = 1
+  cropOffsetX.value = 0
+  cropOffsetY.value = 0
+  cropRotation.value = 0
+  updateCropBaseScale()
+}
+
+function updateCropZoom(event: Event): void {
+  cropZoom.value = Number((event.currentTarget as HTMLInputElement).value)
+  constrainCropPosition()
+}
+
+function resetCrop(): void {
+  cropZoom.value = 1
+  cropOffsetX.value = 0
+  cropOffsetY.value = 0
+  cropRotation.value = 0
+  updateCropBaseScale()
+}
+
+function rotateCrop(): void {
+  cropRotation.value = (cropRotation.value + 90) % 360
+  updateCropBaseScale()
+  constrainCropPosition()
+}
+
+function startCropDrag(event: PointerEvent): void {
+  if (event.button !== 0) return
+  cropDragging.value = true
+  cropLastPointer.value = { x: event.clientX, y: event.clientY }
+  if (event.currentTarget instanceof HTMLElement) {
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+}
+
+function moveCropDrag(event: PointerEvent): void {
+  if (!cropDragging.value) return
+  cropOffsetX.value += event.clientX - cropLastPointer.value.x
+  cropOffsetY.value += event.clientY - cropLastPointer.value.y
+  cropLastPointer.value = { x: event.clientX, y: event.clientY }
+  constrainCropPosition()
+}
+
+function stopCropDrag(): void {
+  cropDragging.value = false
+}
+
+async function createCircularCrop(file: File): Promise<File> {
+  const image = cropImageElement.value
+  const viewportSize = cropViewport.value?.clientWidth ?? 0
+  const scale = cropBaseScale.value * cropZoom.value
+  if (!image || !viewportSize || scale <= 0) {
+    throw new Error('Изображение ещё не готово к обработке. Попробуйте ещё раз.')
+  }
+
+  const rotatedCanvas = document.createElement('canvas')
+  const swapsDimensions = cropRotation.value % 180 !== 0
+  rotatedCanvas.width = swapsDimensions ? image.naturalHeight : image.naturalWidth
+  rotatedCanvas.height = swapsDimensions ? image.naturalWidth : image.naturalHeight
+  const rotatedContext = rotatedCanvas.getContext('2d')
+  if (!rotatedContext) throw new Error('Браузер не смог обработать изображение.')
+
+  rotatedContext.translate(rotatedCanvas.width / 2, rotatedCanvas.height / 2)
+  rotatedContext.rotate((cropRotation.value * Math.PI) / 180)
+  rotatedContext.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
+
+  const sourceSize = viewportSize / scale
+  const sourceCenterX = rotatedCanvas.width / 2 - cropOffsetX.value / scale
+  const sourceCenterY = rotatedCanvas.height / 2 - cropOffsetY.value / scale
+  const outputCanvas = document.createElement('canvas')
+  outputCanvas.width = 512
+  outputCanvas.height = 512
+  const outputContext = outputCanvas.getContext('2d')
+  if (!outputContext) throw new Error('Браузер не смог обработать изображение.')
+
+  outputContext.beginPath()
+  outputContext.arc(256, 256, 256, 0, Math.PI * 2)
+  outputContext.clip()
+  outputContext.drawImage(
+    rotatedCanvas,
+    sourceCenterX - sourceSize / 2,
+    sourceCenterY - sourceSize / 2,
+    sourceSize,
+    sourceSize,
+    0,
+    0,
+    outputCanvas.width,
+    outputCanvas.height,
+  )
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    outputCanvas.toBlob((result) => {
+      if (result) resolve(result)
+      else reject(new Error('Не удалось сохранить обработанное изображение.'))
+    }, 'image/png')
+  })
+  const originalName = file.name.replace(/\.[^.]+$/, '') || 'organization-icon'
+  return new File([blob], `${originalName}-cropped.png`, {
+    type: 'image/png',
+    lastModified: Date.now(),
+  })
 }
 
 function acceptFiles(files: File[]): void {
@@ -183,13 +371,14 @@ async function pasteFromClipboard(): Promise<void> {
       @click.self="close"
     >
       <header class="image-upload-dialog__heading">
-        <h2>Добавить изображение</h2>
+        <h2>{{ circleCrop && pendingImages.length ? 'Редактирование иконки' : 'Добавить изображение' }}</h2>
         <button type="button" class="image-upload-dialog__close" aria-label="Закрыть" @click="close">
           ×
         </button>
       </header>
 
       <div
+        v-if="!circleCrop || !pendingImages.length"
         ref="dropZone"
         class="image-upload-dialog__dropzone"
         :class="{ 'image-upload-dialog__dropzone--active': dragging }"
@@ -204,10 +393,61 @@ async function pasteFromClipboard(): Promise<void> {
         <span>Чтобы вставить скопированное изображение, нажмите Ctrl+V</span>
       </div>
 
-      <p v-if="pendingImages.length" class="image-upload-dialog__selection-hint">
+      <section v-if="circleCrop && pendingImages.length" class="image-upload-dialog__crop-editor">
+        <p class="image-upload-dialog__selection-hint">
+          Перемещайте изображение, чтобы расположить нужную часть внутри круга.
+        </p>
+        <div
+          ref="cropViewport"
+          class="image-upload-dialog__crop-viewport"
+          :class="{ 'image-upload-dialog__crop-viewport--dragging': cropDragging }"
+          @pointerdown="startCropDrag"
+          @pointermove="moveCropDrag"
+          @pointerup="stopCropDrag"
+          @pointercancel="stopCropDrag"
+          @lostpointercapture="stopCropDrag"
+        >
+          <img
+            v-if="pendingImages[0]"
+            ref="cropImageElement"
+            :src="pendingImages[0].previewUrl"
+            :style="cropImageStyle"
+            alt="Предпросмотр кадрирования иконки"
+            draggable="false"
+            @load="initializeCrop"
+          >
+          <div class="image-upload-dialog__crop-circle" aria-hidden="true"></div>
+        </div>
+        <div class="image-upload-dialog__crop-controls">
+          <label for="organization-icon-zoom">
+            <span>Масштаб</span>
+            <output>{{ Math.round(cropZoom * 100) }}%</output>
+          </label>
+          <input
+            id="organization-icon-zoom"
+            type="range"
+            min="1"
+            max="4"
+            step="0.01"
+            :value="cropZoom"
+            aria-label="Масштаб изображения"
+            @input="updateCropZoom"
+          >
+          <div class="image-upload-dialog__crop-actions">
+            <button type="button" class="image-upload-dialog__secondary" @click="resetCrop">
+              Сбросить
+            </button>
+            <button type="button" class="image-upload-dialog__secondary" @click="rotateCrop">
+              Повернуть
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <p v-if="pendingImages.length && !circleCrop" class="image-upload-dialog__selection-hint">
         Проверьте выбранные изображения. Они будут прикреплены после подтверждения.
       </p>
-      <div v-if="pendingImages.length" class="image-upload-dialog__previews">
+      <div v-if="pendingImages.length && !circleCrop" class="image-upload-dialog__previews">
         <figure
           v-for="(image, index) in pendingImages"
           :key="`${image.file.name}-${image.file.lastModified}-${index}`"
@@ -236,7 +476,7 @@ async function pasteFromClipboard(): Promise<void> {
       >
 
       <p v-if="error" class="image-upload-dialog__error" role="alert">{{ error }}</p>
-      <div class="image-upload-dialog__actions">
+      <div v-if="!circleCrop || !pendingImages.length" class="image-upload-dialog__actions">
         <button
           type="button"
           class="image-upload-dialog__secondary"
@@ -261,10 +501,10 @@ async function pasteFromClipboard(): Promise<void> {
         <button
           type="button"
           class="image-upload-dialog__primary"
-          :disabled="pendingImages.length === 0"
+          :disabled="pendingImages.length === 0 || cropBusy || (circleCrop && cropBaseScale === 0)"
           @click="confirmSelection"
         >
-          Прикрепить изображения ({{ pendingImages.length }})
+          {{ cropBusy ? 'Обработка…' : circleCrop ? 'Сохранить кадрирование и продолжить' : `Прикрепить изображения (${pendingImages.length})` }}
         </button>
       </div>
     </dialog>
@@ -288,6 +528,18 @@ async function pasteFromClipboard(): Promise<void> {
 .image-upload-dialog__preview img { display: block; height: 6rem; object-fit: contain; width: 100%; }
 .image-upload-dialog__preview figcaption { color: var(--theme-muted, #68776e); font-size: .72rem; overflow: hidden; padding: .3rem .4rem; text-overflow: ellipsis; white-space: nowrap; }
 .image-upload-dialog__remove { background: var(--theme-surface, #fff); border: 1px solid var(--theme-border, #d5dfd8); border-radius: 50%; color: var(--theme-text, #23392d); cursor: pointer; font-size: 1.1rem; height: 1.65rem; line-height: 1; position: absolute; right: .3rem; top: .3rem; width: 1.65rem; }
+.image-upload-dialog__crop-editor { display: grid; gap: .85rem; justify-items: center; }
+.image-upload-dialog__crop-editor .image-upload-dialog__selection-hint { margin: 0; text-align: center; }
+.image-upload-dialog__crop-viewport { background: #171b1a; border-radius: .4rem; cursor: grab; height: min(72vw, 22rem); max-height: 22rem; max-width: 22rem; overflow: hidden; position: relative; touch-action: none; width: min(72vw, 22rem); }
+.image-upload-dialog__crop-viewport--dragging { cursor: grabbing; }
+.image-upload-dialog__crop-viewport img { left: 50%; max-width: none; pointer-events: none; position: absolute; top: 50%; transform-origin: center; user-select: none; }
+.image-upload-dialog__crop-circle { border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 999px rgb(0 0 0 / .56); inset: 0; pointer-events: none; position: absolute; }
+.image-upload-dialog__crop-controls { display: grid; gap: .55rem; width: min(100%, 22rem); }
+.image-upload-dialog__crop-controls label { align-items: center; color: var(--theme-text, #23392d); display: flex; font-size: .85rem; font-weight: 700; justify-content: space-between; }
+.image-upload-dialog__crop-controls output { color: var(--theme-muted, #68776e); font-variant-numeric: tabular-nums; }
+.image-upload-dialog__crop-controls input { accent-color: var(--theme-primary, #31574e); width: 100%; }
+.image-upload-dialog__crop-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: .25rem; }
+.image-upload-dialog__crop-actions button { border: 0; border-radius: var(--theme-radius, .65rem); cursor: pointer; font: inherit; font-size: .85rem; font-weight: 700; min-height: 2.4rem; padding: .55rem .85rem; }
 .image-upload-dialog__file-input { display: none; }
 .image-upload-dialog__error { color: #a53d35; font-size: .85rem; margin: .75rem 0 0; }
 .image-upload-dialog__actions { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: flex-end; margin-top: 1rem; }

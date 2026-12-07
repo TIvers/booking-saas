@@ -125,12 +125,13 @@ onMounted(load)
         <span v-else aria-hidden="true">{{ tenant.tenant?.name.charAt(0).toLocaleUpperCase('ru-RU') }}</span>
       </div>
       <p class="settings-help">
-        Выберите изображение JPG, PNG или WebP размером не более 5 МБ. На карте оно кадрируется по центру.
+        Выберите изображение JPG, PNG или WebP размером не более 5 МБ. В редакторе можно настроить круглое кадрирование, масштаб и положение.
       </p>
       <div class="settings-actions">
         <ImageUploadDialog
           :current-count="0"
           :max-count="1"
+          circle-crop
           :disabled="saving"
           :button-label="saving ? 'Загружаем…' : iconUrl ? 'Заменить иконку' : 'Загрузить иконку'"
           :aria-label="iconUrl ? 'Заменить иконку организации' : 'Загрузить иконку организации'"
@@ -195,7 +196,7 @@ onMounted(load)
 .page-heading h2 { color: #23392d; font-size: 1.35rem; margin: 0; }
 .page-heading p,.settings-help { color: #758078; font-size: .85rem; margin: .35rem 0 0; }
 .settings-card,.state-card { align-items: start; background: #fff; border: 1px solid #e6ece6; border-radius: .95rem; display: grid; gap: 1rem; padding: 1.2rem; }
-.icon-preview { align-items: center; background: #f1f5f1; border: 1px solid #e2eae2; border-radius: 1rem; color: #31574e; display: flex; font-size: 2rem; font-weight: 800; height: 8rem; justify-content: center; overflow: hidden; width: 8rem; }
+.icon-preview { align-items: center; background: #f1f5f1; border: 1px solid #e2eae2; border-radius: 50%; color: #31574e; display: flex; font-size: 2rem; font-weight: 800; height: 8rem; justify-content: center; overflow: hidden; width: 8rem; }
 .icon-preview img { height: 100%; object-fit: cover; width: 100%; }
 .icon-preview--empty { background: #e8eee9; }
 .settings-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem; }
