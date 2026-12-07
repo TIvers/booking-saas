@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, getApiProblem } from '@/api/client'
@@ -9,6 +10,7 @@ const data = ref<OrganizationMapData | null>(null)
 const loading = ref(true)
 const error = ref('')
 const mapElement = ref<HTMLDivElement | null>(null)
+const router = useRouter()
 let map: L.Map | null = null
 let markerLayer: L.LayerGroup | null = null
 let coverageLayer: L.LayerGroup | null = null
@@ -43,33 +45,18 @@ function markerIcon(marker: OrganizationMapMarker): L.DivIcon {
   })
 }
 
-function popupContent(marker: OrganizationMapMarker): HTMLElement {
-  const content = document.createElement('div')
-  const organizationLink = document.createElement('a')
-  organizationLink.href = `/t/${encodeURIComponent(marker.slug)}/home`
-  organizationLink.textContent = marker.organization_name
-  content.append(organizationLink)
-
-  const branchName = document.createElement('strong')
-  branchName.textContent = marker.location_name
-  content.append(branchName)
-
-  if (marker.address) {
-    const address = document.createElement('p')
-    address.textContent = marker.address
-    content.append(address)
-  }
-
-  return content
-}
-
 function renderMap(mapData: OrganizationMapData): void {
   if (!mapElement.value) return
 
   map = L.map(mapElement.value, {
     attributionControl: false,
     scrollWheelZoom: true,
-  })
+  }).setView(
+    mapData.coverage
+      ? [mapData.coverage.latitude, mapData.coverage.longitude]
+      : [55.7558, 37.6173],
+    4,
+  )
   L.control.attribution({ prefix: false }).addTo(map)
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
@@ -94,12 +81,17 @@ function renderMap(mapData: OrganizationMapData): void {
   for (const marker of mapData.markers) {
     const point = L.latLng(marker.latitude, marker.longitude)
     bounds.extend(point)
-    L.marker(point, {
+    const branchMarker = L.marker(point, {
       icon: markerIcon(marker),
       title: `${marker.organization_name} — ${marker.location_name}`,
     })
-      .bindPopup(popupContent(marker))
       .addTo(markerLayer)
+    branchMarker.on('click', () => {
+      void router.push({
+        name: 'organization-home',
+        params: { tenantSlug: marker.slug },
+      })
+    })
   }
 
   if (bounds.isValid()) {
@@ -163,13 +155,8 @@ onBeforeUnmount(() => {
       aria-label="Карта организаций и их филиалов"
     />
 
-    <p v-if="data?.coverage" class="organization-directory-map__coverage">
-      Выделенная зона охватывает {{ data.coverage.percentage }}% организаций с филиалами на карте
-      ({{ data.coverage.organizations_in_zone }} из {{ data.coverage.total_organizations }}).
-      Сначала показывается по одному филиалу от каждой организации, затем добавляются дополнительные филиалы — всего не более 100 точек.
-    </p>
-    <p v-else class="organization-directory-map__coverage">
-      Пока нет филиалов с указанными координатами.
+    <p class="organization-directory-map__coverage">
+      Мы на карте. Можете выбрать нужную вам организацию, которая близко к вам.
     </p>
   </section>
 </template>
@@ -191,9 +178,6 @@ onBeforeUnmount(() => {
 :global(.organization-directory-map__pin-face) { align-items: center; background: #fff; border: 1px solid rgb(0 0 0 / .08); border-radius: 50%; color: var(--organization-pin-color); display: flex; font-size: 1rem; font-weight: 800; height: 28px; justify-content: center; overflow: hidden; transform: rotate(45deg); width: 28px; }
 :global(.organization-directory-map__pin-face img) { height: 100%; object-fit: cover; width: 100%; }
 :global(.organization-directory-map__leaflet-icon.leaflet-div-icon) { background: transparent; border: 0; }
-:global(.organization-directory-map .leaflet-popup-content) { display: grid; gap: .25rem; }
-:global(.organization-directory-map .leaflet-popup-content a) { color: var(--theme-primary); font-weight: 750; }
-:global(.organization-directory-map .leaflet-popup-content p) { color: var(--theme-muted); margin: 0; }
 @media (max-width: 600px) {
   .organization-directory-map__canvas { height: 24rem; }
 }
