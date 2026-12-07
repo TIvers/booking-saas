@@ -57,7 +57,7 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
         v-if="auth.role === 'owner'"
         :to="{ name: 'manage-organization-icon', params: { tenantSlug: tenantStore.slug ?? '' } }"
       >
-        Иконка организации
+        Иконка и описание
       </RouterLink>
       <RouterLink
         v-if="auth.role === 'owner'"
@@ -129,7 +129,7 @@ h1 {
 }
 
 .management-nav a:hover,
-.management-nav a.router-link-active {
+.management-nav a.router-link-exact-active {
   background: #e8eee9;
   color: #204c43;
 }

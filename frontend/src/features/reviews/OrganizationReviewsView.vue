@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, ReviewListing } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -48,12 +49,6 @@ async function load(more = false): Promise<void> {
     loading.value = false
     loadingMore.value = false
   }
-}
-
-function updateImages(event: Event): void {
-  const input = event.target as HTMLInputElement
-  images.value = Array.from(input.files ?? [])
-  if (images.value.length > 2) error.value = 'К отзыву можно прикрепить не более двух изображений.'
 }
 
 function pasteImages(event: ClipboardEvent): void {
@@ -176,10 +171,15 @@ onMounted(load)
           <span>Текст отзыва</span>
           <textarea v-model.trim="body" required minlength="3" maxlength="5000" rows="4" />
         </label>
-        <label>
+        <div class="review-field">
           <span>Изображения (необязательно, до 2)</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateImages" />
-        </label>
+          <ImageUploadDialog
+            :current-count="images.length"
+            :max-count="2"
+            :disabled="saving"
+            @files="images = [...images, ...$event]"
+          />
+        </div>
         <p v-if="images.length" class="file-note">{{ images.map((file) => file.name).join(', ') }}</p>
         <div class="review-form__actions">
           <BaseButton type="submit" :loading="saving">
@@ -240,8 +240,8 @@ onMounted(load)
 .review-form { border-bottom: 1px solid #e6ece7; display: grid; gap: .65rem; padding-bottom: 1rem; }
 .review-form__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .review-form h2 { color: #263d31; font-size: 1.1rem; margin: 0; }
-.review-form label { display: grid; gap: .35rem; max-width: 44rem; }
-.review-form label span { color: #354a40; font-size: .85rem; font-weight: 650; }
+.review-form label,.review-form .review-field { display: grid; gap: .35rem; max-width: 44rem; }
+.review-form label span,.review-form .review-field span { color: #354a40; font-size: .85rem; font-weight: 650; }
 .review-form textarea,.review-form input { border: 1px solid #d5dfd7; border-radius: .6rem; font: inherit; padding: .65rem; }
 .review-form textarea { resize: vertical; }
 .rating-picker { display: flex; gap: .2rem; }

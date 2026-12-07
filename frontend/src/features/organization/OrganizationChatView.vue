@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, OrganizationChat } from '@/api/types'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
@@ -157,11 +158,6 @@ async function claimChat(): Promise<void> {
   } finally {
     saving.value = false
   }
-}
-
-function updateAttachments(event: Event): void {
-  const input = event.target as HTMLInputElement
-  attachments.value = Array.from(input.files ?? [])
 }
 
 async function openImagePreview(attachment: { name: string; url: string }): Promise<void> {
@@ -413,10 +409,15 @@ onBeforeUnmount(() => {
             @keydown="handleMessageKeydown"
             @focus="dismissNewMessageIndicators"
           />
-          <label>
+          <div class="chat-image-picker">
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
-          </label>
+            <ImageUploadDialog
+              :current-count="attachments.length"
+              :max-count="5"
+              :disabled="saving || !canDropImages"
+              @files="attachments = [...attachments, ...$event]"
+            />
+          </div>
           <ul v-if="attachments.length" class="selected-files">
             <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
           </ul>
@@ -438,10 +439,15 @@ onBeforeUnmount(() => {
             @keydown="handleMessageKeydown"
             @focus="dismissNewMessageIndicators"
           />
-          <label>
+          <div class="chat-image-picker">
             <span>Изображения (до 5, JPEG/PNG/WebP)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
-          </label>
+            <ImageUploadDialog
+              :current-count="attachments.length"
+              :max-count="5"
+              :disabled="saving || !canDropImages"
+              @files="attachments = [...attachments, ...$event]"
+            />
+          </div>
           <ul v-if="attachments.length" class="selected-files">
             <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
           </ul>
@@ -504,7 +510,7 @@ onBeforeUnmount(() => {
 .chat-message time { color: #718176; font-size: .72rem; }
 .chat-compose { border-top: 1px solid #e6ece7; display: grid; gap: .65rem; padding-top: .8rem; }
 .chat-compose textarea { border: 1px solid #d5dfd7; border-radius: .6rem; padding: .65rem; resize: vertical; }
-.chat-compose label { display: grid; font-size: .85rem; gap: .35rem; }
+.chat-compose label,.chat-image-picker { display: grid; font-size: .85rem; gap: .35rem; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .chat-attachments { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chat-attachment { display: grid; gap: .25rem; max-width: 10rem; }

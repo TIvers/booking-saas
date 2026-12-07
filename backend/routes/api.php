@@ -251,6 +251,7 @@ Route::prefix('v1')
             Route::get('/manage/organization-icon', [OrganizationIconController::class, 'show']);
             Route::post('/manage/organization-icon', [OrganizationIconController::class, 'store']);
             Route::delete('/manage/organization-icon', [OrganizationIconController::class, 'destroy']);
+            Route::put('/manage/organization-icon', [OrganizationIconController::class, 'updateDescription']);
             Route::get('/manage/client-chats', [OrganizationChatController::class, 'managerIndex']);
             Route::get('/manage/client-chats/{chatId}', [OrganizationChatController::class, 'managerShow'])
                 ->whereNumber('chatId');

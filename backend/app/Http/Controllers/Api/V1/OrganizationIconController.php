@@ -28,6 +28,9 @@ class OrganizationIconController
 
         return response()->json([
             'data' => [
+                'description' => \is_string($tenant->settings['description'] ?? null)
+                    ? $tenant->settings['description']
+                    : null,
                 'icon_url' => $hasValidIconId
                     && Storage::disk('local')->exists($this->iconPath($tenant, $iconId))
                     ? $this->iconUrl($tenant, $iconId)
@@ -65,6 +68,9 @@ class OrganizationIconController
                 return [
                     'id' => $iconId,
                     'old_id' => is_string($oldIconId) ? $oldIconId : null,
+                    'description' => \is_string($settings['description'] ?? null)
+                        ? $settings['description']
+                        : null,
                 ];
             });
         } catch (Throwable $exception) {
@@ -89,8 +95,37 @@ class OrganizationIconController
         }
 
         return response()->json([
-            'data' => ['icon_url' => $this->iconUrl($tenant, $iconId)],
+            'data' => [
+                'description' => $storedIcon['description'],
+                'icon_url' => $this->iconUrl($tenant, $iconId),
+            ],
         ], Response::HTTP_CREATED);
+    }
+
+    public function updateDescription(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request);
+        $this->ensureOwner($request, $tenant);
+        $data = $request->validate([
+            'description' => ['present', 'nullable', 'string', 'max:500'],
+        ]);
+        $description = trim((string) ($data['description'] ?? ''));
+
+        $savedDescription = DB::transaction(function () use ($tenant, $description): ?string {
+            $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
+            $settings = $lockedTenant->settings ?? [];
+            if ($description === '') {
+                unset($settings['description']);
+            } else {
+                $settings['description'] = $description;
+            }
+            $lockedTenant->settings = $settings;
+            $lockedTenant->save();
+
+            return $description === '' ? null : $description;
+        });
+
+        return response()->json(['data' => ['description' => $savedDescription]]);
     }
 
     public function destroy(Request $request): JsonResponse
@@ -119,7 +154,14 @@ class OrganizationIconController
             abort(500, 'Не удалось удалить иконку организации.');
         }
 
-        return response()->json(['data' => ['icon_url' => null]]);
+        return response()->json([
+            'data' => [
+                'description' => \is_string($tenant->settings['description'] ?? null)
+                    ? $tenant->settings['description']
+                    : null,
+                'icon_url' => null,
+            ],
+        ]);
     }
 
     private function ensureOwner(Request $request, Tenant $tenant): void

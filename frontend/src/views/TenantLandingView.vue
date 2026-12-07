@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import OrganizationDirectoryMap from '@/features/marketplace/OrganizationDirectoryMap.vue'
@@ -77,14 +78,6 @@ async function load(): Promise<void> {
 
   error.value = loadErrors.join(' ')
   loading.value = false
-}
-
-function updateReviewImages(event: Event): void {
-  const input = event.target as HTMLInputElement
-  reviewImages.value = Array.from(input.files ?? [])
-  reviewError.value = reviewImages.value.length > 2
-    ? 'К отзыву можно прикрепить не более двух изображений.'
-    : ''
 }
 
 function pasteReviewImages(event: ClipboardEvent): void {
@@ -339,10 +332,15 @@ onMounted(load)
             <span>Ваш отзыв</span>
             <textarea v-model.trim="reviewBody" rows="3" required minlength="3" maxlength="5000" />
           </label>
-          <label class="review-field">
+          <div class="review-field">
             <span>Изображения (необязательно, до 2)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReviewImages" />
-          </label>
+            <ImageUploadDialog
+              :current-count="reviewImages.length"
+              :max-count="2"
+              :disabled="savingReview"
+              @files="reviewImages = [...reviewImages, ...$event]"
+            />
+          </div>
           <p v-if="reviewImages.length" class="file-note">{{ reviewImages.map((file) => file.name).join(', ') }}</p>
           <div class="platform-review-form__actions">
             <BaseButton type="submit" :loading="savingReview">

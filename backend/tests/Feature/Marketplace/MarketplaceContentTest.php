@@ -82,6 +82,13 @@ it('allows only an organization owner to manage its public directory icon', func
         Role::Manager,
     );
     TenantFixtures::activate($tenant);
+    Location::query()->create([
+        'name' => 'Main branch',
+        'timezone' => 'UTC',
+        'latitude' => 55.75,
+        'longitude' => 37.61,
+        'is_active' => true,
+    ]);
     $headers = [
         'X-Tenant-Slug' => $tenant->slug,
         'Accept' => 'application/json',
@@ -97,12 +104,32 @@ it('allows only an organization owner to manage its public directory icon', func
         ])
         ->assertForbidden();
 
+    $this->actingAs($manager)
+        ->withHeaders($headers)
+        ->putJson('/api/v1/manage/organization-icon', ['description' => 'Описание филиалов'])
+        ->assertForbidden();
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson('/api/v1/manage/organization-icon', ['description' => 'Уютный салон в центре'])
+        ->assertOk()
+        ->assertJsonPath('data.description', 'Уютный салон в центре');
+
+    $this->getJson('/api/v1/directory')
+        ->assertOk()
+        ->assertJsonPath('data.0.description', 'Уютный салон в центре');
+
+    $this->getJson('/api/v1/directory/map')
+        ->assertOk()
+        ->assertJsonPath('data.markers.0.description', 'Уютный салон в центре');
+
     $iconUrl = $this->actingAs($owner)
         ->withHeaders($headers)
         ->post('/api/v1/manage/organization-icon', [
             'image' => UploadedFile::fake()->createWithContent('icon.png', $png),
         ])
         ->assertCreated()
+        ->assertJsonPath('data.description', 'Уютный салон в центре')
         ->json('data.icon_url');
 
     $this->get($iconUrl)

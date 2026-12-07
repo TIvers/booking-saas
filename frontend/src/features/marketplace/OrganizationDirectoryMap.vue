@@ -86,12 +86,34 @@ function renderMap(mapData: OrganizationMapData): void {
       title: `${marker.organization_name} — ${marker.location_name}`,
     })
       .addTo(markerLayer)
-    branchMarker.on('click', () => {
-      void router.push({
-        name: 'organization-home',
-        params: { tenantSlug: marker.slug },
-      })
+    const popup = document.createElement('div')
+    const organizationName = document.createElement('strong')
+    organizationName.textContent = marker.organization_name
+    popup.append(organizationName)
+
+    const branchName = document.createElement('div')
+    branchName.textContent = marker.location_name
+    popup.append(branchName)
+
+    const description = document.createElement('p')
+    description.textContent = marker.description || 'Услуги и онлайн-запись'
+    popup.append(description)
+
+    const organizationRoute = {
+      name: 'organization-home',
+      params: { tenantSlug: marker.slug },
+    }
+    const organizationLink = document.createElement('a')
+    organizationLink.href = router.resolve(organizationRoute).href
+    organizationLink.textContent = 'Перейти в организацию'
+    organizationLink.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      void router.push(organizationRoute)
     })
+    popup.append(organizationLink)
+
+    branchMarker.bindPopup(popup)
   }
 
   if (bounds.isValid()) {

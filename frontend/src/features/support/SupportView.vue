@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
@@ -57,11 +58,6 @@ async function create(): Promise<void> {
   }
 }
 
-function updateAttachments(event: Event): void {
-  const input = event.target as HTMLInputElement
-  attachments.value = Array.from(input.files ?? [])
-}
-
 function pasteAttachments(event: ClipboardEvent): void {
   appendClipboardImages(event, {
     currentCount: attachments.value.length,
@@ -103,9 +99,15 @@ watch(() => supportUnread.activityVersion, () => void load())
           <label><span>Заголовок</span><input v-model.trim="form.subject" required minlength="3" maxlength="180" /></label>
           <label><span>Номер записи (необязательно)</span><input v-model="form.booking_id" type="number" min="1" /></label>
           <label><span>Сообщение</span><textarea v-model.trim="form.message" required minlength="3" maxlength="5000" rows="5" /></label>
-          <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
-          </label>
+          <div class="support-file-picker">
+            <span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
+            <ImageUploadDialog
+              :current-count="attachments.length"
+              :max-count="5"
+              :disabled="saving"
+              @files="attachments = [...attachments, ...$event]"
+            />
+          </div>
           <ul v-if="attachments.length" class="selected-files">
             <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
           </ul>
@@ -146,9 +148,8 @@ watch(() => supportUnread.activityVersion, () => void load())
 .support-compose,.support-history { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .8rem; padding: 1rem; }
 .support-compose h2,.support-history h2 { font-size: 1.1rem; margin: 0; }
 .support-compose form,.reply-form { display: grid; gap: .7rem; }
-.support-compose label,.reply-form label { display: grid; gap: .35rem; }
+.support-compose label,.reply-form label,.support-file-picker { display: grid; gap: .35rem; }
 .support-compose input,.support-compose select,.support-compose textarea,.reply-form textarea { border: 1px solid #d5dfd7; border-radius: .6rem; min-height: 2.6rem; padding: .6rem; }
-.support-compose input[type="file"] { min-height: auto; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .support-compose textarea,.reply-form textarea { resize: vertical; }
 .ticket-list { display: grid; gap: .45rem; }

@@ -48,7 +48,9 @@ class DirectoryController
                         'id' => (int) $tenant->getKey(),
                         'name' => $tenant->name,
                         'slug' => $entry->slug,
-                        'description' => $tenant->settings['description'] ?? null,
+                        'description' => \is_string($tenant->settings['description'] ?? null)
+                            ? $tenant->settings['description']
+                            : null,
                         'icon_url' => $this->iconUrl($entry->slug, $tenant->settings['directory_icon_id'] ?? null),
                         'reviews_count' => (int) ($rating?->count ?? 0),
                         'rating' => $rating?->average === null ? null : round((float) $rating->average, 1),
@@ -111,6 +113,9 @@ class DirectoryController
                         'id' => (int) $tenant->getKey(),
                         'name' => $tenant->name,
                         'slug' => $entry->slug,
+                        'description' => \is_string($tenant->settings['description'] ?? null)
+                            ? $tenant->settings['description']
+                            : null,
                         'icon_url' => $this->iconUrl(
                             $entry->slug,
                             $tenant->settings['directory_icon_id'] ?? null,
@@ -200,7 +205,7 @@ class DirectoryController
     }
 
     /**
-     * @param  array{id: int, name: string, slug: string, icon_url: ?string, locations: array<int, array<string, mixed>>}  $organization
+     * @param  array{id: int, name: string, slug: string, description: ?string, icon_url: ?string, locations: array<int, array<string, mixed>>}  $organization
      * @param  array<string, mixed>  $location
      * @return array<string, mixed>
      */
@@ -210,6 +215,7 @@ class DirectoryController
             'organization_id' => $organization['id'],
             'organization_name' => $organization['name'],
             'slug' => $organization['slug'],
+            'description' => $organization['description'],
             'icon_url' => $organization['icon_url'],
             'location_id' => $location['id'],
             'location_name' => $location['name'],
@@ -220,7 +226,7 @@ class DirectoryController
     }
 
     /**
-     * @param  array<int, array{id: int, name: string, slug: string, icon_url: ?string, locations: array<int, array<string, mixed>>}>  $organizations
+     * @param  array<int, array{id: int, name: string, slug: string, description: ?string, icon_url: ?string, locations: array<int, array<string, mixed>>}>  $organizations
      * @return array{latitude: float, longitude: float, radius_meters: int, organizations_in_zone: int, total_organizations: int, percentage: int}|null
      */
     private function majorityCoverage(array $organizations): ?array

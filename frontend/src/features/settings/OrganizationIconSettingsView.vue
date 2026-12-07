@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, OrganizationIconSettings } from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
 
 const iconUrl = ref<string | null>(null)
+const description = ref('')
 const tenant = useTenantStore()
 const loading = ref(true)
 const saving = ref(false)
+const savingDescription = ref(false)
 const removing = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -20,6 +23,7 @@ async function load(): Promise<void> {
   try {
     const response = await api.get<ApiResponse<OrganizationIconSettings>>('/manage/organization-icon')
     iconUrl.value = response.data.data.icon_url
+    description.value = response.data.data.description ?? ''
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить иконку организации.').message
   } finally {
@@ -27,14 +31,11 @@ async function load(): Promise<void> {
   }
 }
 
-async function upload(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const image = input.files?.[0]
+async function upload(image: File): Promise<void> {
   if (!image) return
 
   if (image.size > 5 * 1024 * 1024) {
     error.value = 'Размер файла не должен превышать 5 МБ.'
-    input.value = ''
     return
   }
 
@@ -50,12 +51,31 @@ async function upload(event: Event): Promise<void> {
       formData,
     )
     iconUrl.value = response.data.data.icon_url
+    description.value = response.data.data.description ?? ''
     notice.value = 'Иконка организации обновлена.'
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить иконку организации.').message
   } finally {
     saving.value = false
-    input.value = ''
+  }
+}
+
+async function saveDescription(): Promise<void> {
+  savingDescription.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const response = await api.put<ApiResponse<OrganizationIconSettings>>(
+      '/manage/organization-icon',
+      { description: description.value },
+    )
+    description.value = response.data.data.description ?? ''
+    notice.value = 'Описание организации обновлено.'
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось сохранить описание организации.').message
+  } finally {
+    savingDescription.value = false
   }
 }
 
@@ -82,8 +102,8 @@ onMounted(load)
   <section class="organization-icon-settings">
     <header class="page-heading">
       <div>
-        <h2>Иконка организации</h2>
-        <p>Она будет показана на общей карте и в каталоге организаций.</p>
+        <h2>Иконка и описание организации</h2>
+        <p>Иконка и краткое описание отображаются на общей карте и в каталоге организаций.</p>
       </div>
     </header>
 
@@ -100,15 +120,15 @@ onMounted(load)
         Выберите изображение JPG, PNG или WebP размером не более 5 МБ. На карте оно кадрируется по центру.
       </p>
       <div class="settings-actions">
-        <label class="upload-button" :class="{ 'upload-button--disabled': saving }">
-          {{ saving ? 'Загружаем…' : iconUrl ? 'Заменить иконку' : 'Загрузить иконку' }}
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            :disabled="saving"
-            @change="upload"
-          >
-        </label>
+        <ImageUploadDialog
+          :current-count="0"
+          :max-count="1"
+          :disabled="saving"
+          :button-label="saving ? 'Загружаем…' : iconUrl ? 'Заменить иконку' : 'Загрузить иконку'"
+          :aria-label="iconUrl ? 'Заменить иконку организации' : 'Загрузить иконку организации'"
+          trigger-class="upload-button"
+          @files="upload($event[0])"
+        />
         <BaseButton
           v-if="iconUrl"
           type="button"
@@ -119,6 +139,21 @@ onMounted(load)
           Удалить иконку
         </BaseButton>
       </div>
+      <form class="description-form" @submit.prevent="saveDescription">
+        <label for="organization-directory-description">Краткое описание</label>
+        <textarea
+          id="organization-directory-description"
+          v-model="description"
+          maxlength="500"
+          rows="4"
+          placeholder="Расскажите, чем занимается организация"
+          :disabled="savingDescription"
+        />
+        <p class="settings-help">До 500 символов. Текст появится под названием организации в каталоге и в карточке филиала на карте.</p>
+        <BaseButton type="submit" :loading="savingDescription" :disabled="savingDescription">
+          Сохранить описание
+        </BaseButton>
+      </form>
     </div>
   </section>
 </template>
@@ -132,10 +167,12 @@ onMounted(load)
 .icon-preview img { height: 100%; object-fit: cover; width: 100%; }
 .icon-preview--empty { background: #e8eee9; }
 .settings-actions { align-items: center; display: flex; flex-wrap: wrap; gap: .75rem; }
-.upload-button { align-items: center; background: #31574e; border-radius: .65rem; color: #fff; cursor: pointer; display: inline-flex; font-size: .9rem; font-weight: 700; justify-content: center; min-height: 2.7rem; padding: .6rem 1rem; }
-.upload-button input { height: 1px; opacity: 0; overflow: hidden; position: absolute; width: 1px; }
-.upload-button:focus-within { outline: 2px solid #31574e; outline-offset: 3px; }
-.upload-button--disabled { cursor: wait; opacity: .7; }
+.upload-button { align-items: center; background: #31574e; border: 0; border-radius: .65rem; color: #fff; cursor: pointer; display: inline-flex; font-family: inherit; font-size: .9rem; font-weight: 700; justify-content: center; min-height: 2.7rem; padding: .6rem 1rem; }
+.upload-button:focus-visible { outline: 2px solid #31574e; outline-offset: 3px; }
+.upload-button:disabled { cursor: wait; opacity: .7; }
+.description-form { border-top: 1px solid #e6ece6; display: grid; gap: .55rem; padding-top: 1rem; }
+.description-form label { color: #23392d; font-size: .9rem; font-weight: 700; }
+.description-form textarea { border: 1px solid #d5dfd7; border-radius: .65rem; color: #23392d; font: inherit; min-height: 6rem; padding: .7rem; resize: vertical; }
 .message { border-radius: .65rem; font-size: .83rem; margin: 0; padding: .7rem .85rem; }
 .message--error { background: #fff1ef; color: #8d322c; }
 .message--success { background: #edf5ee; color: #3c674b; }

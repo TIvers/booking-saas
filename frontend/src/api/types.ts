@@ -358,6 +358,7 @@ export interface OrganizationMapMarker {
   organization_id: number
   organization_name: string
   slug: string
+  description: string | null
   icon_url: string | null
   location_id: number
   location_name: string
@@ -382,6 +383,7 @@ export interface OrganizationMapData {
 
 export interface OrganizationIconSettings {
   icon_url: string | null
+  description: string | null
 }
 
 export interface PublicNewsArticle {

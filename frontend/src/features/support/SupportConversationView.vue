@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -135,11 +136,6 @@ function scrollThreadToContext(): void {
 
 function getCurrentTicket(): SupportTicket | null {
   return ticket.value
-}
-
-function updateAttachments(event: Event): void {
-  const input = event.target as HTMLInputElement
-  attachments.value = Array.from(input.files ?? [])
 }
 
 function pasteAttachments(event: ClipboardEvent): void {
@@ -333,10 +329,15 @@ onBeforeUnmount(() => {
         @paste="pasteAttachments"
       >
         <label><span>Ответить</span><textarea v-model.trim="reply" rows="4" required maxlength="5000" @input="onReplyInput" @focus="dismissNewMessageIndicators" @blur="stopTyping" /></label>
-        <label class="file-picker">
+        <div class="file-picker">
           <span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateAttachments" />
-        </label>
+          <ImageUploadDialog
+            :current-count="attachments.length"
+            :max-count="5"
+            :disabled="saving"
+            @files="attachments = [...attachments, ...$event]"
+          />
+        </div>
         <ul v-if="attachments.length" class="selected-files">
           <li v-for="file in attachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
         </ul>
@@ -374,10 +375,9 @@ onBeforeUnmount(() => {
 .message-attachments a { color: #31574e; display: grid; font-size: .8rem; gap: .3rem; max-width: min(100%, 22rem); text-decoration: none; }
 .message-attachments img { border: 1px solid #dfe7df; border-radius: .6rem; max-height: 16rem; max-width: 100%; object-fit: contain; }
 .reply-form { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .75rem; }
-.reply-form label { display: grid; gap: .4rem; }
+.reply-form label,.file-picker { display: grid; gap: .4rem; }
 .reply-form textarea,.file-picker input { border: 1px solid #d5dfd7; border-radius: .6rem; padding: .65rem; }
 .reply-form textarea { resize: vertical; }
-.file-picker input { min-height: auto; }
 .selected-files { color: #66776c; font-size: .85rem; margin: 0; padding-left: 1.2rem; }
 .empty-note { color: #66776c; margin: 0; }
 .live-notice { background: #eaf3ec; border-radius: .65rem; color: #31574e; margin: 0; padding: .7rem .85rem; }

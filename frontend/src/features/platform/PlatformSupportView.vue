@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformSupportTicket } from '@/api/types'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
@@ -205,11 +206,6 @@ async function sendMessage(): Promise<void> {
   }
 }
 
-function updateReplyAttachments(event: Event): void {
-  const input = event.target as HTMLInputElement
-  replyAttachments.value = Array.from(input.files ?? [])
-}
-
 function pasteReplyAttachments(event: ClipboardEvent): void {
   appendClipboardImages(event, {
     currentCount: replyAttachments.value.length,
@@ -355,9 +351,15 @@ onBeforeUnmount(() => {
 
         <form v-if="canReply && !['resolved','closed'].includes(selected.status)" class="reply-form" @submit.prevent="sendMessage" @paste="pasteReplyAttachments">
           <label><span>Сообщение</span><textarea v-model="replyText" rows="3" maxlength="5000" required @input="onReplyInput" @blur="stopTyping" /></label>
-          <label><span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="updateReplyAttachments" />
-          </label>
+          <div class="reply-file-picker">
+            <span>Изображения (до 5, JPEG/PNG/WebP, до 5 МБ каждое)</span>
+            <ImageUploadDialog
+              :current-count="replyAttachments.length"
+              :max-count="5"
+              :disabled="busy"
+              @files="replyAttachments = [...replyAttachments, ...$event]"
+            />
+          </div>
           <ul v-if="replyAttachments.length" class="selected-files">
             <li v-for="file in replyAttachments" :key="`${file.name}-${file.lastModified}`">{{ file.name }}</li>
           </ul>
@@ -423,7 +425,7 @@ onBeforeUnmount(() => {
 .message-attachments a { color: #31574e; display: grid; font-size: .8rem; gap: .3rem; max-width: min(100%, 22rem); text-decoration: none; }
 .message-attachments img { border: 1px solid #dfe7df; border-radius: .6rem; max-height: 20rem; max-width: 100%; object-fit: contain; }
 .reply-form,.resolve-form { border-top: 1px solid #e6ece7; display: grid; gap: .6rem; padding-top: .8rem; }
-.reply-form label,.resolve-form label { display: grid; gap: .35rem; }
+.reply-form label,.resolve-form label,.reply-file-picker { display: grid; gap: .35rem; }
 .reply-form textarea,.resolve-form textarea { resize: vertical; }
 .owner-chat-form { background: #f8faf8; border: 1px solid #e4ebe5; border-radius: .8rem; padding: .8rem; }
 .owner-chat-form h4,.resolve-form h4 { margin: 0; }

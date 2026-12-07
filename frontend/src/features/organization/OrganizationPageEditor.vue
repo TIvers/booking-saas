@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
@@ -620,13 +621,6 @@ async function uploadImageFile(file: File): Promise<void> {
   }
 }
 
-async function uploadImage(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) await uploadImageFile(file)
-}
-
 async function uploadPastedImages(files: File[]): Promise<void> {
   for (const file of files) {
     await uploadImageFile(file)
@@ -669,13 +663,6 @@ async function replaceImageFile(asset: OrganizationPageImageAsset, file: File): 
   } finally {
     replacingImageId.value = null
   }
-}
-
-async function replaceImage(asset: OrganizationPageImageAsset, event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) await replaceImageFile(asset, file)
 }
 
 function pasteReplacementImage(event: ClipboardEvent, asset: OrganizationPageImageAsset): void {
@@ -1811,16 +1798,15 @@ onBeforeUnmount(() => {
               <p class="panel-hint">Общая библиотека организации · {{ imageAssets.length }}/{{ MAX_IMAGES }}</p>
               <p class="panel-hint">Скопируйте изображение и вставьте его сюда сочетанием Ctrl+V.</p>
             </div>
-            <label class="media-library__upload" :class="{ 'media-library__upload--disabled': uploadingImage || imageAssets.length >= MAX_IMAGES }">
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                aria-label="Загрузить изображение"
-                :disabled="uploadingImage || imageAssets.length >= MAX_IMAGES"
-                @change="uploadImage"
-              />
-              {{ uploadingImage ? 'Загрузка…' : 'Загрузить' }}
-            </label>
+            <ImageUploadDialog
+              :current-count="imageAssets.length"
+              :max-count="MAX_IMAGES"
+              :disabled="uploadingImage"
+              :button-label="uploadingImage ? 'Загрузка…' : 'Загрузить'"
+              aria-label="Загрузить изображение"
+              trigger-class="media-library__upload"
+              @files="uploadPastedImages"
+            />
           </div>
           <p v-if="selectedBlock?.type !== 'image' && selectedBlock?.type !== 'gallery'" class="panel-hint">
             Выберите блок изображения или галереи, чтобы добавить фото на страницу.
@@ -1840,15 +1826,17 @@ onBeforeUnmount(() => {
                 <span class="sr-only">{{ selectedBlock?.type === 'gallery' ? (selectedBlock.image_ids?.includes(asset.id) ? 'Убрать из галереи' : 'Добавить в галерею') : 'Выбрать' }}</span>
               </button>
               <div class="media-item__actions">
-              <label
-                class="media-item__replace"
+              <ImageUploadDialog
+                :current-count="0"
+                :max-count="1"
+                :disabled="replacingImageId === asset.id"
+                :button-label="replacingImageId === asset.id ? '…' : '↻'"
+                trigger-class="media-item__replace"
                 title="Заменить файл"
                 aria-label="Заменить файл"
                 @paste.stop="pasteReplacementImage($event, asset)"
-              >
-                <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="replacingImageId === asset.id" @change="replaceImage(asset, $event)" />
-                <span aria-hidden="true">{{ replacingImageId === asset.id ? '…' : '↻' }}</span>
-              </label>
+                @files="replaceImageFile(asset, $event[0])"
+              />
               <button
                 class="media-item__delete"
                 type="button"
@@ -2389,9 +2377,8 @@ onBeforeUnmount(() => {
 .template-picker,.block-picker { display: grid; gap: .4rem; }
 .media-library { border-top: 1px solid var(--theme-border); display: grid; gap: .5rem; margin-top: .9rem; padding-top: .8rem; }
 .media-library__heading { align-items: start; display: flex; gap: .4rem; justify-content: space-between; }
-.media-library__upload,.media-item__replace { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .4); color: var(--theme-primary); cursor: pointer; flex: 0 0 auto; font-size: .65rem; font-weight: 750; padding: .45rem .55rem; }
-.media-library__upload input,.media-item__replace input { height: 1px; opacity: 0; overflow: hidden; position: absolute; width: 1px; }
-.media-library__upload--disabled { cursor: not-allowed; opacity: .55; }
+.media-library__upload,.media-item__replace { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .4); color: var(--theme-primary); cursor: pointer; flex: 0 0 auto; font: 750 .65rem var(--theme-body-font); padding: .45rem .55rem; }
+.media-library__upload:disabled,.media-item__replace:disabled { cursor: not-allowed; opacity: .55; }
 .media-library__items { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .media-item { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .45); display: grid; gap: .3rem; min-width: 0; padding: .35rem; }
 .media-item__select { background: transparent; border: 0; color: var(--theme-muted); cursor: pointer; font: 650 .62rem var(--theme-body-font); min-width: 0; padding: 0; }
@@ -3138,15 +3125,6 @@ onBeforeUnmount(() => {
 
 .media-item__delete {
   color: #a23a2d;
-}
-
-.media-item__replace input {
-  cursor: pointer;
-  height: 100%;
-  inset: 0;
-  opacity: 0;
-  position: absolute;
-  width: 100%;
 }
 
 .theme-picker {
