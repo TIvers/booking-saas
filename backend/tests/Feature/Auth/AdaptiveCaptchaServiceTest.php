@@ -45,7 +45,7 @@ it('requests Turnstile only after three recorded authentication failures', funct
         ->and($response?->getData(true)['captcha']['site_key'])->toBe('test-site-key');
 });
 
-it('verifies a Turnstile token with Cloudflare and clears the failure counter', function () {
+it('verifies a Turnstile token without resetting the challenge threshold', function () {
     config([
         'services.turnstile.site_key' => 'test-site-key',
         'services.turnstile.secret_key' => 'test-secret-key',
@@ -63,7 +63,7 @@ it('verifies a Turnstile token with Cloudflare and clears the failure counter', 
     $response = $captcha->requireIfNeeded(adaptiveCaptchaRequest($ip, 'valid-token'), 'login');
 
     expect($response)->toBeNull()
-        ->and(RateLimiter::attempts($key))->toBe(0);
+        ->and(RateLimiter::attempts($key))->toBe(3);
     Http::assertSent(fn ($request): bool => $request['secret'] === 'test-secret-key'
         && $request['response'] === 'valid-token'
         && $request['remoteip'] === $ip);

@@ -66,8 +66,6 @@ class AdaptiveCaptchaService
             return $this->invalid($siteKey);
         }
 
-        RateLimiter::clear($key);
-
         return null;
     }
 
