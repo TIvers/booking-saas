@@ -72,7 +72,7 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
         v-if="auth.role === 'owner'"
         :to="{ name: 'manage-organization-icon', params: { tenantSlug: tenantStore.slug ?? '' } }"
       >
-        Иконка и описание
+        Брендинг и описание
       </RouterLink>
       <RouterLink
         v-if="auth.role === 'owner'"

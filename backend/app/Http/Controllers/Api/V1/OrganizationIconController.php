@@ -33,6 +33,9 @@ class OrganizationIconController
                 'description' => \is_string($tenant->settings['description'] ?? null)
                     ? $tenant->settings['description']
                     : null,
+                'slogan' => \is_string($tenant->settings['slogan'] ?? null)
+                    ? $tenant->settings['slogan']
+                    : null,
                 'icon_url' => $hasValidIconId
                     && Storage::disk('local')->exists($this->iconPath($tenant, $iconId))
                     ? $this->iconUrl($tenant, $iconId)
@@ -79,6 +82,9 @@ class OrganizationIconController
                     'description' => \is_string($settings['description'] ?? null)
                         ? $settings['description']
                         : null,
+                    'slogan' => \is_string($settings['slogan'] ?? null)
+                        ? $settings['slogan']
+                        : null,
                 ];
             });
         } catch (Throwable $exception) {
@@ -106,6 +112,7 @@ class OrganizationIconController
             'data' => [
                 'description' => $storedIcon['description'],
                 'icon_url' => $this->iconUrl($tenant, $iconId),
+                'slogan' => $storedIcon['slogan'],
             ],
         ], Response::HTTP_CREATED);
     }
@@ -116,6 +123,7 @@ class OrganizationIconController
         $this->ensureOwner($request, $tenant);
         $rules = [
             'description' => ['sometimes', 'present', 'nullable', 'string', 'max:500'],
+            'slogan' => ['sometimes', 'present', 'nullable', 'string', 'max:35'],
             'directory_tags' => ['sometimes', 'array:'.implode(',', array_keys(DirectoryTags::options()))],
         ];
         foreach (DirectoryTags::options() as $key => $category) {
@@ -126,8 +134,11 @@ class OrganizationIconController
         $description = array_key_exists('description', $data)
             ? trim((string) ($data['description'] ?? ''))
             : null;
+        $slogan = array_key_exists('slogan', $data)
+            ? trim((string) ($data['slogan'] ?? ''))
+            : null;
 
-        $savedSettings = DB::transaction(function () use ($tenant, $description, $data): array {
+        $savedSettings = DB::transaction(function () use ($tenant, $description, $slogan, $data): array {
             $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
             $settings = $lockedTenant->settings ?? [];
             if ($description !== null) {
@@ -135,6 +146,13 @@ class OrganizationIconController
                     unset($settings['description']);
                 } else {
                     $settings['description'] = $description;
+                }
+            }
+            if ($slogan !== null) {
+                if ($slogan === '') {
+                    unset($settings['slogan']);
+                } else {
+                    $settings['slogan'] = $slogan;
                 }
             }
             if (array_key_exists('directory_tags', $data)) {
@@ -148,6 +166,7 @@ class OrganizationIconController
 
         return response()->json(['data' => [
             'description' => $savedSettings['description'] ?? null,
+            'slogan' => $savedSettings['slogan'] ?? null,
             'directory_tags' => DirectoryTags::normalize(
                 \is_array($savedSettings['directory_tags'] ?? null)
                     ? $savedSettings['directory_tags']
@@ -189,6 +208,9 @@ class OrganizationIconController
                     ? $tenant->settings['description']
                     : null,
                 'icon_url' => null,
+                'slogan' => \is_string($tenant->settings['slogan'] ?? null)
+                    ? $tenant->settings['slogan']
+                    : null,
             ],
         ]);
     }

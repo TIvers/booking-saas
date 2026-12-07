@@ -1,0 +1,27 @@
+import type { BookingTemplate } from '@/api/types'
+
+export const bookingTemplateOptions: Array<{
+  value: BookingTemplate
+  label: string
+  flow: string
+  description: string
+}> = [
+  {
+    value: 'service_first',
+    label: 'Салон или клиника',
+    flow: 'Услуга → филиал → специалист → время',
+    description: 'Клиент сначала выбирает услугу, затем место и специалиста.',
+  },
+  {
+    value: 'specialist_first',
+    label: 'Сначала специалист',
+    flow: 'Специалист → услуга → филиал → время',
+    description: 'Подходит, когда клиент приходит к конкретному эксперту.',
+  },
+  {
+    value: 'any_available',
+    label: 'Любой свободный специалист',
+    flow: 'Услуга → филиал → время',
+    description: 'Подходящего специалиста система назначит автоматически.',
+  },
+]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\AccountType;
+use App\Enums\BookingTemplate;
 use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Staff;
@@ -39,6 +40,10 @@ class AuthController
         $iconUrl = \is_string($iconId) && preg_match('/^[0-9a-f-]{36}$/D', $iconId) === 1
             ? "/api/v1/directory/{$tenant->slug}/icon?v=".rawurlencode($iconId)
             : null;
+        $bookingTemplate = $tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value;
+        if (! \is_string($bookingTemplate) || BookingTemplate::tryFrom($bookingTemplate) === null) {
+            $bookingTemplate = BookingTemplate::ServiceFirst->value;
+        }
 
         return response()->json([
             'data' => [
@@ -46,6 +51,10 @@ class AuthController
                 'name' => $tenant->name,
                 'slug' => $tenant->slug,
                 'icon_url' => $iconUrl,
+                'booking_template' => $bookingTemplate,
+                'slogan' => \is_string($tenant->settings['slogan'] ?? null)
+                    ? $tenant->settings['slogan']
+                    : null,
                 'timezone' => $tenant->timezone,
                 'currency' => $tenant->currency,
                 'demo_payments_enabled' => (bool) config('payments.demo_enabled'),

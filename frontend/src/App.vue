@@ -151,6 +151,9 @@ const brandName = computed(() =>
 )
 const brandIconUrl = computed(() => tenant.tenant?.icon_url ?? null)
 const brandIconFailed = ref(false)
+const brandSlogan = computed(() =>
+  tenant.tenant?.slogan?.trim() || 'Забота начинается со времени',
+)
 const loginLocation = computed(() => tenant.slug
   ? { name: 'login', query: { tenant: tenant.slug } }
   : { name: 'login' })
@@ -447,7 +450,7 @@ onMounted(() => {
         <span v-else class="brand__mark" aria-hidden="true">b</span>
         <span class="brand__text">
           <strong>{{ brandName }}</strong>
-          <small>Забота начинается со времени</small>
+          <small>{{ brandSlogan }}</small>
         </span>
       </RouterLink>
 

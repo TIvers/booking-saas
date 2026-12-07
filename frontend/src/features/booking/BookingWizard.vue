@@ -10,6 +10,7 @@ import { api, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
   Booking,
+  BookingTemplate,
   DemoPayment,
   GeoCoordinates,
   OrganizationLocation,
@@ -26,6 +27,15 @@ import { dateInTimezone, formatSlotDateTime, formatMoney } from '@/composables/u
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 
+type BookingStep = 'service' | 'location' | 'staff' | 'time' | 'confirm'
+
+const stepLabels: Record<BookingStep, string> = {
+  service: 'Услуга',
+  location: 'Заведение',
+  staff: 'Специалист',
+  time: 'Время',
+  confirm: 'Подтверждение',
+}
 const queryClient = useQueryClient()
 const tenantStore = useTenantStore()
 const authStore = useAuthStore()
@@ -60,29 +70,83 @@ const saveLocationPromptPreferenceKey = 'booking-location-profile-save-prompt-di
 const timezone = computed(() => tenantStore.tenant?.timezone ?? 'UTC')
 const currency = computed(() => tenantStore.tenant?.currency ?? 'USD')
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
+const bookingTemplate = computed<BookingTemplate>(
+  () => tenantStore.tenant?.booking_template ?? 'service_first',
+)
+const specialistFirstMode = computed(() => bookingTemplate.value === 'specialist_first')
+const anyStaffMode = computed(() => bookingTemplate.value === 'any_available')
+const flowSteps = computed<BookingStep[]>(() => {
+  if (specialistFirstMode.value) return ['staff', 'service', 'location', 'time', 'confirm']
+  if (anyStaffMode.value) return ['service', 'location', 'time', 'confirm']
+
+  return ['service', 'location', 'staff', 'time', 'confirm']
+})
+const currentStep = computed(() => flowSteps.value[step.value - 1] ?? 'service')
+const stepProgressLabel = computed(() => `ШАГ ${step.value} ИЗ ${flowSteps.value.length}`)
+const formattedStepNumber = computed(() => String(step.value).padStart(2, '0'))
+const formattedStepCount = computed(() => String(flowSteps.value.length).padStart(2, '0'))
+const forwardButtonLabel = computed(() => {
+  if (currentStep.value === 'time') return 'Проверить запись'
+  if (currentStep.value === 'staff' && specialistFirstMode.value) return 'Выбрать услугу'
+  if (currentStep.value === 'location') {
+    return specialistFirstMode.value || anyStaffMode.value
+      ? 'Выбрать время'
+      : 'Выбрать специалиста'
+  }
+  if (currentStep.value === 'staff') return 'Выбрать время'
+
+  return 'Продолжить'
+})
 const minimumDate = computed(() => dateInTimezone(timezone.value))
 const selectedService = computed(
   () => services.value.find((service) => service.id === serviceId.value) ?? null,
 )
+const availableServices = computed(() => {
+  if (!specialistFirstMode.value || staffId.value === null) return services.value
+
+  const serviceIds = new Set(
+    staff.value.find((member) => member.id === staffId.value)?.services.map((service) => service.id) ?? [],
+  )
+
+  return services.value.filter((service) => serviceIds.has(service.id))
+})
 const serviceStaff = computed(() => {
   if (serviceId.value === null) return []
 
   return staff.value.filter((member) => member.services.some((service) => service.id === serviceId.value))
 })
+const availableStaff = computed(() => {
+  if (specialistFirstMode.value && serviceId.value === null) {
+    return staff.value.filter((member) =>
+      member.is_active
+      && locations.value.some((location) => location.id === member.location.id && location.is_active),
+    )
+  }
+
+  return serviceStaff.value.filter((member) => member.location.id === locationId.value)
+})
+const selectedStaff = computed(
+  () => availableStaff.value.find((member) => member.id === staffId.value) ?? null,
+)
 const availableLocations = computed(() => {
+  if (specialistFirstMode.value && selectedStaff.value) {
+    return locations.value.filter(
+      (location) => location.id === selectedStaff.value?.location.id && location.is_active,
+    )
+  }
+
   const serviceLocationIds = new Set(serviceStaff.value.map((member) => member.location.id))
   return locations.value.filter((location) => location.is_active && serviceLocationIds.has(location.id))
 })
 const selectedLocation = computed(
   () => availableLocations.value.find((location) => location.id === locationId.value) ?? null,
 )
-const availableStaff = computed(() => serviceStaff.value.filter(
-  (member) => member.location.id === locationId.value,
-))
-const selectedStaff = computed(
-  () => availableStaff.value.find((member) => member.id === staffId.value) ?? null,
+const selectedStaffLabel = computed(() =>
+  anyStaffMode.value && !selectedStaff.value
+    ? 'Любой свободный специалист'
+    : selectedStaff.value?.display_name ?? '',
 )
-const slotsQuery = useSlots(serviceId, staffId, selectedDate)
+const slotsQuery = useSlots(serviceId, staffId, selectedDate, anyStaffMode, locationId)
 const slots = computed(() => slotsQuery.data.value ?? [])
 const slotError = computed(() =>
   slotsQuery.error.value
@@ -111,9 +175,9 @@ watch([slotsQuery.data, slotsQuery.isFetching], ([availableSlots, isFetching]) =
 
   if (restoredSlot) {
     selectedSlot.value = restoredSlot
-    step.value = 5
+    goToStep('confirm')
   } else {
-    step.value = 4
+    goToStep('time')
     bookingError.value = 'Выбранное время уже недоступно. Выберите другой свободный слот.'
   }
 })
@@ -155,6 +219,9 @@ async function loadCatalog(): Promise<void> {
     const queryStaffId = typeof route.query.staff === 'string' ? Number(route.query.staff) : NaN
     const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
     const querySlot = typeof route.query.slot === 'string' ? route.query.slot : ''
+    const queryLocationId = typeof route.query.location === 'string'
+      ? Number(route.query.location)
+      : NaN
     const requestedStaff = staff.value.find((member) =>
       member.id === queryStaffId
       && member.services.some((service) => service.id === requestedServiceId),
@@ -169,7 +236,26 @@ async function loadCatalog(): Promise<void> {
       staffId.value = requestedStaff.id
       selectedDate.value = queryDate
       pendingSlotStart.value = querySlot || null
-      step.value = 4
+      goToStep('time')
+      return
+    }
+
+    if (
+      anyStaffMode.value
+      && locations.value.some((location) => location.id === queryLocationId && location.is_active)
+      && isValidDate(queryDate)
+    ) {
+      serviceId.value = requestedServiceId
+      locationId.value = queryLocationId
+      staffId.value = null
+      selectedDate.value = queryDate
+      pendingSlotStart.value = querySlot || null
+      goToStep('time')
+      return
+    }
+
+    if (specialistFirstMode.value) {
+      serviceId.value = requestedServiceId
       return
     }
 
@@ -189,18 +275,47 @@ function isValidDate(value: string): boolean {
 }
 
 function chooseService(id: number): void {
+  const selectedMember = specialistFirstMode.value
+    ? staff.value.find((member) => member.id === staffId.value)
+    : null
   serviceId.value = id
-  locationId.value = null
-  staffId.value = null
+  locationId.value = selectedMember?.services.some((service) => service.id === id)
+    ? selectedMember.location.id
+    : null
+  if (!specialistFirstMode.value) staffId.value = null
   selectedSlot.value = null
   bookingError.value = ''
 }
 
+function chooseStaff(id: number): void {
+  const member = staff.value.find((candidate) => candidate.id === id)
+  staffId.value = id
+  if (specialistFirstMode.value) {
+    const serviceStillAvailable = member?.services.some((service) => service.id === serviceId.value)
+    if (!serviceStillAvailable) serviceId.value = null
+    locationId.value = serviceStillAvailable ? member?.location.id ?? null : null
+  }
+  selectedSlot.value = null
+  bookingError.value = ''
+}
+
+function goToStep(target: BookingStep): void {
+  const index = flowSteps.value.indexOf(target)
+  if (index >= 0) step.value = index + 1
+}
+
 function moveForward(): void {
-  if (step.value === 1 && selectedService.value) step.value = 2
-  else if (step.value === 2 && selectedLocation.value) step.value = 3
-  else if (step.value === 3 && selectedStaff.value) step.value = 4
-  else if (step.value === 4 && selectedSlot.value) step.value = 5
+  const canAdvance = currentStep.value === 'service'
+    ? Boolean(selectedService.value)
+    : currentStep.value === 'location'
+      ? Boolean(selectedLocation.value)
+      : currentStep.value === 'staff'
+        ? Boolean(selectedStaff.value)
+        : currentStep.value === 'time'
+          ? Boolean(selectedSlot.value)
+          : false
+
+  if (canAdvance && step.value < flowSteps.value.length) step.value += 1
 }
 
 function moveBack(): void {
@@ -352,7 +467,14 @@ function closeSaveLocationPrompt(): void {
 }
 
 async function confirmBooking(): Promise<void> {
-  if (!selectedService.value || !selectedStaff.value || !selectedSlot.value) return
+  if (
+    !selectedService.value
+    || !selectedLocation.value
+    || !selectedSlot.value
+    || (!anyStaffMode.value && !selectedStaff.value)
+  ) {
+    return
+  }
 
   if (selectedService.value.deposit_cents > 0 && !demoPaymentsEnabled.value) {
     bookingError.value = 'Демо-оплата недоступна для этой организации.'
@@ -373,15 +495,18 @@ async function confirmBooking(): Promise<void> {
   try {
     const response = await api.post<ApiResponse<Booking>>('/bookings', {
       service_id: selectedService.value.id,
-      staff_id: selectedStaff.value.id,
+      ...(anyStaffMode.value
+        ? { any_staff: true, location_id: selectedLocation.value.id }
+        : { staff_id: selectedStaff.value!.id }),
       starts_at: selectedSlot.value.starts_at,
     })
     bookingResult.value = response.data.data
+    if (anyStaffMode.value) staffId.value = response.data.data.staff_id
     if (selectedService.value.deposit_cents > 0) {
       await startDemoPayment()
     }
     await queryClient.invalidateQueries({
-      queryKey: ['slots', serviceId.value, staffId.value, selectedDate.value],
+      queryKey: ['slots', serviceId.value],
     })
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось создать запись.')
@@ -391,7 +516,7 @@ async function confirmBooking(): Promise<void> {
       navigateToLogin()
     } else if (problem.status === 409 && problem.code === 'slot_already_taken') {
       selectedSlot.value = null
-      step.value = 4
+      goToStep('time')
       bookingError.value = 'Это время только что заняли. Выберите другой свободный слот.'
       await slotsQuery.refetch()
     } else {
@@ -433,7 +558,7 @@ async function completeDemoPayment(outcome: 'succeeded' | 'failed'): Promise<voi
     demoPayment.value = response.data.data.payment
     bookingResult.value = response.data.data.booking
     await queryClient.invalidateQueries({
-      queryKey: ['slots', serviceId.value, staffId.value, selectedDate.value],
+      queryKey: ['slots', serviceId.value],
     })
   } catch (error) {
     paymentError.value = getApiProblem(error, 'Не удалось обработать демо-оплату.').message
@@ -448,7 +573,12 @@ function navigateToLogin(): void {
 
   const returnQuery: Record<string, string> = {}
   if (serviceId.value !== null) returnQuery.service = String(serviceId.value)
-  if (staffId.value !== null) returnQuery.staff = String(staffId.value)
+  if (anyStaffMode.value) {
+    returnQuery.any_staff = '1'
+    if (locationId.value !== null) returnQuery.location = String(locationId.value)
+  } else if (staffId.value !== null) {
+    returnQuery.staff = String(staffId.value)
+  }
   if (selectedDate.value) returnQuery.date = selectedDate.value
   if (selectedSlot.value) returnQuery.slot = selectedSlot.value.starts_at
 
@@ -487,13 +617,17 @@ onMounted(loadCatalog)
         <p class="eyebrow">ОНЛАЙН-ЗАПИСЬ</p>
         <h1>Время для себя</h1>
         <p class="booking-hero__description">
-          Выберите услугу, специалиста и удобное время — запись займёт всего пару минут.
+          {{
+            anyStaffMode
+              ? 'Выберите услугу, заведение и время — специалиста назначим автоматически.'
+              : 'Выберите услугу, специалиста и удобное время — запись займёт всего пару минут.'
+          }}
         </p>
       </div>
       <div class="booking-hero__badge" aria-hidden="true">
-        <span>01</span>
+        <span>{{ formattedStepNumber }}</span>
         <span class="booking-hero__badge-line"></span>
-        <span>05</span>
+        <span>{{ formattedStepCount }}</span>
       </div>
     </div>
 
@@ -518,7 +652,7 @@ onMounted(loadCatalog)
         <p class="eyebrow">ДЕМО-ОПЛАТА</p>
         <h2>Предоплата</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaff?.display_name }}
+          {{ selectedService.name }} · {{ selectedStaffLabel }}
         </p>
         <p class="booking-success__time">
           {{ formatMoney(selectedService.deposit_cents, currency) }}
@@ -546,7 +680,7 @@ onMounted(loadCatalog)
         <p class="eyebrow">ДЕМО-РЕЖИМ</p>
         <h2>Проверьте оплату</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaff?.display_name }}
+          {{ selectedService.name }} · {{ selectedStaffLabel }}
         </p>
         <p class="booking-success__time">
           {{ formatMoney(demoPayment.amount_cents, demoPayment.currency) }}
@@ -580,7 +714,7 @@ onMounted(loadCatalog)
         <p class="eyebrow">ДЕМО-ОПЛАТА УСПЕШНА</p>
         <h2>Вы записаны</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaff?.display_name }}
+          {{ selectedService.name }} · {{ selectedStaffLabel }}
         </p>
         <p class="booking-success__time">
           {{ formatSlotDateTime(bookingResult.starts_at, timezone) }}
@@ -612,7 +746,7 @@ onMounted(loadCatalog)
       <p class="eyebrow">ГОТОВО</p>
       <h2>Вы записаны</h2>
       <p class="booking-success__lead">
-        {{ selectedService?.name }} · {{ selectedStaff?.display_name }}
+        {{ selectedService?.name }} · {{ selectedStaffLabel }}
       </p>
       <p class="booking-success__time">
         {{ formatSlotDateTime(bookingResult.starts_at, timezone) }}
@@ -628,8 +762,8 @@ onMounted(loadCatalog)
     <section v-else class="booking-card">
       <div class="stepper" aria-label="Шаги записи">
         <div
-          v-for="(label, index) in ['Услуга', 'Заведение', 'Специалист', 'Время', 'Подтверждение']"
-          :key="label"
+          v-for="(stepId, index) in flowSteps"
+          :key="stepId"
           class="stepper__item"
           :class="{
             'stepper__item--active': step === index + 1,
@@ -637,41 +771,49 @@ onMounted(loadCatalog)
           }"
         >
           <span class="stepper__number">{{ step > index + 1 ? '✓' : `0${index + 1}` }}</span>
-          <span class="stepper__label">{{ label }}</span>
+          <span class="stepper__label">{{ stepLabels[stepId] }}</span>
         </div>
       </div>
 
       <div class="booking-content">
-        <template v-if="step === 1">
+        <template v-if="currentStep === 'service'">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 1 ИЗ 5</p>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
               <h2>Выберите услугу</h2>
             </div>
-            <span class="section-heading__meta">{{ services.length }} услуг</span>
+            <span class="section-heading__meta">{{ availableServices.length }} услуг</span>
+            <button
+              v-if="specialistFirstMode"
+              type="button"
+              class="text-link"
+              @click="goToStep('staff')"
+            >
+              Изменить специалиста
+            </button>
           </div>
           <ServicePicker
             :model-value="serviceId"
-            :services="services"
+            :services="availableServices"
             :currency="currency"
             :demo-payments-enabled="demoPaymentsEnabled"
             @update:model-value="chooseService"
           />
           <div class="wizard-actions wizard-actions--right">
             <button type="button" class="primary-button" :disabled="!selectedService" @click="moveForward">
-              Продолжить
+              {{ forwardButtonLabel }}
             </button>
           </div>
         </template>
 
-        <template v-else-if="step === 2">
+        <template v-else-if="currentStep === 'location'">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 2 ИЗ 5</p>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
               <h2>Выберите заведение</h2>
               <p class="section-heading__subtitle">{{ selectedService?.name }}</p>
             </div>
-            <button type="button" class="text-link" @click="step = 1">Изменить услугу</button>
+            <button type="button" class="text-link" @click="goToStep('service')">Изменить услугу</button>
           </div>
           <div class="location-tools">
             <button type="button" class="secondary-button" @click="requestCurrentLocation">
@@ -696,36 +838,49 @@ onMounted(loadCatalog)
           <div class="wizard-actions">
             <button type="button" class="secondary-button" @click="moveBack">Назад</button>
             <button type="button" class="primary-button" :disabled="!selectedLocation" @click="moveForward">
-              Выбрать специалиста
+              {{ forwardButtonLabel }}
             </button>
           </div>
         </template>
 
-        <template v-else-if="step === 3">
+        <template v-else-if="currentStep === 'staff'">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 3 ИЗ 5</p>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
               <h2>Выберите специалиста</h2>
-              <p class="section-heading__subtitle">{{ selectedService?.name }} · {{ selectedLocation?.name }}</p>
+              <p v-if="selectedService || selectedLocation" class="section-heading__subtitle">
+                {{ selectedService?.name }}<template v-if="selectedLocation"> · {{ selectedLocation.name }}</template>
+              </p>
             </div>
-            <button type="button" class="text-link" @click="step = 2">Изменить заведение</button>
+            <button
+              v-if="!specialistFirstMode"
+              type="button"
+              class="text-link"
+              @click="goToStep('location')"
+            >
+              Изменить заведение
+            </button>
           </div>
-          <StaffPicker v-model="staffId" :staff="availableStaff" />
+          <StaffPicker
+            :model-value="staffId"
+            :staff="availableStaff"
+            @update:model-value="chooseStaff"
+          />
           <div class="wizard-actions">
             <button type="button" class="secondary-button" @click="moveBack">Назад</button>
             <button type="button" class="primary-button" :disabled="!selectedStaff" @click="moveForward">
-              Выбрать время
+              {{ forwardButtonLabel }}
             </button>
           </div>
         </template>
 
-        <template v-else-if="step === 4">
+        <template v-else-if="currentStep === 'time'">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 4 ИЗ 5</p>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
               <h2>Выберите дату и время</h2>
               <p class="section-heading__subtitle">
-                {{ selectedService?.name }} · {{ selectedStaff?.display_name }} · {{ selectedLocation?.name }}
+                {{ selectedService?.name }} · {{ selectedStaffLabel }} · {{ selectedLocation?.name }}
               </p>
             </div>
           </div>
@@ -752,7 +907,7 @@ onMounted(loadCatalog)
         <template v-else>
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ШАГ 5 ИЗ 5</p>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
               <h2>Проверьте детали</h2>
             </div>
           </div>
@@ -764,7 +919,7 @@ onMounted(loadCatalog)
             </div>
             <div>
               <dt>Специалист</dt>
-              <dd>{{ selectedStaff?.display_name }}</dd>
+              <dd>{{ selectedStaffLabel }}</dd>
             </div>
             <div>
               <dt>Заведение</dt>

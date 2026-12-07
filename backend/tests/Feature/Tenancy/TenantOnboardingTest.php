@@ -18,6 +18,7 @@ it('creates a tenant and owner account that can access the new tenant by slug', 
         'slug' => 'new-studio',
         'timezone' => 'Europe/Moscow',
         'currency' => 'RUB',
+        'booking_template' => 'specialist_first',
         'owner_name' => 'Studio Owner',
         'phone' => '+7 900 123-45-67',
         'username' => 'studio-owner',
@@ -50,6 +51,8 @@ it('creates a tenant and owner account that can access the new tenant by slug', 
         ->assertOk()
         ->assertJsonPath('data.name', 'Новая студия')
         ->assertJsonPath('data.icon_url', null)
+        ->assertJsonPath('data.slogan', null)
+        ->assertJsonPath('data.booking_template', 'specialist_first')
         ->assertJsonPath('data.currency', 'RUB');
 
     $this->withHeader('X-Tenant-Slug', 'new-studio')

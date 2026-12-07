@@ -111,9 +111,19 @@ it('allows only an organization owner to manage its public directory icon', func
 
     $this->actingAs($owner)
         ->withHeaders($headers)
-        ->putJson('/api/v1/manage/organization-icon', ['description' => 'Уютный салон в центре'])
+        ->putJson('/api/v1/manage/organization-icon', [
+            'description' => 'Уютный салон в центре',
+            'slogan' => 'Запишитесь онлайн уже сейчас',
+        ])
         ->assertOk()
-        ->assertJsonPath('data.description', 'Уютный салон в центре');
+        ->assertJsonPath('data.description', 'Уютный салон в центре')
+        ->assertJsonPath('data.slogan', 'Запишитесь онлайн уже сейчас');
+
+    $this->actingAs($owner)
+        ->withHeaders($headers)
+        ->putJson('/api/v1/manage/organization-icon', ['slogan' => str_repeat('а', 36)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('slogan');
 
     $this->getJson('/api/v1/directory')
         ->assertOk()
@@ -135,7 +145,8 @@ it('allows only an organization owner to manage its public directory icon', func
     $this->withHeaders($headers)
         ->getJson('/api/v1/tenant')
         ->assertOk()
-        ->assertJsonPath('data.icon_url', $iconUrl);
+        ->assertJsonPath('data.icon_url', $iconUrl)
+        ->assertJsonPath('data.slogan', 'Запишитесь онлайн уже сейчас');
 
     $this->get($iconUrl)
         ->assertOk()

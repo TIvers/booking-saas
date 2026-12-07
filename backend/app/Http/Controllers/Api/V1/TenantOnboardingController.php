@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\AccountType;
+use App\Enums\BookingTemplate;
 use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Tenant;
@@ -15,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,6 +39,7 @@ class TenantOnboardingController
             ],
             'timezone' => ['required', 'timezone'],
             'currency' => ['required', 'string', 'in:RUB,USD,EUR'],
+            'booking_template' => ['sometimes', Rule::enum(BookingTemplate::class)],
             'owner_name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
             'username' => ['required', 'string', 'max:32', 'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/'],
@@ -67,6 +70,10 @@ class TenantOnboardingController
                 ]);
 
                 $tenant = Tenant::query()->findOrFail($tenantId);
+                $tenant->settings = [
+                    'booking_template' => $data['booking_template'] ?? BookingTemplate::ServiceFirst->value,
+                ];
+                $tenant->save();
                 app()->instance('currentTenant', $tenant);
                 DB::table('tenant_slug_directory')->insert([
                     'tenant_id' => $tenantId,

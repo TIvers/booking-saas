@@ -106,6 +106,8 @@ export interface OrganizationPageDraftResponse extends ManagedOrganizationPage {
 
 export type TenantRole = 'owner' | 'manager' | 'staff' | 'customer'
 
+export type BookingTemplate = 'service_first' | 'specialist_first' | 'any_available'
+
 export interface Service {
   id: number
   name: string
@@ -139,6 +141,7 @@ export interface Slot {
 
 export interface Booking {
   id: number
+  staff_id: number
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show' | 'frozen'
   starts_at: string
   ends_at: string
@@ -386,6 +389,7 @@ export interface OrganizationMapData {
 export interface OrganizationIconSettings {
   icon_url: string | null
   description: string | null
+  slogan: string | null
   directory_tags?: Record<string, string[]>
   directory_tag_options?: Record<string, DirectoryTagCategory>
 }
@@ -463,6 +467,8 @@ export interface BookingSettings {
   allow_customer_rescheduling: boolean
   max_customer_reschedules: number | null
   booking_lead_time_minutes: number
+  booking_template: BookingTemplate
+  active_upcoming_bookings_count: number
 }
 
 export interface WorkScheduleRange {

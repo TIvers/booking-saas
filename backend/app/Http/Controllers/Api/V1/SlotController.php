@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\BookingTemplate;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Services\Slots\SlotGenerator;
@@ -23,11 +24,28 @@ class SlotController
             return response()->json(['data' => []]);
         }
 
+        $anyStaff = $request->boolean('any_staff');
+        $anyStaffTemplate = ($tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value)
+            === BookingTemplate::AnyAvailable->value;
+        if ($anyStaff !== $anyStaffTemplate) {
+            throw ValidationException::withMessages([
+                'any_staff' => ['Выбор специалиста должен соответствовать шаблону онлайн-записи организации.'],
+            ]);
+        }
+
         $data = $request->validate([
+            'any_staff' => ['sometimes', 'boolean'],
             'staff_id' => [
-                'required',
+                $anyStaff ? 'nullable' : 'required',
                 'integer',
                 Rule::exists('staff', 'id')
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true),
+            ],
+            'location_id' => [
+                $anyStaff ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('locations', 'id')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true),
             ],
@@ -41,19 +59,35 @@ class SlotController
             'date' => ['required', 'date_format:Y-m-d'],
         ]);
 
-        $staff = Staff::query()->with('location')->findOrFail($data['staff_id']);
         $service = Service::query()->findOrFail($data['service_id']);
-        if (! $staff->location->is_active) {
+
+        if ($anyStaff) {
+            $staffMembers = Staff::query()
+                ->with('location')
+                ->where('location_id', $data['location_id'])
+                ->where('is_active', true)
+                ->whereHas('services', fn ($query) => $query->where('services.id', $service->getKey()))
+                ->get();
+        } else {
+            $staff = Staff::query()->with('location')->findOrFail($data['staff_id']);
+            if (! $staff->location->is_active) {
+                return response()->json(['data' => []]);
+            }
+
+            if (! $staff->services()->where('services.id', $service->getKey())->exists()) {
+                throw ValidationException::withMessages([
+                    'service_id' => ['The selected staff member does not provide this service.'],
+                ]);
+            }
+
+            $staffMembers = collect([$staff]);
+        }
+
+        if ($staffMembers->isEmpty()) {
             return response()->json(['data' => []]);
         }
 
-        if (! $staff->services()->where('services.id', $service->getKey())->exists()) {
-            throw ValidationException::withMessages([
-                'service_id' => ['The selected staff member does not provide this service.'],
-            ]);
-        }
-
-        $date = CarbonImmutable::parse($data['date'], $staff->location->timezone);
+        $date = CarbonImmutable::parse($data['date'], $staffMembers->first()->location->timezone);
         $generator = new SlotGenerator(
             stepMinutes: (int) config('booking.slot_step_minutes'),
             minLeadMinutes: (int) (
@@ -62,12 +96,16 @@ class SlotController
                 ?? config('booking.min_lead_minutes')
             ),
         );
+        $slotsByStart = [];
+        foreach ($staffMembers as $staffMember) {
+            foreach ($generator->forDay($staffMember, $service, $date) as $slot) {
+                $slotsByStart[$slot->startsAt->utc()->toIso8601String()] = $slot->toArray();
+            }
+        }
+        ksort($slotsByStart);
 
         return response()->json([
-            'data' => array_map(
-                static fn ($slot): array => $slot->toArray(),
-                $generator->forDay($staff, $service, $date),
-            ),
+            'data' => array_values($slotsByStart),
         ]);
     }
 }

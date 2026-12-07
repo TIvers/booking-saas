@@ -11,7 +11,9 @@ use App\Actions\Booking\CreateBookingAction;
 use App\Actions\Booking\RescheduleBookingAction;
 use App\Actions\Payment\RefundPaymentAction;
 use App\Enums\BookingStatus;
+use App\Enums\BookingTemplate;
 use App\Enums\Role;
+use App\Exceptions\SlotAlreadyTakenException;
 use App\Models\Booking;
 use App\Models\Membership;
 use App\Models\Service;
@@ -99,12 +101,30 @@ class BookingController
 
     public function store(Request $request, CreateBookingAction $action): JsonResponse
     {
-        $tenantId = (int) $request->attributes->get('tenant')->getKey();
+        $tenant = $request->attributes->get('tenant');
+        $tenantId = (int) $tenant->getKey();
+        $anyStaff = $request->boolean('any_staff');
+        $anyStaffTemplate = ($tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value)
+            === BookingTemplate::AnyAvailable->value;
+        if ($anyStaff !== $anyStaffTemplate) {
+            throw ValidationException::withMessages([
+                'any_staff' => ['Выбор специалиста должен соответствовать шаблону онлайн-записи организации.'],
+            ]);
+        }
+
         $data = $request->validate([
+            'any_staff' => ['sometimes', 'boolean'],
             'staff_id' => [
-                'required',
+                $anyStaff ? 'nullable' : 'required',
                 'integer',
                 Rule::exists('staff', 'id')
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true),
+            ],
+            'location_id' => [
+                $anyStaff ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('locations', 'id')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true),
             ],
@@ -118,12 +138,49 @@ class BookingController
             'starts_at' => $this->startsAtRules(),
         ]);
 
-        $booking = $action->execute(
-            $request->user(),
-            Service::query()->findOrFail($data['service_id']),
-            Staff::query()->findOrFail($data['staff_id']),
-            CarbonImmutable::parse($data['starts_at'])->utc(),
-        );
+        $service = Service::query()->findOrFail($data['service_id']);
+        $startsAt = CarbonImmutable::parse($data['starts_at'])->utc();
+
+        if ($anyStaff) {
+            $staffMembers = Staff::query()
+                ->where('location_id', $data['location_id'])
+                ->where('is_active', true)
+                ->whereHas('services', fn ($query) => $query->where('services.id', $service->getKey()))
+                ->orderBy('id')
+                ->get();
+
+            if ($staffMembers->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'service_id' => ['В выбранном филиале нет специалистов для этой услуги.'],
+                ]);
+            }
+
+            $booking = null;
+            foreach ($staffMembers as $staffMember) {
+                try {
+                    $booking = $action->execute(
+                        $request->user(),
+                        $service,
+                        $staffMember,
+                        $startsAt,
+                    );
+                    break;
+                } catch (SlotAlreadyTakenException) {
+                    continue;
+                }
+            }
+
+            if ($booking === null) {
+                throw new SlotAlreadyTakenException;
+            }
+        } else {
+            $booking = $action->execute(
+                $request->user(),
+                $service,
+                Staff::query()->findOrFail($data['staff_id']),
+                $startsAt,
+            );
+        }
 
         return response()->json([
             'data' => $this->withRelations($booking, $this->membership($request)->role),

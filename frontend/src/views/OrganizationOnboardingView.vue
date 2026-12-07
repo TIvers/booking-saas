@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import type { BookingTemplate } from '@/api/types'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
+import { bookingTemplateOptions } from '@/features/booking/bookingTemplates'
 
 interface OnboardingResponse {
   data: {
@@ -27,6 +29,7 @@ const organizationName = ref('')
 const slug = ref('')
 const timezone = ref('Europe/Moscow')
 const currency = ref('RUB')
+const bookingTemplate = ref<BookingTemplate>('service_first')
 const ownerName = ref('')
 const phone = ref('')
 const username = ref('')
@@ -49,6 +52,7 @@ async function createOrganization(): Promise<void> {
       slug: slug.value,
       timezone: timezone.value,
       currency: currency.value,
+      booking_template: bookingTemplate.value,
       owner_name: ownerName.value,
       phone: phone.value,
       username: username.value,
@@ -136,6 +140,26 @@ async function createOrganization(): Promise<void> {
               <small v-if="fieldErrors.currency">{{ fieldErrors.currency[0] }}</small>
             </label>
           </div>
+
+          <fieldset class="booking-template-options">
+            <legend>Сценарий онлайн-записи</legend>
+            <label
+              v-for="template in bookingTemplateOptions"
+              :key="template.value"
+              class="booking-template-option"
+              :class="{ 'booking-template-option--selected': bookingTemplate === template.value }"
+            >
+              <input v-model="bookingTemplate" type="radio" :value="template.value" />
+              <span>
+                <strong>{{ template.label }}</strong>
+                <small>{{ template.flow }}</small>
+                <small>{{ template.description }}</small>
+              </span>
+            </label>
+            <small v-if="fieldErrors.booking_template" class="field-error">
+              {{ fieldErrors.booking_template[0] }}
+            </small>
+          </fieldset>
 
           <div class="form-divider"><span>Владелец организации</span></div>
 
@@ -280,6 +304,59 @@ async function createOrganization(): Promise<void> {
   gap: 0.9rem;
 }
 
+.booking-template-options {
+  border: 0;
+  display: grid;
+  gap: 0.6rem;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+}
+
+.booking-template-options legend {
+  color: #354a40;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 0.45rem;
+}
+
+.booking-template-option {
+  align-items: flex-start;
+  border: 1px solid #d5dfd8;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.75rem;
+}
+
+.booking-template-option--selected {
+  background: #f2f7f3;
+  border-color: #568073;
+}
+
+.booking-template-option input {
+  accent-color: #31574e;
+  margin-top: 0.25rem;
+}
+
+.booking-template-option > span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.booking-template-option strong {
+  color: #23392d;
+  font-size: 0.85rem;
+}
+
+.booking-template-option small,
+.field-error {
+  color: #68776e;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
 .field {
   display: grid;
   gap: 0.4rem;
@@ -344,6 +421,7 @@ async function createOrganization(): Promise<void> {
 }
 
 .tenant-form > .field-row,
+.tenant-form > .booking-template-options,
 .form-divider,
 .form-message,
 .tenant-form__submit {
@@ -405,6 +483,7 @@ async function createOrganization(): Promise<void> {
   }
 
   .tenant-form > .field-row,
+  .tenant-form > .booking-template-options,
   .form-divider,
   .form-message,
   .tenant-form__submit {

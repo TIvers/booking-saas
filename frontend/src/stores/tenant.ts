@@ -1,13 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, getApiProblem, setActiveTenantSlug } from '@/api/client'
-import type { ApiResponse } from '@/api/types'
+import type { ApiResponse, BookingTemplate } from '@/api/types'
 
 export interface Tenant {
   id: number
   name: string
   slug: string
   icon_url: string | null
+  slogan: string | null
+  booking_template: BookingTemplate
   timezone: string
   currency: string
   demo_payments_enabled: boolean

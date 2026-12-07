@@ -2,19 +2,24 @@
 import { onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse, BookingSettings } from '@/api/types'
+import type { ApiResponse, BookingSettings, BookingTemplate } from '@/api/types'
+import { bookingTemplateOptions } from '@/features/booking/bookingTemplates'
 import {
   bookingLeadTimeParts,
   bookingLeadTimeUnits,
   toBookingLeadTimeMinutes,
   type BookingLeadTimeUnit,
 } from '@/composables/bookingLeadTime'
+import { useTenantStore } from '@/stores/tenant'
 
+const tenant = useTenantStore()
 const settings = reactive({
   allow_customer_rescheduling: true,
   max_customer_reschedules: 'unlimited',
   booking_lead_time_value: '3',
   booking_lead_time_unit: 'hours' as BookingLeadTimeUnit,
+  booking_template: 'service_first' as BookingTemplate,
+  active_upcoming_bookings_count: 0,
 })
 const loading = ref(false)
 const saving = ref(false)
@@ -30,6 +35,9 @@ function applySettings(data: BookingSettings): void {
   const leadTime = bookingLeadTimeParts(data.booking_lead_time_minutes)
   settings.booking_lead_time_value = String(leadTime.value)
   settings.booking_lead_time_unit = leadTime.unit
+  settings.booking_template = data.booking_template
+  settings.active_upcoming_bookings_count = data.active_upcoming_bookings_count
+  if (tenant.tenant) tenant.tenant.booking_template = data.booking_template
 }
 
 async function load(): Promise<void> {
@@ -69,6 +77,7 @@ async function save(): Promise<void> {
         ? null
         : Number(settings.max_customer_reschedules),
       booking_lead_time_minutes: bookingLeadTimeMinutes,
+      booking_template: settings.booking_template,
     })
     applySettings(response.data.data)
     notice.value = 'Настройки записи сохранены.'
@@ -96,6 +105,32 @@ onMounted(load)
     <div v-if="loading" class="state-card" role="status">Загружаем настройки…</div>
 
     <form v-else class="settings-card" @submit.prevent="save">
+      <fieldset class="settings-section">
+        <legend>Шаблон записи</legend>
+        <label class="field">
+          <span>Сценарий для клиентов</span>
+          <select
+            v-model="settings.booking_template"
+            :disabled="saving || settings.active_upcoming_bookings_count > 0"
+          >
+            <option
+              v-for="template in bookingTemplateOptions"
+              :key="template.value"
+              :value="template.value"
+            >
+              {{ template.label }} — {{ template.flow }}
+            </option>
+          </select>
+        </label>
+        <p class="settings-help">
+          {{ bookingTemplateOptions.find((template) => template.value === settings.booking_template)?.description }}
+        </p>
+        <p v-if="settings.active_upcoming_bookings_count > 0" class="settings-help">
+          Сменить шаблон можно после завершения всех будущих активных записей
+          ({{ settings.active_upcoming_bookings_count }}).
+        </p>
+      </fieldset>
+
       <fieldset class="settings-section">
         <legend>Перенос записи клиентом</legend>
         <label class="checkbox-field">
