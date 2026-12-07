@@ -102,6 +102,12 @@ class BookingController
     public function store(Request $request, CreateBookingAction $action): JsonResponse
     {
         $tenant = $request->attributes->get('tenant');
+        abort_unless(
+            $this->membership($request)->role === Role::Customer,
+            403,
+            'Создавать записи могут только клиенты.',
+        );
+
         $tenantId = (int) $tenant->getKey();
         $anyStaff = $request->boolean('any_staff');
         $anyStaffTemplate = ($tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value)

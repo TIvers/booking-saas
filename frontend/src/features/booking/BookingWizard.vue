@@ -70,6 +70,9 @@ const saveLocationPromptPreferenceKey = 'booking-location-profile-save-prompt-di
 const timezone = computed(() => tenantStore.tenant?.timezone ?? 'UTC')
 const currency = computed(() => tenantStore.tenant?.currency ?? 'USD')
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
+const bookingForbidden = computed(
+  () => authStore.isAuthenticated && authStore.role !== 'customer',
+)
 const bookingTemplate = computed<BookingTemplate>(
   () => tenantStore.tenant?.booking_template ?? 'service_first',
 )
@@ -465,6 +468,11 @@ function closeSaveLocationPrompt(): void {
 }
 
 async function confirmBooking(): Promise<void> {
+  if (bookingForbidden.value) {
+    bookingError.value = 'Владельцы и сотрудники организации не могут оформлять записи.'
+    return
+  }
+
   if (
     !selectedService.value
     || !selectedLocation.value
@@ -939,13 +947,18 @@ onMounted(loadCatalog)
 
           <p v-if="bookingError" class="inline-error" role="alert">{{ bookingError }}</p>
 
-          <div v-if="authStore.isAuthenticated" class="customer-note">
+          <div v-if="authStore.isAuthenticated && !bookingForbidden" class="customer-note">
             Запись будет создана для <strong>{{ authStore.user?.name }}</strong>
             <span>{{ authStore.user?.email }}</span>
           </div>
 
           <p v-else class="auth-hint">
-            Чтобы подтвердить запись, войдите или создайте аккаунт. Выбранные услуга и время сохранятся.
+            <template v-if="bookingForbidden">
+              Владельцы и сотрудники организации не могут оформлять записи.
+            </template>
+            <template v-else>
+              Чтобы подтвердить запись, войдите или создайте аккаунт. Выбранные услуга и время сохранятся.
+            </template>
           </p>
 
           <div class="wizard-actions">
@@ -954,11 +967,13 @@ onMounted(loadCatalog)
               v-if="authStore.isAuthenticated"
               type="button"
               class="primary-button"
-              :disabled="bookingBusy || paymentBusy"
+              :disabled="bookingBusy || paymentBusy || bookingForbidden"
               @click="confirmBooking"
             >
               {{
-                bookingBusy
+                bookingForbidden
+                  ? 'Запись недоступна'
+                  : bookingBusy
                   ? 'Создаём запись…'
                   : (selectedService?.deposit_cents ?? 0) > 0 ? 'Создать резерв и перейти к демо-оплате' : 'Подтвердить запись'
               }}

@@ -45,6 +45,33 @@ it('allows only the tenant owner to update booking policies', function () {
         ->assertForbidden();
 });
 
+it('allows only customer members to create bookings', function () {
+    $fixtures = BookingFixtures::bookable();
+    $headers = ['X-Tenant' => (string) $fixtures['tenant']->getKey()];
+    $organizationUsers = [
+        $fixtures['owner'],
+        TenantFixtures::createMember($fixtures['tenant'], role: Role::Manager),
+        TenantFixtures::createMember($fixtures['tenant'], role: Role::Staff),
+    ];
+    $booking = [
+        'staff_id' => $fixtures['staff']->getKey(),
+        'service_id' => $fixtures['service']->getKey(),
+        'starts_at' => $fixtures['starts_at']->toIso8601String(),
+    ];
+
+    foreach ($organizationUsers as $user) {
+        $this->actingAs($user)
+            ->withHeaders($headers)
+            ->postJson('/api/v1/bookings', $booking)
+            ->assertForbidden();
+    }
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($headers)
+        ->postJson('/api/v1/bookings', $booking)
+        ->assertCreated();
+});
+
 it('applies a service lead-time override instead of the tenant default', function () {
     $this->travelTo(CarbonImmutable::parse('2026-01-05 00:00:00', 'UTC'));
     $fixtures = BookingFixtures::bookable();
