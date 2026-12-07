@@ -10,8 +10,8 @@ interface ResourceDraft {
   locationId: string
   name: string
   description: string
-  hourlyRate: string
-  deposit: string
+  hourlyRate: string | number
+  deposit: string | number
 }
 
 const tenant = useTenantStore()
@@ -72,9 +72,10 @@ function edit(resource: BookableResource): void {
   notice.value = ''
 }
 
-function toCents(value: string): number | null {
-  if (!value.trim()) return null
-  const amount = Number(value)
+function toCents(value: string | number): number | null {
+  const normalized = String(value).trim()
+  if (!normalized) return null
+  const amount = Number(normalized)
   const cents = Math.round(amount * 100)
   return Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(cents) ? cents : null
 }

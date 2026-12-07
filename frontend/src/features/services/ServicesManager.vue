@@ -19,8 +19,8 @@ interface ServiceDraft {
   description: string
   duration: string
   buffer: string
-  price: string
-  deposit: string
+  price: string | number
+  deposit: string | number
   customLeadTime: boolean
   leadTimeValue: string
   leadTimeUnit: BookingLeadTimeUnit
@@ -114,9 +114,10 @@ function enableCustomLeadTime(): void {
   draft.leadTimeUnit = leadTime.unit
 }
 
-function toCents(value: string): number | null {
-  if (!value.trim()) return null
-  const amount = Number(value)
+function toCents(value: string | number): number | null {
+  const normalized = String(value).trim()
+  if (!normalized) return null
+  const amount = Number(normalized)
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : null
 }
 
