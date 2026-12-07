@@ -22,7 +22,7 @@ export function useSlots(
       const response = await api.get<ApiResponse<Slot[]>>('/slots', {
         params: {
           service_id: serviceId.value,
-          any_staff: anyStaff.value || undefined,
+          any_staff: anyStaff.value ? 1 : undefined,
           staff_id: anyStaff.value ? undefined : staffId.value,
           location_id: anyStaff.value ? locationId.value : undefined,
           date: date.value,
