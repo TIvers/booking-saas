@@ -352,6 +352,7 @@ export interface MarketplaceOrganization {
   description: string | null
   icon_url: string | null
   rating: number | null
+  directory_tags: Record<string, string[]>
   reviews_count: number
 }
 
@@ -385,6 +386,13 @@ export interface OrganizationMapData {
 export interface OrganizationIconSettings {
   icon_url: string | null
   description: string | null
+  directory_tags?: Record<string, string[]>
+  directory_tag_options?: Record<string, DirectoryTagCategory>
+}
+
+export interface DirectoryTagCategory {
+  label: string
+  options: Record<string, string>
 }
 
 export interface PublicNewsArticle {

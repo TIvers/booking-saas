@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="organization-directory-map" aria-labelledby="organization-directory-map-title">
+  <section id="organizations-map" class="organization-directory-map" aria-labelledby="organization-directory-map-title">
     <header class="organization-directory-map__heading">
       <div>
         <p class="eyebrow">НА КАРТЕ</p>
@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
     />
 
     <p class="organization-directory-map__coverage">
-      Мы на карте. Можете выбрать нужную вам организацию, которая близко к вам.
+      Организации, доступные на сайте на карте. Можете выбрать нужную вам организацию, которая близко к вам.
     </p>
   </section>
 </template>

@@ -40,6 +40,9 @@ import OrganizationReviewsView from '@/features/reviews/OrganizationReviewsView.
 import OrganizationHomeView from '@/features/organization/OrganizationHomeView.vue'
 import OrganizationPageEditor from '@/features/organization/OrganizationPageEditor.vue'
 import OrganizationChatView from '@/features/organization/OrganizationChatView.vue'
+import OrganizationDirectoryView from '@/features/marketplace/OrganizationDirectoryView.vue'
+import NewsListingView from '@/features/news/NewsListingView.vue'
+import NewsArticleView from '@/features/news/NewsArticleView.vue'
 import OrganizationOnboardingView from '@/views/OrganizationOnboardingView.vue'
 import {
   clearTenantTelegramContext,
@@ -98,6 +101,21 @@ export const router = createRouter({
       path: '/',
       name: 'home',
       component: TenantLandingView,
+    },
+    {
+      path: '/organizations',
+      name: 'directory',
+      component: OrganizationDirectoryView,
+    },
+    {
+      path: '/news',
+      name: 'news',
+      component: NewsListingView,
+    },
+    {
+      path: '/news/:articleId',
+      name: 'news-article',
+      component: NewsArticleView,
     },
     {
       path: '/profile',

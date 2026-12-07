@@ -98,10 +98,13 @@ Route::prefix('v1')
         });
 
         Route::get('/directory', [DirectoryController::class, 'index']);
+        Route::get('/directory/filter-options', [DirectoryController::class, 'filterOptions']);
         Route::get('/directory/map', [DirectoryController::class, 'map']);
         Route::get('/directory/{slug}/icon', [DirectoryController::class, 'icon'])
             ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
         Route::get('/news', [PlatformNewsController::class, 'index']);
+        Route::get('/news/{articleId}', [PlatformNewsController::class, 'show'])
+            ->whereNumber('articleId');
         Route::middleware('portal.context:customer')->prefix('customer')->group(function (): void {
             Route::post('/auth/register', [CustomerPortalController::class, 'register'])
                 ->middleware('throttle:6,1');

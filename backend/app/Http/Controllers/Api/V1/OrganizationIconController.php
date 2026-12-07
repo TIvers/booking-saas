@@ -7,12 +7,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Tenant;
+use App\Services\DirectoryTags;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -35,6 +37,12 @@ class OrganizationIconController
                     && Storage::disk('local')->exists($this->iconPath($tenant, $iconId))
                     ? $this->iconUrl($tenant, $iconId)
                     : null,
+                'directory_tags' => DirectoryTags::normalize(
+                    \is_array($tenant->settings['directory_tags'] ?? null)
+                        ? $tenant->settings['directory_tags']
+                        : null,
+                ),
+                'directory_tag_options' => DirectoryTags::options(),
             ],
         ]);
     }
@@ -106,26 +114,47 @@ class OrganizationIconController
     {
         $tenant = $this->tenant($request);
         $this->ensureOwner($request, $tenant);
-        $data = $request->validate([
-            'description' => ['present', 'nullable', 'string', 'max:500'],
-        ]);
-        $description = trim((string) ($data['description'] ?? ''));
+        $rules = [
+            'description' => ['sometimes', 'present', 'nullable', 'string', 'max:500'],
+            'directory_tags' => ['sometimes', 'array:'.implode(',', array_keys(DirectoryTags::options()))],
+        ];
+        foreach (DirectoryTags::options() as $key => $category) {
+            $rules["directory_tags.{$key}"] = ['sometimes', 'array', 'max:3'];
+            $rules["directory_tags.{$key}.*"] = ['string', Rule::in(array_keys($category['options']))];
+        }
+        $data = $request->validate($rules);
+        $description = array_key_exists('description', $data)
+            ? trim((string) ($data['description'] ?? ''))
+            : null;
 
-        $savedDescription = DB::transaction(function () use ($tenant, $description): ?string {
+        $savedSettings = DB::transaction(function () use ($tenant, $description, $data): array {
             $lockedTenant = Tenant::query()->lockForUpdate()->findOrFail($tenant->getKey());
             $settings = $lockedTenant->settings ?? [];
-            if ($description === '') {
-                unset($settings['description']);
-            } else {
-                $settings['description'] = $description;
+            if ($description !== null) {
+                if ($description === '') {
+                    unset($settings['description']);
+                } else {
+                    $settings['description'] = $description;
+                }
+            }
+            if (array_key_exists('directory_tags', $data)) {
+                $settings['directory_tags'] = DirectoryTags::normalize($data['directory_tags']);
             }
             $lockedTenant->settings = $settings;
             $lockedTenant->save();
 
-            return $description === '' ? null : $description;
+            return $settings;
         });
 
-        return response()->json(['data' => ['description' => $savedDescription]]);
+        return response()->json(['data' => [
+            'description' => $savedSettings['description'] ?? null,
+            'directory_tags' => DirectoryTags::normalize(
+                \is_array($savedSettings['directory_tags'] ?? null)
+                    ? $savedSettings['directory_tags']
+                    : null,
+            ),
+            'directory_tag_options' => DirectoryTags::options(),
+        ]]);
     }
 
     public function destroy(Request $request): JsonResponse

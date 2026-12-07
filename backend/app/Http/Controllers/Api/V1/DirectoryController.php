@@ -7,21 +7,24 @@ namespace App\Http\Controllers\Api\V1;
 use App\Models\Location;
 use App\Models\OrganizationReview;
 use App\Models\Tenant;
+use App\Services\DirectoryTags;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DirectoryController
 {
     private const MAP_MARKER_LIMIT = 100;
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $filters = DirectoryTags::validateFilters($request->query());
         try {
-            $organizations = DB::transaction(function (): array {
+            $organizations = DB::transaction(function () use ($filters): array {
                 $organizations = [];
                 $directory = DB::table('tenant_slug_directory')->orderBy('slug')->get(['tenant_id', 'slug']);
 
@@ -40,6 +43,14 @@ class DirectoryController
                     }
 
                     app()->instance('currentTenant', $tenant);
+                    $directoryTags = DirectoryTags::normalize(
+                        \is_array($tenant->settings['directory_tags'] ?? null)
+                            ? $tenant->settings['directory_tags']
+                            : null,
+                    );
+                    if (! DirectoryTags::matches($directoryTags, $filters)) {
+                        continue;
+                    }
                     $rating = OrganizationReview::query()
                         ->selectRaw('COUNT(*) AS count, AVG(rating) AS average')
                         ->first();
@@ -52,6 +63,7 @@ class DirectoryController
                             ? $tenant->settings['description']
                             : null,
                         'icon_url' => $this->iconUrl($entry->slug, $tenant->settings['directory_icon_id'] ?? null),
+                        'directory_tags' => $directoryTags,
                         'reviews_count' => (int) ($rating?->count ?? 0),
                         'rating' => $rating?->average === null ? null : round((float) $rating->average, 1),
                     ];
@@ -64,6 +76,11 @@ class DirectoryController
         }
 
         return response()->json(['data' => $organizations]);
+    }
+
+    public function filterOptions(): JsonResponse
+    {
+        return response()->json(['data' => DirectoryTags::options()]);
     }
 
     public function map(): JsonResponse

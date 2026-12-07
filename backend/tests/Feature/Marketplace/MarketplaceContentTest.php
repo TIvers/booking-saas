@@ -7,8 +7,8 @@ use App\Enums\Role;
 use App\Models\Location;
 use App\Models\PlatformUser;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\BookingFixtures;
 use Tests\Support\TenantFixtures;
@@ -145,6 +145,43 @@ it('allows only an organization owner to manage its public directory icon', func
     $this->get($iconUrl)->assertNotFound();
 });
 
+it('lets owners choose up to three directory filters per category and filters public results', function () {
+    $target = TenantFixtures::createTenant('directory-tags-target');
+    $targetOwner = TenantFixtures::createMember($target, ['username' => 'directory-tags-owner']);
+    $other = TenantFixtures::createTenant('directory-tags-other');
+    TenantFixtures::activate($target);
+
+    $this->actingAs($targetOwner)
+        ->withHeader('X-Tenant-Slug', $target->slug)
+        ->putJson('/api/v1/manage/organization-icon', [
+            'directory_tags' => [
+                'service_types' => ['beauty', 'health'],
+                'service_formats' => ['online'],
+                'audiences' => ['women'],
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.directory_tags.service_types.0', 'beauty');
+
+    $directory = $this->getJson('/api/v1/directory?'.http_build_query([
+        'filters' => ['service_types' => ['beauty']],
+    ]))
+        ->assertOk()
+        ->json('data');
+    expect(collect($directory)->pluck('slug')->all())->toContain($target->slug)
+        ->and(collect($directory)->pluck('slug')->all())->not->toContain($other->slug);
+
+    $this->actingAs($targetOwner)
+        ->withHeader('X-Tenant-Slug', $target->slug)
+        ->putJson('/api/v1/manage/organization-icon', [
+            'directory_tags' => [
+                'service_types' => ['beauty', 'health', 'fitness', 'auto'],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('directory_tags.service_types');
+});
+
 it('allows a registered member to update one organization review', function () {
     $fixtures = BookingFixtures::bookable();
     $headers = ['X-Tenant-Slug' => $fixtures['tenant']->slug];
@@ -192,6 +229,21 @@ it('lets platform operators publish news for the public home page', function () 
     $this->getJson('/api/v1/news')
         ->assertOk()
         ->assertJsonPath('data.0.title', 'Platform update');
+
+    $articleId = $this->getJson('/api/v1/news')->json('data.0.id');
+    $this->getJson('/api/v1/news/'.$articleId)
+        ->assertOk()
+        ->assertJsonPath('data.body', 'A new feature is now available.');
+
+    $draft = $this->actingAs($operator, 'platform')
+        ->postJson('/api/v1/platform/news', [
+            'title' => 'Unpublished draft',
+            'body' => 'This article is not public yet.',
+            'published' => false,
+        ])
+        ->assertCreated()
+        ->json('data');
+    $this->getJson('/api/v1/news/'.$draft['id'])->assertNotFound();
 });
 
 it('allows a registered user to publish one review about the platform', function () {

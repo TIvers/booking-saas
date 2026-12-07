@@ -36,6 +36,8 @@ const editingPlatformReview = ref(false)
 const successMessage = ref('')
 const auth = useAuthStore()
 const activeMainTheme = ref(getSavedSiteTheme())
+const featuredOrganizations = computed(() => organizations.value.slice(0, 3))
+const latestNews = computed(() => news.value.slice(0, 2))
 const isGlobalCustomer = computed(
   () => auth.user?.account_type === 'customer' && auth.role === 'customer',
 )
@@ -226,8 +228,9 @@ onMounted(load)
 
       <p v-if="loading && !organizations.length" class="state-card" role="status">Загружаем организации…</p>
       <p v-else-if="!organizations.length" class="state-card">Организации пока не подключены.</p>
-      <div v-else class="organization-grid">
-        <article v-for="organization in organizations" :key="organization.id" class="organization-card">
+      <template v-else>
+        <div class="organization-grid">
+        <article v-for="organization in featuredOrganizations" :key="organization.id" class="organization-card">
           <RouterLink
             class="organization-card__main"
             :to="{ name: 'organization-home', params: { tenantSlug: organization.slug } }"
@@ -263,7 +266,11 @@ onMounted(load)
             <span aria-hidden="true">→</span>
           </RouterLink>
         </article>
-      </div>
+        </div>
+        <RouterLink class="section-more" :to="{ name: 'directory' }">
+          Смотреть все организации <span aria-hidden="true">→</span>
+        </RouterLink>
+      </template>
     </section>
 
     <section id="news" class="marketplace-section">
@@ -272,15 +279,22 @@ onMounted(load)
           <p class="eyebrow">ОБНОВЛЕНИЯ</p>
           <h2>Новости платформы</h2>
         </div>
-        <span class="section-note">Публикации команды сервиса</span>
+        <RouterLink class="section-more" :to="{ name: 'news' }">Все новости <span aria-hidden="true">→</span></RouterLink>
       </div>
       <p v-if="newsError" class="page-error" role="alert">{{ newsError }}</p>
       <p v-if="!news.length && !newsError" class="state-card">Новости появятся здесь.</p>
-      <div v-if="news.length" class="news-list">
-        <article v-for="article in news" :key="article.id" class="news-card">
+      <div v-if="latestNews.length" class="news-list">
+        <article v-for="article in latestNews" :key="article.id" class="news-card">
           <time>{{ formatDate(article.published_at) }}</time>
-          <h3>{{ article.title }}</h3>
-          <p>{{ article.body }}</p>
+          <h3>
+            <RouterLink :to="{ name: 'news-article', params: { articleId: article.id } }">
+              {{ article.title }}
+            </RouterLink>
+          </h3>
+          <p>{{ article.body.length > 260 ? `${article.body.slice(0, 260).trimEnd()}…` : article.body }}</p>
+          <RouterLink class="news-card__more" :to="{ name: 'news-article', params: { articleId: article.id } }">
+            Читать полностью
+          </RouterLink>
         </article>
       </div>
     </section>
@@ -411,6 +425,8 @@ onMounted(load)
 .section-heading { align-items: end; display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; }
 .section-heading h2,.platform-reviews h2 { color: #1b3026; font-size: clamp(1.35rem,3vw,1.8rem); margin: 0; }
 .section-count,.section-note { color: #66776c; font-size: .85rem; }
+.section-more { color: var(--theme-primary); font-size: .86rem; font-weight: 750; text-decoration: none; }
+.section-more:hover,.news-card__more:hover { text-decoration: underline; }
 .organization-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,21rem),1fr)); }
 .organization-card { background: #fff; border: 1px solid #e4ebe5; border-radius: 1rem; display: grid; gap: .9rem; padding: 1rem; }
 .organization-card__main { align-items: center; color: inherit; display: flex; gap: .85rem; text-decoration: none; }
@@ -430,6 +446,8 @@ onMounted(load)
 .news-card { background: #fff; border: 1px solid #e4ebe5; border-inline-start: 3px solid #66887b; border-radius: .8rem; padding: 1rem; }
 .news-card time,.review-card time { color: #829087; font-size: .78rem; }
 .news-card h3 { color: #263d31; font-size: 1.05rem; margin: .4rem 0; }
+.news-card h3 a { color: inherit; text-decoration: none; }
+.news-card__more { color: var(--theme-primary); display: inline-block; font-size: .82rem; font-weight: 700; margin-top: .6rem; text-decoration: none; }
 .news-card p,.review-card p { color: #53645a; line-height: 1.55; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .platform-reviews { background: #fff; border: 1px solid #e4ebe5; border-radius: 1.1rem; display: grid; gap: 1rem; padding: clamp(1rem,3vw,1.5rem); }
 .platform-reviews__intro { display: grid; gap: .4rem; }

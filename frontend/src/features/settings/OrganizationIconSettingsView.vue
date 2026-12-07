@@ -3,11 +3,13 @@ import { onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
-import type { ApiResponse, OrganizationIconSettings } from '@/api/types'
+import type { ApiResponse, DirectoryTagCategory, OrganizationIconSettings } from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
 
 const iconUrl = ref<string | null>(null)
 const description = ref('')
+const directoryTags = ref<Record<string, string[]>>({})
+const directoryTagOptions = ref<Record<string, DirectoryTagCategory>>({})
 const tenant = useTenantStore()
 const loading = ref(true)
 const saving = ref(false)
@@ -24,6 +26,8 @@ async function load(): Promise<void> {
     const response = await api.get<ApiResponse<OrganizationIconSettings>>('/manage/organization-icon')
     iconUrl.value = response.data.data.icon_url
     description.value = response.data.data.description ?? ''
+    directoryTags.value = response.data.data.directory_tags ?? {}
+    directoryTagOptions.value = response.data.data.directory_tag_options ?? {}
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось загрузить иконку организации.').message
   } finally {
@@ -68,9 +72,13 @@ async function saveDescription(): Promise<void> {
   try {
     const response = await api.put<ApiResponse<OrganizationIconSettings>>(
       '/manage/organization-icon',
-      { description: description.value },
+      {
+        description: description.value,
+        directory_tags: directoryTags.value,
+      },
     )
     description.value = response.data.data.description ?? ''
+    directoryTags.value = response.data.data.directory_tags ?? directoryTags.value
     notice.value = 'Описание организации обновлено.'
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось сохранить описание организации.').message
@@ -154,6 +162,30 @@ onMounted(load)
           Сохранить описание
         </BaseButton>
       </form>
+
+      <form class="directory-tags-form" @submit.prevent="saveDescription">
+        <div>
+          <h3>Как клиенты могут найти организацию</h3>
+          <p class="settings-help">
+            Выберите до 3 вариантов в каждой категории. Они появятся в фильтрах каталога организаций.
+          </p>
+        </div>
+        <fieldset v-for="(category, categoryKey) in directoryTagOptions" :key="categoryKey" class="tag-category">
+          <legend>{{ category.label }} <small>до 3</small></legend>
+          <label v-for="(label, value) in category.options" :key="value" class="tag-option">
+            <input
+              v-model="directoryTags[categoryKey]"
+              type="checkbox"
+              :value="value"
+              :disabled="(directoryTags[categoryKey]?.length ?? 0) >= 3 && !directoryTags[categoryKey]?.includes(value)"
+            >
+            <span>{{ label }}</span>
+          </label>
+        </fieldset>
+        <BaseButton type="submit" :loading="savingDescription" :disabled="savingDescription">
+          Сохранить описание и категории
+        </BaseButton>
+      </form>
     </div>
   </section>
 </template>
@@ -171,6 +203,14 @@ onMounted(load)
 .upload-button:focus-visible { outline: 2px solid #31574e; outline-offset: 3px; }
 .upload-button:disabled { cursor: wait; opacity: .7; }
 .description-form { border-top: 1px solid #e6ece6; display: grid; gap: .55rem; padding-top: 1rem; }
+.directory-tags-form { border-top: 1px solid #e6ece6; display: grid; gap: .9rem; padding-top: 1rem; }
+.directory-tags-form h3 { color: #23392d; font-size: 1rem; margin: 0; }
+.tag-category { border: 0; display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; }
+.tag-category legend { color: #23392d; font-size: .9rem; font-weight: 750; margin-bottom: .5rem; width: 100%; }
+.tag-category legend small { color: #758078; font-size: .75rem; font-weight: 500; }
+.tag-option { align-items: center; background: #f1f5f1; border: 1px solid #e2eae2; border-radius: 999px; color: #53645a; cursor: pointer; display: inline-flex; font-size: .82rem; gap: .4rem; padding: .4rem .65rem; }
+.tag-option input { accent-color: #31574e; margin: 0; }
+.tag-option:has(input:disabled) { cursor: not-allowed; opacity: .6; }
 .description-form label { color: #23392d; font-size: .9rem; font-weight: 700; }
 .description-form textarea { border: 1px solid #d5dfd7; border-radius: .65rem; color: #23392d; font: inherit; min-height: 6rem; padding: .7rem; resize: vertical; }
 .message { border-radius: .65rem; font-size: .83rem; margin: 0; padding: .7rem .85rem; }

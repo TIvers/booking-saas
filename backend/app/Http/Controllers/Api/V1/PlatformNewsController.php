@@ -17,10 +17,20 @@ class PlatformNewsController
             ->where('published_at', '<=', now())
             ->latest('published_at')
             ->latest('id')
-            ->limit(20)
+            ->limit(100)
             ->get();
 
         return response()->json(['data' => $news->map(fn (PlatformNews $article): array => $this->payload($article))->all()]);
+    }
+
+    public function show(int $articleId): JsonResponse
+    {
+        $article = PlatformNews::query()
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now())
+            ->findOrFail($articleId);
+
+        return response()->json(['data' => $this->payload($article)]);
     }
 
     public function manageIndex(): JsonResponse
