@@ -18,7 +18,7 @@ class CreateDemoPaymentAction
     {
         return DB::transaction(function () use ($booking): Payment {
             $booking = Booking::query()
-                ->with('service')
+                ->with(['service', 'resource'])
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
 
@@ -30,10 +30,15 @@ class CreateDemoPaymentAction
                 abort(410, 'The booking reservation has expired.');
             }
 
-            $amountCents = (int) $booking->service->deposit_cents;
+            $amountCents = (int) (
+                $booking->deposit_cents
+                ?? $booking->service?->deposit_cents
+                ?? $booking->resource?->deposit_cents
+                ?? 0
+            );
 
             if ($amountCents <= 0) {
-                abort(422, 'This service does not require a deposit.');
+                abort(422, 'This booking does not require a deposit.');
             }
 
             $payment = Payment::query()

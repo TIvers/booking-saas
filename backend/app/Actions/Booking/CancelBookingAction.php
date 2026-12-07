@@ -24,10 +24,10 @@ class CancelBookingAction
         bool $customerInitiated,
         ?int $actorUserId = null,
         ?string $reason = null,
-    ): array
-    {
+    ): array {
         return DB::transaction(function () use ($booking, $customerInitiated, $actorUserId, $reason): array {
             $booking = Booking::query()
+                ->with(['service', 'resource'])
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
 
@@ -53,7 +53,10 @@ class CancelBookingAction
                 );
 
             $retainedDeposit = $isLateCustomerCancellation
-                ? min((int) $booking->service->deposit_cents, $paidAmount)
+                ? min(
+                    (int) ($booking->deposit_cents ?? $booking->service?->deposit_cents ?? $booking->resource?->deposit_cents ?? 0),
+                    $paidAmount,
+                )
                 : 0;
 
             $booking->status = BookingStatus::Cancelled;

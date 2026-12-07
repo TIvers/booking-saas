@@ -8,6 +8,7 @@ use App\Actions\Booking\CancelBookingAction;
 use App\Actions\Booking\CompleteBookingAction;
 use App\Actions\Booking\ConfirmBookingAction;
 use App\Actions\Booking\CreateBookingAction;
+use App\Actions\Booking\CreateResourceBookingAction;
 use App\Actions\Booking\RescheduleBookingAction;
 use App\Actions\Payment\RefundPaymentAction;
 use App\Enums\BookingStatus;
@@ -16,6 +17,7 @@ use App\Enums\Role;
 use App\Exceptions\SlotAlreadyTakenException;
 use App\Models\Booking;
 use App\Models\Membership;
+use App\Models\Resource;
 use App\Models\Service;
 use App\Models\Staff;
 use Carbon\CarbonImmutable;
@@ -42,7 +44,7 @@ class BookingController
             ]);
         }
 
-        $relations = ['service', 'staff.location', 'customer'];
+        $relations = ['service', 'staff.location', 'resource.location', 'customer'];
         if ($membership->role !== Role::Staff) {
             $relations[] = 'changes.actor:id,name';
         }
@@ -99,8 +101,11 @@ class BookingController
         ]);
     }
 
-    public function store(Request $request, CreateBookingAction $action): JsonResponse
-    {
+    public function store(
+        Request $request,
+        CreateBookingAction $action,
+        CreateResourceBookingAction $resourceAction,
+    ): JsonResponse {
         $tenant = $request->attributes->get('tenant');
         abort_unless(
             $this->membership($request)->role === Role::Customer,
@@ -109,8 +114,43 @@ class BookingController
         );
 
         $tenantId = (int) $tenant->getKey();
+        $bookingTemplate = $tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value;
+        if ($bookingTemplate === BookingTemplate::ResourceFirst->value) {
+            $data = $request->validate([
+                'resource_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('resources', 'id')
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true),
+                ],
+                'duration_min' => ['required', 'integer', 'between:30,1440'],
+                'starts_at' => $this->startsAtRules(),
+                'staff_id' => ['prohibited'],
+                'service_id' => ['prohibited'],
+                'location_id' => ['prohibited'],
+                'any_staff' => ['prohibited'],
+            ]);
+            if ($data['duration_min'] % 30 !== 0) {
+                throw ValidationException::withMessages([
+                    'duration_min' => ['Длительность должна быть кратна 30 минутам.'],
+                ]);
+            }
+
+            $booking = $resourceAction->execute(
+                $request->user(),
+                Resource::query()->findOrFail($data['resource_id']),
+                CarbonImmutable::parse($data['starts_at'])->utc(),
+                (int) $data['duration_min'],
+            );
+
+            return response()->json([
+                'data' => $this->withRelations($booking, $this->membership($request)->role),
+            ], 201);
+        }
+
         $anyStaff = $request->boolean('any_staff');
-        $anyStaffTemplate = ($tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value)
+        $anyStaffTemplate = $bookingTemplate
             === BookingTemplate::AnyAvailable->value;
         if ($anyStaff !== $anyStaffTemplate) {
             throw ValidationException::withMessages([
@@ -350,7 +390,7 @@ class BookingController
 
     private function withRelations(Booking $booking, Role $viewerRole): Booking
     {
-        $relations = ['service', 'staff.location', 'customer'];
+        $relations = ['service', 'staff.location', 'resource.location', 'customer'];
         $relations[] = 'payment.disputes';
         if ($viewerRole !== Role::Staff) {
             $relations[] = 'changes.actor:id,name';

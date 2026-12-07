@@ -29,7 +29,9 @@ export function getBookingTimer(booking: BookingRecord, now = Date.now()): Booki
 
   if (booking.status !== 'confirmed') return null
 
-  const expectedEnd = startsAt + booking.service.duration_min * 60_000
+  const expectedEnd = booking.resource
+    ? Date.parse(booking.ends_at)
+    : startsAt + (booking.service?.duration_min ?? 0) * 60_000
   const timeToEnd = expectedEnd - now
   if (timeToEnd >= 0) {
     return { label: `До конца ${Math.ceil(timeToEnd / 60_000)} мин`, state: 'running' }

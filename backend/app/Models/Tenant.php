@@ -58,6 +58,11 @@ class Tenant extends Model
         return $this->hasMany(Service::class);
     }
 
+    public function resources(): HasMany
+    {
+        return $this->hasMany(Resource::class);
+    }
+
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);

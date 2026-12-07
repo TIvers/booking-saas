@@ -1,4 +1,5 @@
 import type { BookingChange, BookingRecord } from '@/api/types'
+import { getBookingTimezone } from '@/composables/bookingDisplay'
 import { formatSlotDateTime } from '@/composables/useTimezone'
 
 export function getRescheduleChanges(booking: BookingRecord): BookingChange[] {
@@ -8,7 +9,7 @@ export function getRescheduleChanges(booking: BookingRecord): BookingChange[] {
 }
 
 export function rescheduleHistoryTooltip(booking: BookingRecord): string {
-  const timezone = booking.staff.location.timezone
+  const timezone = getBookingTimezone(booking)
 
   return getRescheduleChanges(booking)
     .map((change, index) => {

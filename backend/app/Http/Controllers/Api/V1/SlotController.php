@@ -25,7 +25,14 @@ class SlotController
         }
 
         $anyStaff = $request->boolean('any_staff');
-        $anyStaffTemplate = ($tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value)
+        $bookingTemplate = $tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value;
+        if ($bookingTemplate === BookingTemplate::ResourceFirst->value) {
+            throw ValidationException::withMessages([
+                'resource_id' => ['Для бронирования ресурса используйте его endpoint доступности.'],
+            ]);
+        }
+
+        $anyStaffTemplate = $bookingTemplate
             === BookingTemplate::AnyAvailable->value;
         if ($anyStaff !== $anyStaffTemplate) {
             throw ValidationException::withMessages([

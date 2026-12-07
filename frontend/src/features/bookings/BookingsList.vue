@@ -6,9 +6,16 @@ import type {
   ApiResponse,
   BookingRecord,
   PaginatedMeta,
+  ResourceAvailability,
   Slot,
 } from '@/api/types'
 import { getBookingTimer } from '@/composables/bookingTimer'
+import {
+  getBookingPlace,
+  getBookingPriceCents,
+  getBookingTimezone,
+  getBookingTitle,
+} from '@/composables/bookingDisplay'
 import { getRescheduleChanges, rescheduleHistoryTooltip } from '@/composables/rescheduleHistory'
 import { dateInTimezone, formatMoney, formatSlotDateTime, formatSlotTime } from '@/composables/useTimezone'
 import { useAuthStore } from '@/stores/auth'
@@ -151,7 +158,7 @@ function openReschedule(booking: BookingRecord): void {
   rescheduleTarget.value = booking
   rescheduleReason.value = ''
   rescheduleDate.value = dateInTimezone(
-    booking.staff.location.timezone,
+    getBookingTimezone(booking, tenant.tenant?.timezone ?? 'UTC'),
     new Date(booking.starts_at),
   )
   rescheduleSlots.value = []
@@ -167,14 +174,32 @@ async function loadRescheduleSlots(): Promise<void> {
   actionError.value = ''
 
   try {
-    const response = await api.get<ApiResponse<Slot[]>>('/slots', {
-      params: {
-        service_id: rescheduleTarget.value.service.id,
-        staff_id: rescheduleTarget.value.staff.id,
-        date: rescheduleDate.value,
-      },
-    })
-    rescheduleSlots.value = response.data.data
+    if (rescheduleTarget.value.resource) {
+      const durationMinutes = Math.round(
+        (Date.parse(rescheduleTarget.value.ends_at) - Date.parse(rescheduleTarget.value.starts_at)) / 60_000,
+      )
+      const response = await api.get<ApiResponse<ResourceAvailability>>(
+        `/resources/${rescheduleTarget.value.resource.id}/availability`,
+        {
+          params: {
+            date: rescheduleDate.value,
+            duration_min: durationMinutes,
+          },
+        },
+      )
+      rescheduleSlots.value = response.data.data.slots
+    } else if (rescheduleTarget.value.service && rescheduleTarget.value.staff) {
+      const response = await api.get<ApiResponse<Slot[]>>('/slots', {
+        params: {
+          service_id: rescheduleTarget.value.service.id,
+          staff_id: rescheduleTarget.value.staff.id,
+          date: rescheduleDate.value,
+        },
+      })
+      rescheduleSlots.value = response.data.data
+    } else {
+      throw new Error('В бронировании не указаны ресурс или услуга со специалистом.')
+    }
     searchedRescheduleSlots.value = true
     selectedSlot.value = null
   } catch (requestError) {
@@ -266,7 +291,7 @@ onBeforeUnmount(() => {
     <div v-else class="booking-list">
       <article v-for="booking in bookings" :key="booking.id" class="booking-card">
         <div class="booking-card__date">
-          <strong>{{ formatSlotDateTime(booking.starts_at, booking.staff.location.timezone) }}</strong>
+          <strong>{{ formatSlotDateTime(booking.starts_at, getBookingTimezone(booking, tenant.tenant?.timezone ?? 'UTC')) }}</strong>
           <span class="status-chip" :class="`status-chip--${booking.status}`">
             {{ statusLabel(booking.status) }}
           </span>
@@ -286,11 +311,11 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <div class="booking-card__details">
-          <strong>{{ booking.service.name }}</strong>
+          <strong>{{ getBookingTitle(booking) }}</strong>
           <span>
             {{ booking.customer.name }}<template v-if="booking.customer.email"> · {{ booking.customer.email }}</template>
           </span>
-          <span>{{ booking.staff.display_name }} · {{ booking.staff.location.name }}</span>
+          <span>{{ getBookingPlace(booking) }}</span>
         </div>
         <div
           v-if="booking.changes?.some((change) => change.action === 'cancelled' && change.reason)"
@@ -306,7 +331,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="booking-card__price">
-          {{ formatMoney(booking.service.price_cents, tenant.tenant?.currency ?? 'USD') }}
+          {{ formatMoney(getBookingPriceCents(booking), tenant.tenant?.currency ?? 'USD') }}
         </div>
         <div class="booking-card__actions">
           <BaseButton
@@ -359,7 +384,7 @@ onBeforeUnmount(() => {
         <h3 id="cancel-title">Отменить запись?</h3>
         <p>
           {{ cancelTarget.customer.name }} ·
-          {{ formatSlotDateTime(cancelTarget.starts_at, cancelTarget.staff.location.timezone) }}
+          {{ formatSlotDateTime(cancelTarget.starts_at, getBookingTimezone(cancelTarget, tenant.tenant?.timezone ?? 'UTC')) }}
         </p>
         <label class="field">
           <span>Причина (необязательно)</span>
@@ -379,7 +404,7 @@ onBeforeUnmount(() => {
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="complete-title">
         <h3 id="complete-title">Завершить запись?</h3>
         <p>
-          {{ completionTarget.service.name }} · {{ completionTarget.customer.name }}
+          {{ getBookingTitle(completionTarget) }} · {{ completionTarget.customer.name }}
         </p>
         <p v-if="actionError" class="message message--error" role="alert">{{ actionError }}</p>
         <div class="modal-actions">
@@ -394,13 +419,13 @@ onBeforeUnmount(() => {
     <div v-if="rescheduleTarget" class="modal-backdrop" @click.self="rescheduleTarget = null">
       <section class="modal-card reschedule-card" role="dialog" aria-modal="true" aria-labelledby="reschedule-title">
         <h3 id="reschedule-title">Перенести запись</h3>
-        <p>{{ rescheduleTarget.service.name }} · {{ rescheduleTarget.customer.name }}</p>
+        <p>{{ getBookingTitle(rescheduleTarget) }} · {{ rescheduleTarget.customer.name }}</p>
         <label class="field">
           <span>Новая дата</span>
           <input
             v-model="rescheduleDate"
             type="date"
-            :min="dateInTimezone(rescheduleTarget.staff.location.timezone)"
+            :min="dateInTimezone(getBookingTimezone(rescheduleTarget, tenant.tenant?.timezone ?? 'UTC'))"
             @change="searchedRescheduleSlots = false; rescheduleSlots = []; selectedSlot = null"
           />
         </label>
@@ -421,7 +446,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-selected': selectedSlot?.starts_at === slot.starts_at }"
             @click="selectedSlot = slot"
           >
-            {{ formatSlotTime(slot.starts_at, rescheduleTarget.staff.location.timezone) }}
+            {{ formatSlotTime(slot.starts_at, getBookingTimezone(rescheduleTarget, tenant.tenant?.timezone ?? 'UTC')) }}
           </button>
         </div>
         <p v-if="actionError" class="message message--error" role="alert">{{ actionError }}</p>

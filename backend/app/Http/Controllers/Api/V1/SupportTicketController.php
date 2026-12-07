@@ -30,7 +30,7 @@ class SupportTicketController
     {
         return response()->json([
             'data' => $this->visibleTicketsQuery($request)
-                ->with('booking.service')
+                ->with(['booking.service', 'booking.resource'])
                 ->withCount('unreadMessages')
                 ->latest()
                 ->limit(100)
@@ -91,7 +91,9 @@ class SupportTicketController
             return $ticket;
         });
 
-        return response()->json(['data' => $this->payload($ticket->load('booking.service'))], 201);
+        return response()->json([
+            'data' => $this->payload($ticket->load(['booking.service', 'booking.resource'])),
+        ], 201);
     }
 
     public function show(Request $request, int $ticketId): JsonResponse
@@ -119,7 +121,7 @@ class SupportTicketController
             'user',
             (int) $request->user()->getAuthIdentifier(),
         );
-        $ticket->load('booking.service');
+        $ticket->load(['booking.service', 'booking.resource']);
 
         return response()->json(['data' => $this->payload($ticket, true, $newMessageIds)]);
     }
@@ -153,7 +155,9 @@ class SupportTicketController
             );
         });
 
-        return response()->json(['data' => $this->payload($ticket->fresh()->load('booking.service'), true)]);
+        return response()->json([
+            'data' => $this->payload($ticket->fresh()->load(['booking.service', 'booking.resource']), true),
+        ]);
     }
 
     public function attachment(Request $request, int $attachmentId): StreamedResponse
@@ -238,7 +242,8 @@ class SupportTicketController
             'resolution' => $ticket->resolution,
             'booking' => $ticket->booking === null ? null : [
                 'id' => (int) $ticket->booking->getKey(),
-                'service_name' => $ticket->booking->service?->name,
+                'service_name' => $ticket->booking->resource?->name
+                    ?? $ticket->booking->service?->name,
             ],
             'created_at' => $ticket->created_at?->toIso8601String(),
             'updated_at' => $ticket->updated_at?->toIso8601String(),

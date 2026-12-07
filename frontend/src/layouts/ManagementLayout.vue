@@ -34,6 +34,7 @@ const isOrganizationPageEditor = computed(() => route.name === 'manage-organizat
       <RouterLink :to="{ name: 'manage-business-schedule', params: { tenantSlug: tenantStore.slug ?? '' } }">График заведения</RouterLink>
       <RouterLink :to="{ name: 'manage-schedule', params: { tenantSlug: tenantStore.slug ?? '' } }">Расписание</RouterLink>
       <RouterLink :to="{ name: 'manage-services', params: { tenantSlug: tenantStore.slug ?? '' } }">Услуги</RouterLink>
+      <RouterLink :to="{ name: 'manage-resources', params: { tenantSlug: tenantStore.slug ?? '' } }">Ресурсы</RouterLink>
       <RouterLink :to="{ name: 'manage-staff', params: { tenantSlug: tenantStore.slug ?? '' } }">Команда</RouterLink>
       <RouterLink :to="{ name: 'manage-locations', params: { tenantSlug: tenantStore.slug ?? '' } }">Филиалы</RouterLink>
       <RouterLink :to="{ name: 'manage-client-chats', params: { tenantSlug: tenantStore.slug ?? '' } }">

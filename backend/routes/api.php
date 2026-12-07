@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\V1\PlatformSupportController;
 use App\Http\Controllers\Api\V1\PlatformTenantController;
 use App\Http\Controllers\Api\V1\RefundPaymentController;
 use App\Http\Controllers\Api\V1\ResolveDisputeController;
+use App\Http\Controllers\Api\V1\ResourceController;
 use App\Http\Controllers\Api\V1\ReviewPaymentAccountController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ServiceController;
@@ -220,6 +221,8 @@ Route::prefix('v1')
         Route::get('/staff', [StaffController::class, 'index']);
         Route::get('/staff/{staff}', [StaffController::class, 'show']);
         Route::get('/slots', [SlotController::class, 'index']);
+        Route::get('/resources', [ResourceController::class, 'index']);
+        Route::get('/resources/{resource}/availability', [ResourceController::class, 'availability']);
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);
@@ -302,6 +305,11 @@ Route::prefix('v1')
             Route::post('/services', [ServiceController::class, 'store']);
             Route::patch('/services/{service}', [ServiceController::class, 'update']);
             Route::delete('/services/{service}', [ServiceController::class, 'destroy']);
+
+            Route::get('/manage/resources', [ResourceController::class, 'manageIndex']);
+            Route::post('/resources', [ResourceController::class, 'store']);
+            Route::patch('/resources/{resource}', [ResourceController::class, 'update']);
+            Route::delete('/resources/{resource}', [ResourceController::class, 'destroy']);
 
             Route::post('/staff', [StaffController::class, 'store']);
             Route::patch('/staff/{staff}', [StaffController::class, 'update']);

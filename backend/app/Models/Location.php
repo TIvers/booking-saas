@@ -35,6 +35,11 @@ class Location extends Model
         return $this->hasMany(Staff::class);
     }
 
+    public function resources(): HasMany
+    {
+        return $this->hasMany(Resource::class);
+    }
+
     public function workSchedules(): HasMany
     {
         return $this->hasMany(LocationWorkSchedule::class);

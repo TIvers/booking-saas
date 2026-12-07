@@ -424,7 +424,7 @@ class CustomerPortalController
                 app()->instance('currentTenant', $tenant);
 
                 $tenantBookings = Booking::query()
-                    ->with(['service', 'staff.location'])
+                    ->with(['service', 'staff.location', 'resource.location'])
                     ->where('customer_id', $user->getAuthIdentifier())
                     ->get();
 
@@ -433,10 +433,13 @@ class CustomerPortalController
                         'id' => (int) $booking->getKey(),
                         'organization_name' => $tenant->name,
                         'organization_slug' => $entry->slug,
-                        'service_name' => $booking->service?->name,
+                        'service_name' => $booking->resource?->name ?? $booking->service?->name,
                         'staff_name' => $booking->staff?->display_name,
-                        'location_name' => $booking->staff?->location?->name,
-                        'timezone' => $booking->staff?->location?->timezone ?? $tenant->timezone,
+                        'location_name' => $booking->resource?->location?->name
+                            ?? $booking->staff?->location?->name,
+                        'timezone' => $booking->resource?->location?->timezone
+                            ?? $booking->staff?->location?->timezone
+                            ?? $tenant->timezone,
                         'starts_at' => $booking->starts_at?->toIso8601String(),
                         'ends_at' => $booking->ends_at?->toIso8601String(),
                         'status' => $booking->status->value,

@@ -19,6 +19,7 @@ import MyScheduleView from '@/features/schedule/MyScheduleView.vue'
 import ManagementLayout from '@/layouts/ManagementLayout.vue'
 import SpecialistLayout from '@/layouts/SpecialistLayout.vue'
 import ServicesManager from '@/features/services/ServicesManager.vue'
+import ResourcesManager from '@/features/resources/ResourcesManager.vue'
 import StaffManager from '@/features/staff/StaffManager.vue'
 import TelegramManager from '@/features/telegram/TelegramManager.vue'
 import LoginView from '@/views/LoginView.vue'
@@ -323,6 +324,11 @@ export const router = createRouter({
           path: 'services',
           name: 'manage-services',
           component: ServicesManager,
+        },
+        {
+          path: 'resources',
+          name: 'manage-resources',
+          component: ResourcesManager,
         },
         {
           path: 'staff',

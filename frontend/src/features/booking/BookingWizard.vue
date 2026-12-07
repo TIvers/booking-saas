@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
+  BookableResource,
   Booking,
   BookingTemplate,
   DemoPayment,
@@ -23,13 +24,15 @@ import LocationPicker from '@/features/booking/LocationPicker.vue'
 import SlotPicker from '@/features/booking/SlotPicker.vue'
 import StaffPicker from '@/features/booking/StaffPicker.vue'
 import { useSlots } from '@/composables/useSlots'
+import { useResourceAvailability } from '@/composables/useResourceAvailability'
 import { dateInTimezone, formatSlotDateTime, formatMoney } from '@/composables/useTimezone'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 
-type BookingStep = 'service' | 'location' | 'staff' | 'time' | 'confirm'
+type BookingStep = 'resource' | 'service' | 'location' | 'staff' | 'time' | 'confirm'
 
 const stepLabels: Record<BookingStep, string> = {
+  resource: 'Ресурс',
   service: 'Услуга',
   location: 'Заведение',
   staff: 'Специалист',
@@ -42,12 +45,15 @@ const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const services = ref<Service[]>([])
+const resources = ref<BookableResource[]>([])
 const staff = ref<StaffMember[]>([])
 const locations = ref<OrganizationLocation[]>([])
 const catalogLoading = ref(true)
 const catalogError = ref('')
 const step = ref(1)
 const serviceId = ref<number | null>(null)
+const resourceId = ref<number | null>(null)
+const durationMinutes = ref<number | null>(null)
 const locationId = ref<number | null>(null)
 const staffId = ref<number | null>(null)
 const userLocation = ref<GeoCoordinates | null>(null)
@@ -67,7 +73,7 @@ const bookingError = ref('')
 const paymentError = ref('')
 
 const saveLocationPromptPreferenceKey = 'booking-location-profile-save-prompt-disabled'
-const timezone = computed(() => tenantStore.tenant?.timezone ?? 'UTC')
+const timezone = computed(() => selectedLocation.value?.timezone ?? tenantStore.tenant?.timezone ?? 'UTC')
 const currency = computed(() => tenantStore.tenant?.currency ?? 'USD')
 const demoPaymentsEnabled = computed(() => tenantStore.tenant?.demo_payments_enabled ?? false)
 const bookingForbidden = computed(
@@ -78,7 +84,9 @@ const bookingTemplate = computed<BookingTemplate>(
 )
 const specialistFirstMode = computed(() => bookingTemplate.value === 'specialist_first')
 const anyStaffMode = computed(() => bookingTemplate.value === 'any_available')
+const resourceMode = computed(() => bookingTemplate.value === 'resource_first')
 const flowSteps = computed<BookingStep[]>(() => {
+  if (resourceMode.value) return ['resource', 'time', 'confirm']
   if (specialistFirstMode.value) return ['staff', 'service', 'time', 'confirm']
   if (anyStaffMode.value) return ['service', 'location', 'time', 'confirm']
 
@@ -89,6 +97,7 @@ const stepProgressLabel = computed(() => `ШАГ ${step.value} ИЗ ${flowSteps.
 const formattedStepNumber = computed(() => String(step.value).padStart(2, '0'))
 const formattedStepCount = computed(() => String(flowSteps.value.length).padStart(2, '0'))
 const forwardButtonLabel = computed(() => {
+  if (currentStep.value === 'resource') return 'Выбрать дату и длительность'
   if (currentStep.value === 'time') return 'Проверить запись'
   if (currentStep.value === 'staff' && specialistFirstMode.value) return 'Выбрать услугу'
   if (currentStep.value === 'location') {
@@ -99,6 +108,9 @@ const forwardButtonLabel = computed(() => {
   return 'Продолжить'
 })
 const minimumDate = computed(() => dateInTimezone(timezone.value))
+const selectedResource = computed(
+  () => resources.value.find((resource) => resource.id === resourceId.value) ?? null,
+)
 const selectedService = computed(
   () => services.value.find((service) => service.id === serviceId.value) ?? null,
 )
@@ -140,18 +152,47 @@ const availableLocations = computed(() => {
   return locations.value.filter((location) => location.is_active && serviceLocationIds.has(location.id))
 })
 const selectedLocation = computed(
-  () => availableLocations.value.find((location) => location.id === locationId.value) ?? null,
+  () => resourceMode.value
+    ? selectedResource.value?.location ?? null
+    : availableLocations.value.find((location) => location.id === locationId.value) ?? null,
 )
 const selectedStaffLabel = computed(() =>
-  anyStaffMode.value && !selectedStaff.value
+  resourceMode.value
+    ? ''
+    : anyStaffMode.value && !selectedStaff.value
     ? 'Любой свободный специалист'
     : selectedStaff.value?.display_name ?? '',
 )
 const slotsQuery = useSlots(serviceId, staffId, selectedDate, anyStaffMode, locationId)
-const slots = computed(() => slotsQuery.data.value ?? [])
+const resourceAvailabilityQuery = useResourceAvailability(resourceId, selectedDate, durationMinutes)
+const slots = computed(() => resourceMode.value
+  ? resourceAvailabilityQuery.data.value?.slots ?? []
+  : slotsQuery.data.value ?? [])
+const durationOptions = computed(() => resourceAvailabilityQuery.data.value?.duration_options ?? [])
+const slotsLoading = computed(() => resourceMode.value
+  ? resourceAvailabilityQuery.isFetching.value
+  : slotsQuery.isFetching.value)
+const bookingPriceCents = computed(() => resourceMode.value
+  ? selectedResource.value && durationMinutes.value !== null
+    ? Math.floor(selectedResource.value.hourly_rate_cents / 60) * durationMinutes.value
+      + Math.floor(
+        (selectedResource.value.hourly_rate_cents % 60) * durationMinutes.value / 60 + 0.5,
+      )
+    : 0
+  : selectedService.value?.price_cents ?? 0)
+const bookingDepositCents = computed(() => resourceMode.value
+  ? selectedResource.value?.deposit_cents ?? 0
+  : selectedService.value?.deposit_cents ?? 0)
+const bookingItemName = computed(() => resourceMode.value
+  ? selectedResource.value?.name ?? ''
+  : selectedService.value?.name ?? '')
+const bookingRequiresDeposit = computed(() => bookingDepositCents.value > 0)
 const slotError = computed(() =>
-  slotsQuery.error.value
-    ? getApiProblem(slotsQuery.error.value, 'Не удалось загрузить свободное время.').message
+  (resourceMode.value ? resourceAvailabilityQuery.error.value : slotsQuery.error.value)
+    ? getApiProblem(
+      resourceMode.value ? resourceAvailabilityQuery.error.value : slotsQuery.error.value,
+      'Не удалось загрузить свободное время.',
+    ).message
     : '',
 )
 
@@ -163,11 +204,11 @@ watch(
   { immediate: true },
 )
 
-watch([serviceId, locationId, staffId, selectedDate], () => {
+watch([serviceId, locationId, staffId, resourceId, durationMinutes, selectedDate], () => {
   selectedSlot.value = null
 })
 
-watch([slotsQuery.data, slotsQuery.isFetching], ([availableSlots, isFetching]) => {
+watch([slots, slotsLoading], ([availableSlots, isFetching]) => {
   const startsAt = pendingSlotStart.value
   if (!startsAt || !availableSlots || isFetching) return
 
@@ -183,25 +224,37 @@ watch([slotsQuery.data, slotsQuery.isFetching], ([availableSlots, isFetching]) =
   }
 })
 
+watch(
+  () => resourceAvailabilityQuery.data.value,
+  (availability) => {
+    if (!availability || availability.resource.id !== resourceId.value) return
+    if (durationMinutes.value !== null && !availability.duration_options.includes(durationMinutes.value)) {
+      durationMinutes.value = null
+    }
+  },
+)
+
 async function loadCatalog(): Promise<void> {
   catalogLoading.value = true
   catalogError.value = ''
 
   try {
     const slug = tenantStore.slug
-    const catalogKey = ['tenant-catalog', slug ?? '']
+    const catalogKey = ['tenant-catalog', slug ?? '', 'with-resources']
     const catalog = await queryClient.fetchQuery({
       queryKey: catalogKey,
       queryFn: async () => {
-        const [serviceResponse, staffResponse, locationResponse] = await Promise.all([
+        const [serviceResponse, staffResponse, locationResponse, resourceResponse] = await Promise.all([
           api.get<ApiResponse<Service[]>>('/services'),
           api.get<ApiResponse<StaffMember[]>>('/staff'),
           api.get<ApiResponse<OrganizationLocation[]>>('/locations'),
+          api.get<ApiResponse<BookableResource[]>>('/resources'),
         ])
         return {
           services: serviceResponse.data.data,
           staff: staffResponse.data.data,
           locations: locationResponse.data.data,
+          resources: resourceResponse.data.data,
         }
       },
       staleTime: 5 * 60 * 1000,
@@ -209,6 +262,31 @@ async function loadCatalog(): Promise<void> {
     services.value = catalog.services
     staff.value = catalog.staff
     locations.value = catalog.locations
+    resources.value = catalog.resources
+    if (resourceMode.value) {
+      const requestedResourceId = Number(route.query.resource)
+      const requestedResource = resources.value.find((resource) =>
+        resource.id === requestedResourceId && resource.is_active,
+      )
+      const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
+      const queryDuration = typeof route.query.duration === 'string'
+        ? Number(route.query.duration)
+        : NaN
+
+      if (requestedResource) {
+        resourceId.value = requestedResource.id
+        locationId.value = requestedResource.location.id
+        if (isValidDate(queryDate)) selectedDate.value = queryDate
+        if (Number.isSafeInteger(queryDuration) && queryDuration > 0 && queryDuration % 30 === 0) {
+          durationMinutes.value = queryDuration
+        }
+        const querySlot = typeof route.query.slot === 'string' ? route.query.slot : ''
+        pendingSlotStart.value = querySlot && durationMinutes.value !== null ? querySlot : null
+        goToStep('time')
+      }
+
+      return
+    }
     const startParam = window.Telegram?.WebApp?.initDataUnsafe.start_param
     const telegramServiceId = startParam?.match(/^service-([1-9][0-9]*)$/)?.[1]
     const queryServiceId = typeof route.query.service === 'string' ? route.query.service : null
@@ -288,6 +366,22 @@ function chooseService(id: number): void {
   bookingError.value = ''
 }
 
+function chooseResource(id: number): void {
+  const resource = resources.value.find((candidate) => candidate.id === id)
+  if (!resource) return
+
+  resourceId.value = id
+  locationId.value = resource.location.id
+  durationMinutes.value = null
+  selectedSlot.value = null
+  bookingError.value = ''
+}
+
+function chooseDuration(event: Event): void {
+  const value = Number((event.target as HTMLSelectElement).value)
+  durationMinutes.value = Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
 function chooseStaff(id: number): void {
   const member = staff.value.find((candidate) => candidate.id === id)
   staffId.value = id
@@ -306,7 +400,9 @@ function goToStep(target: BookingStep): void {
 }
 
 function moveForward(): void {
-  const canAdvance = currentStep.value === 'service'
+  const canAdvance = currentStep.value === 'resource'
+    ? Boolean(selectedResource.value)
+    : currentStep.value === 'service'
     ? Boolean(selectedService.value)
     : currentStep.value === 'location'
       ? Boolean(selectedLocation.value)
@@ -473,7 +569,9 @@ async function confirmBooking(): Promise<void> {
     return
   }
 
-  if (
+  if (resourceMode.value) {
+    if (!selectedResource.value || !selectedLocation.value || !selectedSlot.value || !durationMinutes.value) return
+  } else if (
     !selectedService.value
     || !selectedLocation.value
     || !selectedSlot.value
@@ -482,7 +580,7 @@ async function confirmBooking(): Promise<void> {
     return
   }
 
-  if (selectedService.value.deposit_cents > 0 && !demoPaymentsEnabled.value) {
+  if (bookingRequiresDeposit.value && !demoPaymentsEnabled.value) {
     bookingError.value = 'Демо-оплата недоступна для этой организации.'
     return
   }
@@ -499,21 +597,30 @@ async function confirmBooking(): Promise<void> {
   demoPayment.value = null
 
   try {
-    const response = await api.post<ApiResponse<Booking>>('/bookings', {
-      service_id: selectedService.value.id,
-      ...(anyStaffMode.value
-        ? { any_staff: true, location_id: selectedLocation.value.id }
-        : { staff_id: selectedStaff.value!.id }),
-      starts_at: selectedSlot.value.starts_at,
-    })
+    const payload = resourceMode.value
+      ? {
+          resource_id: selectedResource.value!.id,
+          duration_min: durationMinutes.value!,
+          starts_at: selectedSlot.value!.starts_at,
+        }
+      : {
+          service_id: selectedService.value!.id,
+          ...(anyStaffMode.value
+            ? { any_staff: true, location_id: selectedLocation.value!.id }
+            : { staff_id: selectedStaff.value!.id }),
+          starts_at: selectedSlot.value!.starts_at,
+        }
+    const response = await api.post<ApiResponse<Booking>>('/bookings', payload)
     bookingResult.value = response.data.data
     if (anyStaffMode.value) staffId.value = response.data.data.staff_id
-    if (selectedService.value.deposit_cents > 0) {
+    if (bookingRequiresDeposit.value) {
       await startDemoPayment()
     }
-    await queryClient.invalidateQueries({
-      queryKey: ['slots', serviceId.value],
-    })
+    if (resourceMode.value) {
+      await queryClient.invalidateQueries({ queryKey: ['resource-availability', resourceId.value] })
+    } else {
+      await queryClient.invalidateQueries({ queryKey: ['slots', serviceId.value] })
+    }
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось создать запись.')
 
@@ -524,7 +631,8 @@ async function confirmBooking(): Promise<void> {
       selectedSlot.value = null
       goToStep('time')
       bookingError.value = 'Это время только что заняли. Выберите другой свободный слот.'
-      await slotsQuery.refetch()
+      if (resourceMode.value) await resourceAvailabilityQuery.refetch()
+      else await slotsQuery.refetch()
     } else {
       bookingError.value = problem.message
     }
@@ -579,7 +687,10 @@ function navigateToLogin(): void {
 
   const returnQuery: Record<string, string> = {}
   if (serviceId.value !== null) returnQuery.service = String(serviceId.value)
-  if (anyStaffMode.value) {
+  if (resourceMode.value && resourceId.value !== null) {
+    returnQuery.resource = String(resourceId.value)
+    if (durationMinutes.value !== null) returnQuery.duration = String(durationMinutes.value)
+  } else if (anyStaffMode.value) {
     returnQuery.any_staff = '1'
     if (locationId.value !== null) returnQuery.location = String(locationId.value)
   } else if (staffId.value !== null) {
@@ -606,6 +717,8 @@ function startAnotherBooking(): void {
   bookingError.value = ''
   paymentError.value = ''
   serviceId.value = null
+  resourceId.value = null
+  durationMinutes.value = null
   locationId.value = null
   staffId.value = null
   selectedSlot.value = null
@@ -624,9 +737,11 @@ onMounted(loadCatalog)
         <h1>Время для себя</h1>
         <p class="booking-hero__description">
           {{
-            anyStaffMode
-              ? 'Выберите услугу, заведение и время — специалиста назначим автоматически.'
-              : 'Выберите услугу, специалиста и удобное время — запись займёт всего пару минут.'
+            resourceMode
+              ? 'Выберите ресурс, дату и длительность бронирования.'
+              : anyStaffMode
+                ? 'Выберите услугу, заведение и время — специалиста назначим автоматически.'
+                : 'Выберите услугу, специалиста и удобное время — запись займёт всего пару минут.'
           }}
         </p>
       </div>
@@ -652,16 +767,16 @@ onMounted(loadCatalog)
       <p>Если у вас уже есть запись, её актуальный статус будет доступен в разделе «Мои записи» и в уведомлениях.</p>
     </div>
 
-    <section v-else-if="bookingResult && selectedService && selectedService.deposit_cents > 0" class="booking-card booking-success">
+    <section v-else-if="bookingResult && bookingRequiresDeposit" class="booking-card booking-success">
       <template v-if="!demoPayment">
         <div class="booking-success__icon" aria-hidden="true">…</div>
         <p class="eyebrow">ДЕМО-ОПЛАТА</p>
         <h2>Предоплата</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaffLabel }}
+          {{ bookingItemName }}<template v-if="!resourceMode"> · {{ selectedStaffLabel }}</template>
         </p>
         <p class="booking-success__time">
-          {{ formatMoney(selectedService.deposit_cents, currency) }}
+          {{ formatMoney(bookingDepositCents, currency) }}
         </p>
         <p class="booking-success__note">
           Это демонстрационный режим: реальные деньги не списываются. Запись удерживается до
@@ -686,7 +801,7 @@ onMounted(loadCatalog)
         <p class="eyebrow">ДЕМО-РЕЖИМ</p>
         <h2>Проверьте оплату</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaffLabel }}
+          {{ bookingItemName }}<template v-if="!resourceMode"> · {{ selectedStaffLabel }}</template>
         </p>
         <p class="booking-success__time">
           {{ formatMoney(demoPayment.amount_cents, demoPayment.currency) }}
@@ -720,7 +835,7 @@ onMounted(loadCatalog)
         <p class="eyebrow">ДЕМО-ОПЛАТА УСПЕШНА</p>
         <h2>Вы записаны</h2>
         <p class="booking-success__lead">
-          {{ selectedService.name }} · {{ selectedStaffLabel }}
+          {{ bookingItemName }}<template v-if="!resourceMode"> · {{ selectedStaffLabel }}</template>
         </p>
         <p class="booking-success__time">
           {{ formatSlotDateTime(bookingResult.starts_at, timezone) }}
@@ -752,7 +867,7 @@ onMounted(loadCatalog)
       <p class="eyebrow">ГОТОВО</p>
       <h2>Вы записаны</h2>
       <p class="booking-success__lead">
-        {{ selectedService?.name }} · {{ selectedStaffLabel }}
+        {{ bookingItemName }}<template v-if="!resourceMode"> · {{ selectedStaffLabel }}</template>
       </p>
       <p class="booking-success__time">
         {{ formatSlotDateTime(bookingResult.starts_at, timezone) }}
@@ -782,7 +897,46 @@ onMounted(loadCatalog)
       </div>
 
       <div class="booking-content">
-        <template v-if="currentStep === 'service'">
+        <template v-if="currentStep === 'resource'">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">{{ stepProgressLabel }}</p>
+              <h2>Выберите ресурс</h2>
+              <p class="section-heading__subtitle">Стоимость и филиал указаны в карточке.</p>
+            </div>
+          </div>
+          <div v-if="!resources.length" class="empty-note">
+            Организация пока не добавила ресурсы для бронирования.
+          </div>
+          <div v-else class="resource-grid">
+            <button
+              v-for="resource in resources"
+              :key="resource.id"
+              type="button"
+              class="resource-option"
+              :class="{ 'resource-option--selected': resourceId === resource.id }"
+              :aria-pressed="resourceId === resource.id"
+              @click="chooseResource(resource.id)"
+            >
+              <strong>{{ resource.name }}</strong>
+              <span>{{ resource.location.name }}</span>
+              <span>{{ formatMoney(resource.hourly_rate_cents, currency) }} / час</span>
+              <small>{{ resource.description || 'Доступно для бронирования по графику филиала.' }}</small>
+            </button>
+          </div>
+          <div class="wizard-actions wizard-actions--right">
+            <button
+              type="button"
+              class="primary-button"
+              :disabled="!selectedResource"
+              @click="moveForward"
+            >
+              {{ forwardButtonLabel }}
+            </button>
+          </div>
+        </template>
+
+        <template v-else-if="currentStep === 'service'">
           <div class="section-heading">
             <div>
               <p class="eyebrow">{{ stepProgressLabel }}</p>
@@ -884,22 +1038,44 @@ onMounted(loadCatalog)
           <div class="section-heading">
             <div>
               <p class="eyebrow">{{ stepProgressLabel }}</p>
-              <h2>Выберите дату и время</h2>
+              <h2>{{ resourceMode ? 'Выберите дату и длительность' : 'Выберите дату и время' }}</h2>
               <p class="section-heading__subtitle">
-                {{ selectedService?.name }} · {{ selectedStaffLabel }} · {{ selectedLocation?.name }}
+                {{
+                  resourceMode
+                    ? `${selectedResource?.name} · ${selectedLocation?.name}`
+                    : `${selectedService?.name} · ${selectedStaffLabel} · ${selectedLocation?.name}`
+                }}
               </p>
             </div>
           </div>
+          <label v-if="resourceMode" class="duration-field">
+            <span>Длительность</span>
+            <select
+              :value="durationMinutes ?? ''"
+              :disabled="resourceAvailabilityQuery.isFetching.value && !durationOptions.length"
+              @change="chooseDuration"
+            >
+              <option value="" disabled>Выберите длительность</option>
+              <option v-for="duration in durationOptions" :key="duration" :value="duration">
+                {{ duration >= 60
+                  ? `${Math.floor(duration / 60)} ч${duration % 60 ? ` ${duration % 60} мин` : ''}`
+                  : `${duration} мин` }}
+              </option>
+            </select>
+            <small v-if="selectedResource && durationMinutes">
+              Стоимость: {{ formatMoney(bookingPriceCents, currency) }}
+            </small>
+          </label>
           <SlotPicker
             v-model="selectedSlot"
             :date="selectedDate"
             :minimum-date="minimumDate"
             :timezone="timezone"
             :slots="slots"
-            :loading="slotsQuery.isFetching.value"
+            :loading="slotsLoading"
             :error="slotError"
             @update:date="selectedDate = $event"
-            @refresh="slotsQuery.refetch()"
+            @refresh="resourceMode ? resourceAvailabilityQuery.refetch() : slotsQuery.refetch()"
           />
           <p v-if="bookingError" class="inline-error" role="alert">{{ bookingError }}</p>
           <div class="wizard-actions">
@@ -920,10 +1096,10 @@ onMounted(loadCatalog)
 
           <dl class="booking-summary">
             <div>
-              <dt>Услуга</dt>
-              <dd>{{ selectedService?.name }}</dd>
+              <dt>{{ resourceMode ? 'Ресурс' : 'Услуга' }}</dt>
+              <dd>{{ bookingItemName }}</dd>
             </div>
-            <div>
+            <div v-if="!resourceMode">
               <dt>Специалист</dt>
               <dd>{{ selectedStaffLabel }}</dd>
             </div>
@@ -935,13 +1111,20 @@ onMounted(loadCatalog)
               <dt>Дата и время</dt>
               <dd v-if="selectedSlot">{{ formatSlotDateTime(selectedSlot.starts_at, timezone) }}</dd>
             </div>
+            <div v-if="resourceMode">
+              <dt>Длительность</dt>
+              <dd>{{ durationMinutes }} мин</dd>
+            </div>
             <div>
               <dt>Стоимость</dt>
-              <dd>{{ formatMoney(selectedService?.price_cents ?? 0, currency) }}</dd>
+              <dd>
+                {{ formatMoney(bookingPriceCents, currency) }}
+                <template v-if="resourceMode"> · {{ formatMoney(selectedResource?.hourly_rate_cents ?? 0, currency) }} / час</template>
+              </dd>
             </div>
-            <div v-if="(selectedService?.deposit_cents ?? 0) > 0">
+            <div v-if="bookingRequiresDeposit">
               <dt>Демо-предоплата</dt>
-              <dd>{{ formatMoney(selectedService?.deposit_cents ?? 0, currency) }}</dd>
+              <dd>{{ formatMoney(bookingDepositCents, currency) }}</dd>
             </div>
           </dl>
 
@@ -975,7 +1158,7 @@ onMounted(loadCatalog)
                   ? 'Запись недоступна'
                   : bookingBusy
                   ? 'Создаём запись…'
-                  : (selectedService?.deposit_cents ?? 0) > 0 ? 'Создать резерв и перейти к демо-оплате' : 'Подтвердить запись'
+                  : bookingRequiresDeposit ? 'Создать резерв и перейти к демо-оплате' : 'Подтвердить запись'
               }}
             </button>
             <button
@@ -1277,6 +1460,68 @@ onMounted(loadCatalog)
   font-weight: 800;
   letter-spacing: 0.15em;
   margin: 0;
+}
+
+.resource-grid {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.resource-option {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
+  cursor: pointer;
+  display: grid;
+  gap: 0.45rem;
+  padding: 1rem;
+  text-align: left;
+}
+
+.resource-option--selected {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
+}
+
+.resource-option strong {
+  font-size: 1.05rem;
+}
+
+.resource-option span,
+.resource-option small {
+  color: var(--theme-muted);
+}
+
+.resource-option small {
+  line-height: 1.4;
+}
+
+.duration-field {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  max-width: 24rem;
+}
+
+.duration-field span {
+  color: var(--theme-text);
+  font-weight: 700;
+}
+
+.duration-field select {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
+  font: inherit;
+  min-height: 2.8rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.duration-field small {
+  color: var(--theme-muted);
 }
 
 .wizard-actions {

@@ -41,7 +41,7 @@ class DemoPaymentController
         return response()->json([
             'data' => [
                 'payment' => $this->paymentPayload($result['payment']),
-                'booking' => $result['booking']->load(['service', 'staff.location', 'customer']),
+                'booking' => $result['booking']->load(['service', 'staff.location', 'resource.location', 'customer']),
             ],
         ]);
     }

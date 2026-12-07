@@ -30,7 +30,7 @@ class CreateBookingPaymentAction
 
         $payment = DB::transaction(function () use ($booking, $customerId): Payment {
             $booking = Booking::query()
-                ->with('service')
+                ->with(['service', 'resource'])
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
 
@@ -46,10 +46,15 @@ class CreateBookingPaymentAction
                 abort(410, 'The booking reservation has expired.');
             }
 
-            $amountCents = (int) $booking->service->deposit_cents;
+            $amountCents = (int) (
+                $booking->deposit_cents
+                ?? $booking->service?->deposit_cents
+                ?? $booking->resource?->deposit_cents
+                ?? 0
+            );
 
             if ($amountCents <= 0) {
-                abort(422, 'This service does not require a deposit.');
+                abort(422, 'This booking does not require a deposit.');
             }
 
             $account = PaymentAccount::query()
@@ -114,7 +119,7 @@ class CreateBookingPaymentAction
         });
 
         $gatewayResponse = app(PaymentGateway::class)
-            ->createPayment($payment, $payment->booking()->with('service')->firstOrFail());
+            ->createPayment($payment, $payment->booking()->with(['service', 'resource'])->firstOrFail());
 
         $payment = DB::transaction(function () use ($payment, $gatewayResponse): Payment {
             $lockedPayment = Payment::query()

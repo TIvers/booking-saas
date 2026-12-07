@@ -19,9 +19,12 @@ class Booking extends Model
     protected $fillable = [
         'staff_id',
         'service_id',
+        'resource_id',
         'customer_id',
         'starts_at',
         'ends_at',
+        'price_cents',
+        'deposit_cents',
         'status',
         'expires_at',
         'cancelled_at',
@@ -33,6 +36,8 @@ class Booking extends Model
             'status' => BookingStatus::class,
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
+            'price_cents' => 'integer',
+            'deposit_cents' => 'integer',
             'expires_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
         ];
@@ -60,6 +65,11 @@ class Booking extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
+    }
+
+    public function resource(): BelongsTo
+    {
+        return $this->belongsTo(Resource::class);
     }
 
     public function customer(): BelongsTo

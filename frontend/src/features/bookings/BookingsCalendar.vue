@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookingRecord, PaginatedMeta } from '@/api/types'
 import { getBookingTimer } from '@/composables/bookingTimer'
+import { getBookingPlace, getBookingTimezone, getBookingTitle } from '@/composables/bookingDisplay'
 import { dateInTimezone, formatSlotTime } from '@/composables/useTimezone'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
@@ -191,10 +192,10 @@ onUnmounted(() => {
               { 'calendar-booking--overdue': getBookingTimer(booking, now)?.state === 'overdue' },
             ]"
           >
-            <strong>{{ formatSlotTime(booking.starts_at, booking.staff.location.timezone) }}</strong>
-            <span>{{ booking.service.name }}</span>
+            <strong>{{ formatSlotTime(booking.starts_at, getBookingTimezone(booking, tenant.tenant?.timezone ?? 'UTC')) }}</strong>
+            <span>{{ getBookingTitle(booking) }}</span>
             <small>{{ booking.customer.name }}</small>
-            <small>{{ booking.staff.display_name }}</small>
+            <small>{{ getBookingPlace(booking) }}</small>
             <span
               v-if="getBookingTimer(booking, now)?.state === 'overdue'"
               class="calendar-booking__overdue"

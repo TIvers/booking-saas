@@ -50,7 +50,7 @@ class PlatformSupportController
 
         $data = $tickets->map(function (SupportTicket $ticket) use ($unreadCounts): array {
             $tenant = $this->setTenantContext((int) $ticket->tenant_id);
-            $ticket->load('booking.service');
+            $ticket->load(['booking.service', 'booking.resource']);
             $latestMessage = SupportMessage::query()
                 ->withoutGlobalScopes()
                 ->where('ticket_id', $ticket->getKey())
@@ -106,7 +106,7 @@ class PlatformSupportController
         ) {
             SupportActivity::afterCommit($ticket, 'platform_read', 'platform_user', $operatorId);
         }
-        $ticket->load(['booking.service', 'assignedOperator']);
+        $ticket->load(['booking.service', 'booking.resource', 'assignedOperator']);
         $childOwnerChat = SupportTicket::query()
             ->withoutGlobalScopes()
             ->where('source_ticket_id', $ticket->getKey())
@@ -429,7 +429,8 @@ class PlatformSupportController
                 : (int) $ticket->assigned_platform_user_id,
             'booking' => $ticket->booking === null ? null : [
                 'id' => (int) $ticket->booking->getKey(),
-                'service_name' => $ticket->booking->service?->name,
+                'service_name' => $ticket->booking->resource?->name
+                    ?? $ticket->booking->service?->name,
             ],
             'resolution' => $ticket->resolution,
             'created_at' => $ticket->created_at?->toIso8601String(),

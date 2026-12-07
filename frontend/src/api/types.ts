@@ -106,7 +106,7 @@ export interface OrganizationPageDraftResponse extends ManagedOrganizationPage {
 
 export type TenantRole = 'owner' | 'manager' | 'staff' | 'customer'
 
-export type BookingTemplate = 'service_first' | 'specialist_first' | 'any_available'
+export type BookingTemplate = 'service_first' | 'specialist_first' | 'any_available' | 'resource_first'
 
 export interface Service {
   id: number
@@ -118,6 +118,23 @@ export interface Service {
   deposit_cents: number
   is_active: boolean
   booking_lead_time_minutes: number | null
+}
+
+export interface BookableResource {
+  id: number
+  location_id: number
+  name: string
+  description: string | null
+  hourly_rate_cents: number
+  deposit_cents: number
+  is_active: boolean
+  location: OrganizationLocation
+}
+
+export interface ResourceAvailability {
+  resource: BookableResource
+  duration_options: number[]
+  slots: Slot[]
 }
 
 export interface StaffMember {
@@ -141,7 +158,11 @@ export interface Slot {
 
 export interface Booking {
   id: number
-  staff_id: number
+  staff_id: number | null
+  service_id?: number | null
+  resource_id?: number | null
+  price_cents?: number | null
+  deposit_cents?: number | null
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show' | 'frozen'
   starts_at: string
   ends_at: string
@@ -202,8 +223,9 @@ export interface ManagePaymentsData {
 }
 
 export interface BookingRecord extends Booking {
-  service: Service
-  staff: Pick<StaffMember, 'id' | 'display_name' | 'location'>
+  service: Service | null
+  staff: Pick<StaffMember, 'id' | 'display_name' | 'location'> | null
+  resource: Pick<BookableResource, 'id' | 'name' | 'location'> | null
   customer: {
     id: number
     name: string
@@ -452,6 +474,11 @@ export interface DashboardData {
   }
   popular_services: {
     service_id: number
+    name: string
+    bookings_count: number
+  }[]
+  popular_resources: {
+    resource_id: number
     name: string
     bookings_count: number
   }[]

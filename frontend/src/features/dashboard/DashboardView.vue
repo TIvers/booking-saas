@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, DashboardData } from '@/api/types'
 import { getBookingTimer } from '@/composables/bookingTimer'
+import { getBookingPlace, getBookingTimezone, getBookingTitle } from '@/composables/bookingDisplay'
 import { formatMoney, formatSlotDateTime } from '@/composables/useTimezone'
 import { useTenantStore } from '@/stores/tenant'
 
@@ -114,11 +115,11 @@ onBeforeUnmount(() => {
           <ul v-else class="upcoming-list">
             <li v-for="item in timedBookings" :key="item.booking.id">
               <span class="upcoming-list__time">
-                {{ formatSlotDateTime(item.booking.starts_at, item.booking.staff.location.timezone) }}
+                {{ formatSlotDateTime(item.booking.starts_at, getBookingTimezone(item.booking, data.period.timezone)) }}
               </span>
               <span class="upcoming-list__main">
-                <strong>{{ item.booking.service.name }}</strong>
-                <small>{{ item.booking.customer.name }} · {{ item.booking.staff.display_name }}</small>
+                <strong>{{ getBookingTitle(item.booking) }}</strong>
+                <small>{{ item.booking.customer.name }} · {{ getBookingPlace(item.booking) }}</small>
               </span>
               <span
                 v-if="item.timer"
@@ -143,13 +144,21 @@ onBeforeUnmount(() => {
             </div>
           </header>
 
-          <div v-if="!data.popular_services.length" class="empty-state">
+          <div v-if="!data.popular_services.length && !data.popular_resources.length" class="empty-state">
             В этом месяце ещё нет записей.
           </div>
-          <div v-else class="ranking-list">
+          <div v-if="data.popular_services.length" class="ranking-list">
             <div v-for="service in data.popular_services" :key="service.service_id">
               <span>{{ service.name }}</span>
               <strong>{{ service.bookings_count }}</strong>
+            </div>
+          </div>
+
+          <div v-if="data.popular_resources.length" class="ranking-list">
+            <p class="eyebrow">Ресурсы</p>
+            <div v-for="resource in data.popular_resources" :key="resource.resource_id">
+              <span>{{ resource.name }}</span>
+              <strong>{{ resource.bookings_count }}</strong>
             </div>
           </div>
 

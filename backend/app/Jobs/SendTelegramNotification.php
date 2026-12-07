@@ -53,7 +53,7 @@ class SendTelegramNotification implements ShouldQueue
 
                 app()->instance('currentTenant', $tenant);
                 $booking = Booking::query()
-                    ->with(['service', 'staff.location'])
+                    ->with(['service', 'staff.location', 'resource.location'])
                     ->find($this->bookingId);
                 $bot = TenantTelegramBot::query()->where('webhook_ready', true)->first();
                 $subscription = $booking === null
@@ -131,9 +131,12 @@ class SendTelegramNotification implements ShouldQueue
 
     private function message(Booking $booking): string
     {
-        $timezone = $booking->staff->location->timezone;
+        $location = $booking->resource?->location ?? $booking->staff->location;
+        $timezone = $location->timezone;
         $startsAt = $booking->starts_at->setTimezone($timezone)->format('d.m.Y H:i');
-        $place = "{$booking->service->name}, {$booking->staff->display_name} — {$startsAt}";
+        $item = $booking->resource?->name
+            ?? "{$booking->service->name}, {$booking->staff->display_name}";
+        $place = "{$item} — {$startsAt}";
 
         return match ($this->type) {
             'booking_created' => $booking->status === BookingStatus::Pending

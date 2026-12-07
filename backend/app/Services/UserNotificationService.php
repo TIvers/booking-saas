@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\Role;
 use App\Jobs\SendTenantTelegramMessage;
 use App\Models\Booking;
+use App\Models\Location;
 use App\Models\Membership;
 use App\Models\SupportTicket;
 use App\Models\UserNotification;
@@ -18,30 +19,44 @@ class UserNotificationService
 {
     public function bookingCreated(Booking $booking): void
     {
-        $booking->loadMissing(['customer', 'service', 'staff.location']);
-        $message = \sprintf(
-            'Новая запись №%d: клиент %s, %s, %s — %s.',
-            $booking->getKey(),
-            $booking->customer?->name ?? 'клиент',
-            $booking->service->name,
-            $booking->staff->display_name,
-            $this->formatDate($booking->starts_at, $booking->staff->location->timezone),
-        );
+        $booking->loadMissing(['customer', 'service', 'staff.location', 'resource.location']);
+        $message = $booking->resource !== null
+            ? \sprintf(
+                'Новое бронирование №%d: клиент %s, %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'клиент',
+                $this->bookingSummary($booking),
+            )
+            : \sprintf(
+                'Новая запись №%d: клиент %s, %s, %s — %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'клиент',
+                $booking->service->name,
+                $booking->staff->display_name,
+                $this->formatDate($booking->starts_at, $booking->staff->location->timezone),
+            );
 
         $this->notifyMembers($this->bookingMembers($booking), $message, (int) $booking->getKey());
     }
 
     public function customerCancelledBooking(Booking $booking, ?string $reason): void
     {
-        $booking->loadMissing(['customer', 'service', 'staff.location']);
-        $message = \sprintf(
-            'Отмена записи №%d по инициативе клиента %s: %s, %s — %s.',
-            $booking->getKey(),
-            $booking->customer?->name ?? 'неизвестен',
-            $booking->service->name,
-            $booking->staff->display_name,
-            $this->formatDate($booking->starts_at, $booking->staff->location->timezone),
-        );
+        $booking->loadMissing(['customer', 'service', 'staff.location', 'resource.location']);
+        $message = $booking->resource !== null
+            ? \sprintf(
+                'Отмена бронирования №%d по инициативе клиента %s: %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'неизвестен',
+                $this->bookingSummary($booking),
+            )
+            : \sprintf(
+                'Отмена записи №%d по инициативе клиента %s: %s, %s — %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'неизвестен',
+                $booking->service->name,
+                $booking->staff->display_name,
+                $this->formatDate($booking->starts_at, $booking->staff->location->timezone),
+            );
         if ($reason !== null && trim($reason) !== '') {
             $message .= "\nПричина: ".trim($reason);
         }
@@ -54,16 +69,27 @@ class UserNotificationService
         DateTimeInterface $previousStartsAt,
         ?string $reason,
     ): void {
-        $booking->loadMissing(['customer', 'service', 'staff.location']);
-        $timezone = $booking->staff->location->timezone;
-        $message = \sprintf(
-            'Перенос записи №%d: клиент %s, %s — %s → %s.',
-            $booking->getKey(),
-            $booking->customer?->name ?? 'неизвестен',
-            $booking->service->name,
-            $this->formatDate($previousStartsAt, $timezone),
-            $this->formatDate($booking->starts_at, $timezone),
-        );
+        $booking->loadMissing(['customer', 'service', 'staff.location', 'resource.location']);
+        if ($booking->resource !== null) {
+            $timezone = $this->bookingLocation($booking)->timezone;
+            $message = \sprintf(
+                'Перенос бронирования №%d: клиент %s, %s — %s → %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'неизвестен',
+                $booking->resource->name,
+                $this->formatDate($previousStartsAt, $timezone),
+                $this->formatDate($booking->starts_at, $timezone),
+            );
+        } else {
+            $message = \sprintf(
+                'Перенос записи №%d: клиент %s, %s — %s → %s.',
+                $booking->getKey(),
+                $booking->customer?->name ?? 'неизвестен',
+                $booking->service->name,
+                $this->formatDate($previousStartsAt, $booking->staff->location->timezone),
+                $this->formatDate($booking->starts_at, $booking->staff->location->timezone),
+            );
+        }
         if ($reason !== null && trim($reason) !== '') {
             $message .= "\nПричина: ".trim($reason);
         }
@@ -118,7 +144,8 @@ class UserNotificationService
      */
     private function bookingMembers(Booking $booking): Collection
     {
-        $staffUserId = $booking->staff->getAttribute('user_id');
+        $booking->loadMissing('staff');
+        $staffUserId = $booking->staff?->getAttribute('user_id');
         $query = $this->organizationManagers();
         if ($staffUserId !== null) {
             $query->push(
@@ -182,5 +209,19 @@ class UserNotificationService
         return CarbonImmutable::instance($date)
             ->setTimezone($timezone)
             ->format('d.m.Y H:i');
+    }
+
+    private function bookingSummary(Booking $booking): string
+    {
+        $timezone = $this->bookingLocation($booking)->timezone;
+        $item = $booking->resource?->name
+            ?? "{$booking->service->name}, {$booking->staff->display_name}";
+
+        return $item.' — '.$this->formatDate($booking->starts_at, $timezone);
+    }
+
+    private function bookingLocation(Booking $booking): Location
+    {
+        return $booking->resource?->location ?? $booking->staff->location;
     }
 }
