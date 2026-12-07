@@ -9,6 +9,7 @@ const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 interface ClipboardImagePasteOptions {
   currentCount: number
   maxCount: number
+  limitToRemaining?: boolean
   onFiles: (files: File[]) => void
   onError: (message: string) => void
 }
@@ -19,23 +20,36 @@ export function appendImageFiles(
 ): void {
   if (files.length === 0) return
 
-  if (files.some((file) => !SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()))) {
+  const remainingCount = Math.max(0, options.maxCount - options.currentCount)
+  const acceptedFiles = options.limitToRemaining
+    ? files.slice(0, remainingCount)
+    : files
+  if (acceptedFiles.length === 0) {
+    options.onError(`Достигнут лимит: можно добавить не более ${options.maxCount} изображений.`)
+    return
+  }
+
+  if (acceptedFiles.some((file) => !SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()))) {
     options.onError('Поддерживаются только изображения JPEG, PNG и WebP.')
     return
   }
 
-  if (options.currentCount + files.length > options.maxCount) {
+  if (!options.limitToRemaining && options.currentCount + acceptedFiles.length > options.maxCount) {
     options.onError(`Можно добавить не более ${options.maxCount} изображений.`)
     return
   }
 
-  if (files.some((file) => file.size > MAX_IMAGE_SIZE_BYTES)) {
+  if (acceptedFiles.some((file) => file.size > MAX_IMAGE_SIZE_BYTES)) {
     options.onError('Размер каждого изображения не должен превышать 5 МБ.')
     return
   }
 
-  options.onFiles(files)
-  options.onError('')
+  options.onFiles(acceptedFiles)
+  options.onError(
+    acceptedFiles.length < files.length
+      ? `Лишние изображения не добавлены: для этого поля доступно ${remainingCount} из ${files.length}.`
+      : '',
+  )
 }
 
 export function appendClipboardImages(

@@ -665,21 +665,6 @@ async function replaceImageFile(asset: OrganizationPageImageAsset, file: File): 
   }
 }
 
-function pasteReplacementImage(event: ClipboardEvent, asset: OrganizationPageImageAsset): void {
-  if (replacingImageId.value === asset.id) {
-    event.preventDefault()
-    error.value = 'Дождитесь завершения замены изображения.'
-    return
-  }
-
-  appendClipboardImages(event, {
-    currentCount: 0,
-    maxCount: 1,
-    onFiles: (files) => { void replaceImageFile(asset, files[0]) },
-    onError: (message) => { error.value = message },
-  })
-}
-
 async function deleteImage(asset: OrganizationPageImageAsset): Promise<void> {
   if (asset.in_use || isImageUsedLocally(asset.id)) return
   if (!window.confirm('Удалить изображение из общей библиотеки организации?')) return
@@ -1834,7 +1819,6 @@ onBeforeUnmount(() => {
                 trigger-class="media-item__replace"
                 title="Заменить файл"
                 aria-label="Заменить файл"
-                @paste.stop="pasteReplacementImage($event, asset)"
                 @files="replaceImageFile(asset, $event[0])"
               />
               <button
