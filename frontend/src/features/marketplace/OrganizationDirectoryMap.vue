@@ -1,16 +1,37 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, OrganizationMapData, OrganizationMapMarker } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
 
 const data = ref<OrganizationMapData | null>(null)
 const loading = ref(true)
 const error = ref('')
 const mapElement = ref<HTMLDivElement | null>(null)
 const router = useRouter()
+const auth = useAuthStore()
+const profileLocation = computed(() => {
+  const latitude = auth.user?.home_latitude
+  const longitude = auth.user?.home_longitude
+
+  if (
+    typeof latitude !== 'number'
+    || typeof longitude !== 'number'
+    || !Number.isFinite(latitude)
+    || !Number.isFinite(longitude)
+    || latitude < -90
+    || latitude > 90
+    || longitude < -180
+    || longitude > 180
+  ) {
+    return null
+  }
+
+  return { latitude, longitude }
+})
 let map: L.Map | null = null
 let markerLayer: L.LayerGroup | null = null
 
@@ -47,19 +68,23 @@ function markerIcon(marker: OrganizationMapMarker): L.DivIcon {
 function renderMap(mapData: OrganizationMapData): void {
   if (!mapElement.value) return
 
-  map = L.map(mapElement.value, {
-    attributionControl: false,
-    scrollWheelZoom: true,
-  }).setView(
-    mapData.coverage ? [mapData.coverage.latitude, mapData.coverage.longitude] : [55.7558, 37.6173],
-    9,
-  )
-  L.control.attribution({ prefix: false }).addTo(map)
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap',
-    maxZoom: 19,
-  }).addTo(map)
-  markerLayer = L.layerGroup().addTo(map)
+  const isInitialRender = map === null
+  if (isInitialRender) {
+    map = L.map(mapElement.value, {
+      attributionControl: false,
+      scrollWheelZoom: true,
+    }).setView([55.7558, 37.6173], 9)
+    L.control.attribution({ prefix: false }).addTo(map)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map)
+    markerLayer = L.layerGroup().addTo(map)
+  }
+
+  if (!map || !markerLayer) return
+
+  markerLayer.clearLayers()
   const bounds = L.latLngBounds([])
 
   for (const marker of mapData.markers) {
@@ -100,7 +125,28 @@ function renderMap(mapData: OrganizationMapData): void {
     branchMarker.bindPopup(popup)
   }
 
-  if (bounds.isValid()) {
+  if (profileLocation.value) {
+    const userPoint = L.latLng(profileLocation.value.latitude, profileLocation.value.longitude)
+    L.circleMarker(userPoint, {
+      color: '#ffffff',
+      fillColor: '#315bdb',
+      fillOpacity: 1,
+      radius: 8,
+      weight: 3,
+    })
+      .bindPopup('Ваше местоположение из профиля')
+      .addTo(markerLayer)
+
+    if (isInitialRender) {
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [24, 24], maxZoom: 9 })
+      } else {
+        map.setView([55.7558, 37.6173], 9)
+      }
+    }
+
+    map.setView(userPoint, map.getZoom())
+  } else if (bounds.isValid()) {
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 9 })
   } else {
     map.setView([55.7558, 37.6173], 9)
@@ -123,6 +169,10 @@ async function load(): Promise<void> {
   }
 }
 
+watch(profileLocation, () => {
+  if (data.value) renderMap(data.value)
+})
+
 onMounted(load)
 
 onBeforeUnmount(() => {
@@ -139,6 +189,9 @@ onBeforeUnmount(() => {
         <p class="eyebrow">НА КАРТЕ</p>
         <h2 id="organization-directory-map-title">Организации и филиалы</h2>
         <p>У филиалов одной организации одинаковый цвет; в кружке показана её иконка.</p>
+        <p v-if="profileLocation" class="organization-directory-map__user-location">
+          Синяя точка показывает местоположение из вашего профиля.
+        </p>
       </div>
       <span v-if="data" class="organization-directory-map__count">
         {{ data.markers.length }} из {{ data.marker_limit }} точек
@@ -167,6 +220,7 @@ onBeforeUnmount(() => {
 .organization-directory-map__heading { align-items: end; display: flex; flex-wrap: wrap; gap: .6rem 1rem; justify-content: space-between; }
 .organization-directory-map__heading h2 { color: var(--theme-text); font-size: clamp(1.25rem, 3vw, 1.7rem); margin: 0; }
 .organization-directory-map__heading p:not(.eyebrow) { color: var(--theme-muted); line-height: 1.5; margin: .35rem 0 0; }
+.organization-directory-map__user-location { color: #315bdb !important; }
 .eyebrow { color: var(--theme-primary); font-size: .7rem; font-weight: 800; letter-spacing: .15em; margin: 0 0 .35rem; }
 .organization-directory-map__count { color: var(--theme-muted); font-size: .85rem; white-space: nowrap; }
 .organization-directory-map__canvas { background: var(--theme-surface-strong); border: 1px solid var(--theme-border); border-radius: calc(var(--theme-radius) * .75); height: clamp(22rem, 52vw, 36rem); overflow: hidden; width: 100%; }
