@@ -56,7 +56,13 @@ class TelegramController
             'token' => ['required', 'string', 'max:255', 'regex:/^[0-9]+:[A-Za-z0-9_-]{20,}$/'],
         ]);
         $token = $data['token'];
-        $botInfo = $telegramApi->call($token, 'getMe')->json('result');
+        try {
+            $botInfo = $telegramApi->call($token, 'getMe')->json('result');
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'token' => ['Не удалось проверить токен в Telegram: '.$exception->getMessage()],
+            ]);
+        }
 
         if (
             ! is_array($botInfo)
@@ -101,13 +107,20 @@ class TelegramController
             ]);
         }
 
-        $this->configureBot($bot, $tenant, $telegramApi);
-        $telegramApi->call($token, 'setWebhook', [
-            'url' => $this->webhookUrl($tenant),
-            'secret_token' => $secret,
-            'allowed_updates' => ['message', 'callback_query'],
-        ]);
-        $bot->update(['webhook_ready' => true]);
+        try {
+            $this->configureBot($bot, $tenant, $telegramApi);
+            $telegramApi->call($token, 'setWebhook', [
+                'url' => $this->webhookUrl($tenant),
+                'secret_token' => $secret,
+                'allowed_updates' => ['message', 'callback_query'],
+            ]);
+            $bot->update(['webhook_ready' => true]);
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'message' => 'Токен проверен, но Telegram не завершил настройку бота: '
+                    .$exception->getMessage(),
+            ], Response::HTTP_BAD_GATEWAY);
+        }
 
         return response()->json([
             'data' => [

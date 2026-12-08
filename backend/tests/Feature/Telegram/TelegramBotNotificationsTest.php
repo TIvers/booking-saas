@@ -156,6 +156,58 @@ it('connects an organization bot and only subscribes the linked Telegram user', 
         && $request->data()['commands'] === []);
 });
 
+it('reports Telegram token verification failures as validation errors', function () {
+    $tenant = TenantFixtures::createTenant('telegram-invalid-token');
+    $owner = TenantFixtures::createMember($tenant, role: Role::Owner);
+    config()->set('services.telegram.api_base', 'https://tg-proxy.test');
+
+    Http::fake([
+        'tg-proxy.test/*' => Http::response(['ok' => false, 'description' => 'Unauthorized'], 401),
+    ]);
+
+    $this->actingAs($owner)
+        ->withHeader('X-Tenant', (string) $tenant->getKey())
+        ->putJson('/api/v1/manage/telegram-bot', [
+            'token' => '123456789:'.str_repeat('x', 32),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath(
+            'errors.token.0',
+            'Не удалось проверить токен в Telegram: Telegram Bot API method getMe returned HTTP 401.',
+        );
+});
+
+it('reports Telegram setup failures without marking the bot as ready', function () {
+    $tenant = TenantFixtures::createTenant('telegram-setup-failure');
+    $owner = TenantFixtures::createMember($tenant, role: Role::Owner);
+    config()->set('services.telegram.api_base', 'https://tg-proxy.test');
+
+    Http::fake(function (ClientRequest $request) {
+        if (str_ends_with($request->url(), '/getMe')) {
+            return Http::response([
+                'ok' => true,
+                'result' => ['id' => 123456789, 'username' => 'tenant_booking_bot'],
+            ]);
+        }
+
+        return Http::response(['ok' => false, 'description' => 'Not Found'], 404);
+    });
+
+    $this->actingAs($owner)
+        ->withHeader('X-Tenant', (string) $tenant->getKey())
+        ->putJson('/api/v1/manage/telegram-bot', [
+            'token' => '123456789:'.str_repeat('b', 32),
+        ])
+        ->assertStatus(502)
+        ->assertJsonPath(
+            'message',
+            'Токен проверен, но Telegram не завершил настройку бота: Telegram Bot API method setMyDescription returned HTTP 404.',
+        );
+
+    TenantFixtures::activate($tenant);
+    expect(TenantTelegramBot::query()->firstOrFail()->webhook_ready)->toBeFalse();
+});
+
 it('allows an owner to update bot details and queues broadcasts to opted-in chats', function () {
     $tenant = TenantFixtures::createTenant('telegram-broadcast-tenant');
     $owner = TenantFixtures::createMember($tenant, role: Role::Owner);

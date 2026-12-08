@@ -24,16 +24,19 @@ class TelegramBotApi
                 ->timeout(10)
                 ->post("{$apiBase}/bot{$token}/{$method}", $payload);
         } catch (ConnectionException) {
-            throw new RuntimeException('Unable to reach the Telegram Bot API.');
+            throw new RuntimeException("Unable to reach the Telegram Bot API while calling {$method}.");
         }
 
         if (! $response->successful()) {
-            throw new RuntimeException("Telegram Bot API returned HTTP {$response->status()}.");
+            throw new RuntimeException(
+                "Telegram Bot API method {$method} returned HTTP {$response->status()}.",
+            );
         }
 
         if (! $response->json('ok')) {
             throw new RuntimeException(
-                'Telegram API rejected the request: '.(string) $response->json('description', 'Unknown error'),
+                "Telegram API method {$method} rejected the request: "
+                    .(string) $response->json('description', 'Unknown error'),
             );
         }
 

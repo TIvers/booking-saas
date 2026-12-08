@@ -241,6 +241,8 @@ h1 {
   flex-wrap: wrap;
   gap: 0.35rem;
   padding-bottom: 0.65rem;
+  position: relative;
+  z-index: 30;
 }
 
 .management-nav__overview,

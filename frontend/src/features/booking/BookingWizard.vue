@@ -1528,7 +1528,7 @@ onMounted(loadCatalog)
             <span>{{ authStore.user?.email }}</span>
           </div>
 
-          <p v-else class="auth-hint">
+          <p v-else class="auth-hint" :class="{ 'auth-hint--forbidden': bookingForbidden }">
             <template v-if="bookingForbidden">
               Владельцы и сотрудники организации не могут оформлять записи.
             </template>
@@ -2341,6 +2341,10 @@ onMounted(loadCatalog)
 
 .auth-hint {
   margin-bottom: 0;
+}
+
+.auth-hint--forbidden {
+  color: #8d322c;
 }
 
 .auth-panel {
