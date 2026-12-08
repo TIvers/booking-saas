@@ -177,8 +177,8 @@ it('matches restaurant parties to the smallest available table and records the g
         ->assertJsonPath('error', 'slot_already_taken');
 
     expect(
-        CarbonImmutable::parse($firstBooking->json('data.ends_at'))
-            ->diffInMinutes(CarbonImmutable::parse($firstBooking->json('data.starts_at')))
+        CarbonImmutable::parse($firstBooking->json('data.starts_at'))
+            ->diffInMinutes(CarbonImmutable::parse($firstBooking->json('data.ends_at')))
     )->toBe(120.0);
     $this->assertNotSame(
         $firstBooking->json('data.resource_id'),
