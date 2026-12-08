@@ -16,6 +16,7 @@ class SetPostgresTenantContext
     {
         if (
             $request->is('api/v1/onboarding')
+            || $request->is('api/v1/onboarding/slug-suggestions')
             || $request->is('api/v1/webhooks/yookassa')
             || $request->is('api/v1/directory*')
             || $request->is('api/v1/news')
