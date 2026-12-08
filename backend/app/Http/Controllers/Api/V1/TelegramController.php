@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\TenantTelegramBot;
 use App\Models\UserIdentity;
 use App\Services\Telegram\TelegramBotApi;
+use App\Services\Telegram\TelegramBotUpstreamException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,10 @@ class TelegramController
         $token = $data['token'];
         try {
             $botInfo = $telegramApi->call($token, 'getMe')->json('result');
+        } catch (TelegramBotUpstreamException $exception) {
+            return response()->json([
+                'message' => 'Не удалось проверить токен в Telegram: '.$exception->getMessage(),
+            ], Response::HTTP_BAD_GATEWAY);
         } catch (\RuntimeException $exception) {
             throw ValidationException::withMessages([
                 'token' => ['Не удалось проверить токен в Telegram: '.$exception->getMessage()],

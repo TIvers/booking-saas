@@ -177,6 +177,28 @@ it('reports Telegram token verification failures as validation errors', function
         );
 });
 
+it('reports Telegram connection failures as upstream errors', function () {
+    $tenant = TenantFixtures::createTenant('telegram-connection-failure');
+    $owner = TenantFixtures::createMember($tenant, role: Role::Owner);
+    config()->set('services.telegram.api_base', 'https://tg-proxy.test');
+
+    Http::fake([
+        'tg-proxy.test/*' => Http::failedConnection('network unavailable'),
+    ]);
+
+    $this->actingAs($owner)
+        ->withHeader('X-Tenant', (string) $tenant->getKey())
+        ->putJson('/api/v1/manage/telegram-bot', [
+            'token' => '123456789:'.str_repeat('x', 32),
+        ])
+        ->assertStatus(502)
+        ->assertJsonPath('error_code', 'API-UPSTREAM-502')
+        ->assertJsonPath(
+            'message',
+            'Не удалось проверить токен в Telegram: Не удалось связаться с Telegram при вызове метода «getMe». Код ошибки: API-UPSTREAM-502.',
+        );
+});
+
 it('reports Telegram setup failures without marking the bot as ready', function () {
     $tenant = TenantFixtures::createTenant('telegram-setup-failure');
     $owner = TenantFixtures::createMember($tenant, role: Role::Owner);

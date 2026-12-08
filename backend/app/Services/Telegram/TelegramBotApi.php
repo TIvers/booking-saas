@@ -24,12 +24,19 @@ class TelegramBotApi
                 ->timeout(10)
                 ->post("{$apiBase}/bot{$token}/{$method}", $payload);
         } catch (ConnectionException) {
-            throw new RuntimeException("Не удалось связаться с Telegram при вызове метода «{$method}».");
+            throw new TelegramBotUpstreamException(
+                "Не удалось связаться с Telegram при вызове метода «{$method}».",
+            );
         }
 
         if (! $response->successful()) {
+            $message = "Метод Telegram API «{$method}» вернул HTTP {$response->status()}.";
+            if ($response->serverError()) {
+                throw new TelegramBotUpstreamException($message);
+            }
+
             throw new RuntimeException(
-                "Метод Telegram API «{$method}» вернул HTTP {$response->status()}.",
+                $message,
             );
         }
 

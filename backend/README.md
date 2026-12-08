@@ -96,6 +96,17 @@ also loads Telegram Login signing keys through
 `TG_API_BASE/oauth/.well-known/jwks.json`, which the Worker forwards to
 `oauth.telegram.org`; direct outbound access from the app container is not
 required. The proxy receives bot tokens as part of Bot API request URLs.
+
+To verify a deployed proxy and bot token without saving the token in the
+repository or command history, run this from the repository root:
+
+```sh
+bash backend/scripts/check-telegram-proxy.sh
+```
+
+The script prompts for the token without echoing it, calls `getMe` through
+`https://tg.iversdev.online`, and prints only the returned bot username and ID.
+
 Marketing broadcasts use a separate tenant-scoped subscription, distinct from
 booking notification consent, and are queued through Horizon.
 
