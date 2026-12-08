@@ -34,7 +34,19 @@ interface LayoutCell {
   row: number
 }
 
+interface ChairPosition {
+  left: string
+  top: string
+}
+
+type TemplateFilter = 'all' | 'round' | 'rectangle'
+
 const LAYOUT_COLUMNS = 8
+const TEMPLATE_FILTERS: { id: TemplateFilter; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'round', label: 'Круглые' },
+  { id: 'rectangle', label: 'Прямоуг.' },
+]
 const TABLE_TEMPLATES: TableTemplate[] = [
   { id: 'round-2', name: 'Круглый на 2', description: 'Для пары гостей', shape: 'round', capacity: 2 },
   { id: 'round-4', name: 'Круглый на 4', description: 'Компактная посадка', shape: 'round', capacity: 4 },
@@ -52,6 +64,7 @@ const selectedLayoutResourceId = ref<number | null>(null)
 const selectedTemplateId = ref<string | null>(null)
 const draggedResourceId = ref<number | null>(null)
 const draggedTemplateId = ref<string | null>(null)
+const templateFilter = ref<TemplateFilter>('all')
 const editingId = ref<number | null>(null)
 const loading = ref(false)
 const saving = ref(false)
@@ -64,9 +77,27 @@ const tableDraft = reactive({
   capacity: '',
   tableShape: 'round' as 'round' | 'rectangle',
 })
-const layoutTables = computed(() => positionedTablesFor(layoutLocationId.value))
+const layoutTables = computed(() =>
+  positionedTablesFor(layoutLocationId.value).filter((table) => table.resource.is_active),
+)
+const inactiveTables = computed(() =>
+  resources.value.filter(
+    (resource) => resource.location_id === layoutLocationId.value && !resource.is_active,
+  ),
+)
 const selectedLayoutTable = computed(() =>
   layoutTables.value.find((table) => table.resource.id === selectedLayoutResourceId.value) ?? null,
+)
+const selectedTemplate = computed(() =>
+  TABLE_TEMPLATES.find((template) => template.id === selectedTemplateId.value) ?? null,
+)
+const visibleTemplates = computed(() =>
+  TABLE_TEMPLATES.filter((template) =>
+    templateFilter.value === 'all' || template.shape === templateFilter.value,
+  ),
+)
+const layoutSeatCount = computed(() =>
+  layoutTables.value.reduce((sum, table) => sum + (table.resource.capacity ?? 0), 0),
 )
 const layoutRowCount = computed(() =>
   Math.max(4, ...layoutTables.value.map((table) => table.row + 1)),
@@ -126,6 +157,63 @@ function positionedTablesFor(locationId: number | null): PositionedTable[] {
 
 function isLayoutCellOccupied(column: number, row: number): boolean {
   return layoutTables.value.some((table) => table.column === column && table.row === row)
+}
+
+function nextAvailablePosition(
+  locationId: number,
+  excludingResourceId: number | null = null,
+): { layout_column: number; layout_row: number } | null {
+  const occupied = new Set(
+    positionedTablesFor(locationId)
+      .filter((table) => table.resource.id !== excludingResourceId)
+      .map((table) => `${table.column}:${table.row}`),
+  )
+
+  for (let row = 0; row <= 100; row += 1) {
+    for (let column = 0; column < LAYOUT_COLUMNS; column += 1) {
+      if (!occupied.has(`${column}:${row}`)) {
+        return { layout_column: column, layout_row: row }
+      }
+    }
+  }
+
+  return null
+}
+
+function chairPositions(shape: 'round' | 'rectangle', capacity: number): ChairPosition[] {
+  if (shape === 'round') {
+    return Array.from({ length: capacity }, (_, index) => {
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / capacity
+      return {
+        left: `${50 + 62 * Math.cos(angle)}%`,
+        top: `${50 + 62 * Math.sin(angle)}%`,
+      }
+    })
+  }
+
+  const topCount = Math.ceil(capacity / 2)
+  const bottomCount = capacity - topCount
+  return [
+    ...Array.from({ length: topCount }, (_, index) => ({
+      left: `${((index + 1) / (topCount + 1)) * 100}%`,
+      top: '-9%',
+    })),
+    ...Array.from({ length: bottomCount }, (_, index) => ({
+      left: `${((index + 1) / (bottomCount + 1)) * 100}%`,
+      top: '109%',
+    })),
+  ]
+}
+
+function changeTableCapacity(delta: number): void {
+  if (!selectedLayoutTable.value) return
+
+  const capacity = Number(tableDraft.capacity) || selectedLayoutTable.value.resource.capacity || 1
+  tableDraft.capacity = String(Math.min(12, Math.max(1, capacity + delta)))
+}
+
+function setTableShape(shape: 'round' | 'rectangle'): void {
+  if (selectedLayoutTable.value) tableDraft.tableShape = shape
 }
 
 async function load(): Promise<void> {
@@ -225,12 +313,30 @@ async function setActive(resource: BookableResource, active: boolean): Promise<v
   notice.value = ''
 
   try {
-    if (active) {
+    if (isRestaurant.value) {
+      const position = active
+        ? nextAvailablePosition(resource.location_id, resource.id)
+        : { layout_column: null, layout_row: null }
+      if (!position) {
+        error.value = 'На схеме больше нет свободных мест для столиков.'
+        return
+      }
+
+      await api.patch(`/resources/${resource.id}`, {
+        is_active: active,
+        ...position,
+      })
+    } else if (active) {
       await api.patch(`/resources/${resource.id}`, { is_active: true })
     } else {
       await api.delete(`/resources/${resource.id}`)
     }
-    notice.value = active ? 'Ресурс снова доступен для бронирования.' : 'Ресурс отключён.'
+    if (!active && selectedLayoutResourceId.value === resource.id) {
+      clearLayoutSelection()
+    }
+    notice.value = isRestaurant.value
+      ? active ? 'Столик снова добавлен на схему.' : 'Столик убран со схемы.'
+      : active ? 'Ресурс снова доступен для бронирования.' : 'Ресурс отключён.'
     await load()
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось изменить ресурс.').message
@@ -383,7 +489,6 @@ async function moveLayoutTable(resourceId: number, column: number, row: number):
     resources.value = resources.value.map((resource) =>
       resource.id === resourceId ? response.data.data : resource,
     )
-    selectedLayoutResourceId.value = null
     notice.value = `${table.resource.name}: расположение сохранено.`
   } catch (requestError) {
     error.value = getApiProblem(requestError, 'Не удалось сохранить расположение столика.').message
@@ -436,16 +541,280 @@ onMounted(load)
 
 <template>
   <section class="resources-page">
-    <header class="page-heading">
+    <header v-if="!isRestaurant" class="page-heading">
       <div>
-        <h2>{{ isRestaurant ? 'Столики' : 'Ресурсы' }}</h2>
-        <p v-if="isRestaurant">Соберите схему зала: выберите шаблон столика и установите его на план.</p>
-        <p v-else>Добавляйте залы, кабинеты и другие объекты для бронирования.</p>
+        <h2>Ресурсы</h2>
+        <p>Добавляйте залы, кабинеты и другие объекты для бронирования.</p>
       </div>
     </header>
 
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="message message--success" role="status">{{ notice }}</p>
+    <p v-if="notice && !isRestaurant" class="message message--success" role="status">{{ notice }}</p>
+
+    <section v-if="isRestaurant" class="restaurant-editor">
+      <header class="editor-head">
+        <div>
+          <h2>Схема зала</h2>
+          <p>Выберите шаблон и нажмите на свободное место или перетащите столик на план.</p>
+        </div>
+        <div class="editor-stats">
+          <div class="editor-stat">
+            <strong>{{ layoutTables.length }}</strong>
+            <span>столиков</span>
+          </div>
+          <div class="editor-stat">
+            <strong>{{ layoutSeatCount }}</strong>
+            <span>посадочных мест</span>
+          </div>
+          <label v-if="locations.length" class="editor-location">
+            <span class="sr-only">Филиал</span>
+            <select v-model.number="layoutLocationId" aria-label="Филиал" @change="clearLayoutSelection">
+              <option v-for="location in locations" :key="location.id" :value="location.id">
+                {{ location.name }}
+              </option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <div v-if="!locations.length" class="editor-panel editor-empty">
+        Сначала добавьте и включите филиал, чтобы создать схему зала.
+      </div>
+
+      <div v-else class="editor-layout">
+        <aside class="editor-panel template-panel" aria-label="Шаблоны столиков">
+          <h3>Шаблоны</h3>
+          <p class="editor-hint">Нажмите шаблон или перетащите его на схему.</p>
+          <div class="template-tabs" role="group" aria-label="Фильтр шаблонов">
+            <button
+              v-for="filter in TEMPLATE_FILTERS"
+              :key="filter.id"
+              type="button"
+              :class="{ 'is-active': templateFilter === filter.id }"
+              :aria-pressed="templateFilter === filter.id"
+              @click="templateFilter = filter.id"
+            >
+              {{ filter.label }}
+            </button>
+          </div>
+          <p v-if="loading" class="editor-hint" role="status">Загружаем схему зала…</p>
+          <div class="template-list">
+            <button
+              v-for="template in visibleTemplates"
+              :key="template.id"
+              type="button"
+              class="template-option"
+              :class="{ 'is-selected': selectedTemplateId === template.id }"
+              :aria-pressed="selectedTemplateId === template.id"
+              :draggable="!loading && !savingLayout"
+              :disabled="loading || savingLayout"
+              @click="selectTemplate(template.id)"
+              @dragstart="startDraggingTemplate(template.id, $event)"
+              @dragend="draggedTemplateId = null"
+            >
+              <span class="template-preview">
+                <span class="table-widget" :class="`table-widget--${template.shape}`">
+                  <i
+                    v-for="(chair, index) in chairPositions(template.shape, template.capacity)"
+                    :key="index"
+                    class="table-chair"
+                    :style="{ left: chair.left, top: chair.top }"
+                    aria-hidden="true"
+                  />
+                  <span class="table-face" />
+                </span>
+              </span>
+              <span class="template-copy">
+                <strong>{{ template.name }}</strong>
+                <small>{{ template.description }}</small>
+              </span>
+            </button>
+          </div>
+        </aside>
+
+        <section class="editor-main" aria-label="Настройка плана зала">
+          <div class="board-head">
+            <p class="editor-status" role="status">
+              <template v-if="selectedTemplate">
+                Выбран шаблон <strong>{{ selectedTemplate.name }}</strong>. Нажмите на свободное место.
+              </template>
+              <template v-else-if="selectedLayoutTable">
+                Выбран <strong>{{ selectedLayoutTable.resource.name }}</strong>. Перетащите столик или нажмите на свободное место, чтобы переставить.
+              </template>
+              <template v-else>Выберите шаблон или нажмите на столик на схеме.</template>
+            </p>
+            <button
+              v-if="selectedTemplate || selectedLayoutTable"
+              type="button"
+              class="editor-link"
+              @click="clearLayoutSelection"
+            >
+              Снять выбор
+            </button>
+          </div>
+
+          <div class="room-frame">
+            <div class="room-windows" aria-hidden="true"><i /><i /><i /></div>
+            <div class="floor-scroll">
+              <div
+                class="floor-board"
+                :class="{ 'is-placing': selectedTemplateId !== null || draggedTemplateId !== null }"
+                aria-label="План зала"
+              >
+                <button
+                  v-for="cell in layoutCells"
+                  :key="`${cell.column}:${cell.row}`"
+                  type="button"
+                  class="floor-cell"
+                  :class="{
+                    'is-ready': selectedTemplateId !== null || selectedLayoutResourceId !== null,
+                    'is-occupied': isLayoutCellOccupied(cell.column, cell.row),
+                  }"
+                  :style="{ gridColumn: cell.column + 1, gridRow: cell.row + 1 }"
+                  :aria-label="`Свободное место, ряд ${cell.row + 1}, позиция ${cell.column + 1}`"
+                  :disabled="loading || savingLayout || isLayoutCellOccupied(cell.column, cell.row)"
+                  @click="dropOnCell(cell.column, cell.row)"
+                  @dragover.prevent
+                  @drop.prevent="dropOnCell(cell.column, cell.row)"
+                />
+                <button
+                  v-for="table in layoutTables"
+                  :key="table.resource.id"
+                  type="button"
+                  class="floor-table"
+                  :class="{
+                    'is-selected': selectedLayoutResourceId === table.resource.id,
+                    'is-dragging': draggedResourceId === table.resource.id,
+                  }"
+                  :style="{ gridColumn: table.column + 1, gridRow: table.row + 1 }"
+                  :draggable="!loading && !savingLayout"
+                  :disabled="loading || savingLayout"
+                  :aria-pressed="selectedLayoutResourceId === table.resource.id"
+                  :aria-label="`${
+                    selectedLayoutResourceId === table.resource.id ? tableDraft.name : table.resource.name
+                  }, ${
+                    selectedLayoutResourceId === table.resource.id
+                      ? Number(tableDraft.capacity) || table.resource.capacity || 'вместимость не задана'
+                      : table.resource.capacity ?? 'вместимость не задана'
+                  } мест`"
+                  @click.stop="selectLayoutTable(table.resource.id)"
+                  @dragstart="startDragging(table.resource.id, $event)"
+                  @dragend="draggedResourceId = null"
+                >
+                  <span
+                    class="table-widget"
+                    :class="`table-widget--${selectedLayoutResourceId === table.resource.id ? tableDraft.tableShape : table.shape}`"
+                  >
+                    <i
+                      v-for="(chair, index) in chairPositions(
+                        selectedLayoutResourceId === table.resource.id ? tableDraft.tableShape : table.shape,
+                        selectedLayoutResourceId === table.resource.id
+                          ? Number(tableDraft.capacity) || table.resource.capacity || 1
+                          : table.resource.capacity ?? 1,
+                      )"
+                      :key="index"
+                      class="table-chair"
+                      :style="{ left: chair.left, top: chair.top }"
+                      aria-hidden="true"
+                    />
+                    <span class="table-face" />
+                  </span>
+                  <span class="floor-table-label">
+                    <strong>
+                      {{
+                        selectedLayoutResourceId === table.resource.id
+                          ? tableDraft.name
+                          : table.resource.name
+                      }}
+                    </strong>
+                    <small>
+                      {{
+                        selectedLayoutResourceId === table.resource.id
+                          ? tableDraft.capacity
+                          : table.resource.capacity ?? '—'
+                      }} мест
+                    </small>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="room-door"><span>Вход</span></div>
+          </div>
+
+          <form class="editor-panel table-inspector" @submit.prevent="saveSelectedTable">
+            <h3>Настройки столика</h3>
+            <label class="inspector-field">
+              <span>Название</span>
+              <input
+                v-model.trim="tableDraft.name"
+                maxlength="255"
+                required
+                :disabled="!selectedLayoutTable || savingLayout"
+              />
+            </label>
+            <div class="inspector-field">
+              <span>Вместимость</span>
+              <div class="capacity-stepper">
+                <button
+                  type="button"
+                  aria-label="Уменьшить вместимость"
+                  :disabled="!selectedLayoutTable || savingLayout || Number(tableDraft.capacity) <= 1"
+                  @click="changeTableCapacity(-1)"
+                >−</button>
+                <output aria-live="polite">{{ selectedLayoutTable ? tableDraft.capacity : '–' }}</output>
+                <button
+                  type="button"
+                  aria-label="Увеличить вместимость"
+                  :disabled="!selectedLayoutTable || savingLayout || Number(tableDraft.capacity) >= 12"
+                  @click="changeTableCapacity(1)"
+                >+</button>
+              </div>
+            </div>
+            <div class="inspector-field">
+              <span>Форма</span>
+              <div class="shape-switch" role="group" aria-label="Форма столика">
+                <button
+                  type="button"
+                  :class="{ 'is-active': tableDraft.tableShape === 'round' }"
+                  :aria-pressed="tableDraft.tableShape === 'round'"
+                  :disabled="!selectedLayoutTable || savingLayout"
+                  @click="setTableShape('round')"
+                >Круглый</button>
+                <button
+                  type="button"
+                  :class="{ 'is-active': tableDraft.tableShape === 'rectangle' }"
+                  :aria-pressed="tableDraft.tableShape === 'rectangle'"
+                  :disabled="!selectedLayoutTable || savingLayout"
+                  @click="setTableShape('rectangle')"
+                >Прямоуг.</button>
+              </div>
+            </div>
+            <div class="inspector-actions">
+              <BaseButton type="submit" :loading="savingLayout" :disabled="!selectedLayoutTable">
+                Сохранить
+              </BaseButton>
+              <BaseButton
+                type="button"
+                variant="ghost"
+                :disabled="!selectedLayoutTable || savingLayout"
+                @click="selectedLayoutTable && setActive(selectedLayoutTable.resource, false)"
+              >
+                Убрать со схемы
+              </BaseButton>
+              <span v-if="notice" class="editor-toast" role="status">{{ notice }}</span>
+            </div>
+          </form>
+
+          <details v-if="inactiveTables.length" class="editor-panel inactive-panel">
+            <summary>Отключённые столики ({{ inactiveTables.length }})</summary>
+            <div v-for="table in inactiveTables" :key="table.id" class="inactive-table">
+              <span>{{ table.name }} · {{ table.capacity ?? '—' }} мест</span>
+              <button type="button" class="editor-link" @click="setActive(table, true)">Вернуть на схему</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </section>
 
     <section v-if="!isRestaurant" class="resource-form">
       <header class="section-heading">
@@ -491,153 +860,6 @@ onMounted(load)
           </BaseButton>
         </div>
       </form>
-    </section>
-
-    <section v-if="isRestaurant" class="floor-plan">
-      <header class="section-heading">
-        <div>
-          <h3>Графический редактор зала</h3>
-          <p>Выберите шаблон, затем нажмите на свободную клетку или перетащите его на план.</p>
-          <span v-if="layoutLocationId !== null" class="floor-plan__count">
-            Столиков на схеме: {{ layoutTables.length }}
-          </span>
-        </div>
-        <label v-if="locations.length" class="floor-plan__location">
-          <span>Филиал</span>
-          <select v-model.number="layoutLocationId" @change="clearLayoutSelection">
-            <option v-for="location in locations" :key="location.id" :value="location.id">
-              {{ location.name }}
-            </option>
-          </select>
-        </label>
-      </header>
-
-      <p v-if="!locations.length" class="field-help">
-        Сначала добавьте и включите филиал, чтобы создать схему зала.
-      </p>
-
-      <div v-else class="floor-plan__workspace">
-        <aside class="floor-plan__templates" aria-label="Шаблоны столиков">
-          <h4>Шаблоны столиков</h4>
-          <p class="field-help">Нажмите шаблон, чтобы выбрать его, или перетащите на схему.</p>
-          <p v-if="loading" class="field-help" role="status">Загружаем схему зала…</p>
-          <button
-            v-for="template in TABLE_TEMPLATES"
-            :key="template.id"
-            type="button"
-            class="floor-plan__template"
-            :class="{ 'floor-plan__template--selected': selectedTemplateId === template.id }"
-            :aria-pressed="selectedTemplateId === template.id"
-            :draggable="!loading && !savingLayout"
-            :disabled="loading || savingLayout"
-            @click="selectTemplate(template.id)"
-            @dragstart="startDraggingTemplate(template.id, $event)"
-            @dragend="draggedTemplateId = null"
-          >
-            <span
-              class="floor-plan__template-shape"
-              :class="`floor-plan__template-shape--${template.shape}`"
-              aria-hidden="true"
-            />
-            <span class="floor-plan__template-copy">
-              <strong>{{ template.name }}</strong>
-              <small>{{ template.description }}</small>
-            </span>
-          </button>
-        </aside>
-
-        <div class="floor-plan__main">
-          <p v-if="selectedTemplateId" class="floor-plan__selection" role="status">
-            Выберите свободное место на схеме для установки шаблона.
-            <button type="button" class="text-button" @click="clearLayoutSelection">Отмена</button>
-          </p>
-          <p v-else-if="selectedLayoutTable" class="floor-plan__selection" role="status">
-            Выбран {{ selectedLayoutTable.resource.name }}. Перетащите столик, чтобы изменить его положение.
-            <button type="button" class="text-button" @click="clearLayoutSelection">Снять выбор</button>
-          </p>
-
-          <div class="floor-plan__scroll">
-            <div
-              class="floor-plan__board"
-              :class="{ 'floor-plan__board--placing': selectedTemplateId !== null || draggedTemplateId !== null }"
-              :style="{ gridTemplateRows: `repeat(${layoutRowCount}, 6.5rem)` }"
-              aria-label="Схема размещения столиков"
-            >
-              <button
-                v-for="cell in layoutCells"
-                :key="`${cell.column}:${cell.row}`"
-                type="button"
-                class="floor-plan__cell"
-                :style="{ gridColumn: cell.column + 1, gridRow: cell.row + 1 }"
-                :aria-label="`Свободное место, ряд ${cell.row + 1}, позиция ${cell.column + 1}`"
-                :disabled="loading || savingLayout || isLayoutCellOccupied(cell.column, cell.row)"
-                @click="dropOnCell(cell.column, cell.row)"
-                @dragover.prevent
-                @drop.prevent="dropOnCell(cell.column, cell.row)"
-              />
-              <button
-                v-for="table in layoutTables"
-                :key="table.resource.id"
-                type="button"
-                class="floor-plan__table"
-                :class="[
-                  `floor-plan__table--${table.shape}`,
-                  {
-                    'floor-plan__table--selected': selectedLayoutResourceId === table.resource.id,
-                    'floor-plan__table--dragging': draggedResourceId === table.resource.id,
-                    'floor-plan__table--inactive': !table.resource.is_active,
-                  },
-                ]"
-                :style="{ gridColumn: table.column + 1, gridRow: table.row + 1 }"
-                :draggable="!loading && !savingLayout"
-                :disabled="loading || savingLayout"
-                :aria-pressed="selectedLayoutResourceId === table.resource.id"
-                :aria-label="`${table.resource.name}, ${table.resource.capacity ?? 'вместимость не задана'} мест${table.resource.is_active ? '' : ', отключён'}`"
-                @click="selectLayoutTable(table.resource.id)"
-                @dragstart="startDragging(table.resource.id, $event)"
-                @dragend="draggedResourceId = null"
-              >
-                <strong>{{ table.resource.name }}</strong>
-                <span>{{ table.resource.capacity ?? '—' }} мест</span>
-              </button>
-            </div>
-          </div>
-
-          <form
-            v-if="selectedLayoutTable"
-            class="floor-plan__inspector"
-            @submit.prevent="saveSelectedTable"
-          >
-            <h4>Настройки столика</h4>
-            <label class="field">
-              <span>Название</span>
-              <input v-model.trim="tableDraft.name" maxlength="255" required />
-            </label>
-            <label class="field">
-              <span>Вместимость</span>
-              <input v-model.number="tableDraft.capacity" type="number" min="1" max="100" step="1" required />
-            </label>
-            <label class="field">
-              <span>Форма</span>
-              <select v-model="tableDraft.tableShape">
-                <option value="round">Круглый</option>
-                <option value="rectangle">Прямоугольный</option>
-              </select>
-            </label>
-            <div class="floor-plan__inspector-actions">
-              <BaseButton type="submit" :loading="savingLayout">Сохранить</BaseButton>
-              <BaseButton
-                type="button"
-                :disabled="savingLayout"
-                :variant="selectedLayoutTable.resource.is_active ? 'ghost' : 'secondary'"
-                @click="setActive(selectedLayoutTable.resource, !selectedLayoutTable.resource.is_active)"
-              >
-                {{ selectedLayoutTable.resource.is_active ? 'Отключить столик' : 'Включить столик' }}
-              </BaseButton>
-            </div>
-          </form>
-        </div>
-      </div>
     </section>
 
     <div v-if="!isRestaurant && loading && !resources.length" class="state-card" role="status">Загружаем ресурсы…</div>
@@ -1173,6 +1395,727 @@ onMounted(load)
 
   .floor-plan__location {
     min-width: 0;
+  }
+}
+
+.restaurant-editor {
+  --editor-bg: #eef1ec;
+  --editor-card: #fff;
+  --editor-ink: #16302a;
+  --editor-muted: #6b7d76;
+  --editor-line: #dbe3dd;
+  --editor-brand: #204c43;
+  --editor-brand-2: #2f6b5d;
+  --editor-soft: #e4efe8;
+  --editor-floor: #e9e4d8;
+  --editor-floor-line: #ddd6c5;
+  --editor-wall: #204c43;
+  --editor-table: #fffdf8;
+  --editor-table-edge: #b9a98a;
+  --editor-chair: #8aa89b;
+  --editor-shadow: 0 1px 2px #16302a0f, 0 8px 24px #16302a0f;
+  background: var(--editor-bg);
+  border-radius: 1.25rem;
+  box-sizing: border-box;
+  color: var(--editor-ink);
+  display: grid;
+  font-family: Montserrat, system-ui, sans-serif;
+  font-size: 0.94rem;
+  gap: 1rem;
+  line-height: 1.45;
+  margin: 0 auto;
+  max-width: 1180px;
+  min-width: 0;
+  padding: 1.25rem 1rem 2.5rem;
+  width: 100%;
+}
+
+.restaurant-editor *,
+.restaurant-editor *::before,
+.restaurant-editor *::after {
+  box-sizing: border-box;
+}
+
+.editor-head {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.editor-head h2 {
+  color: var(--editor-ink);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.25rem;
+}
+
+.editor-head p {
+  color: var(--editor-muted);
+  margin: 0;
+  max-width: 52ch;
+}
+
+.editor-stats {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.editor-stat {
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.875rem;
+  min-width: 6rem;
+  padding: 0.5rem 1rem;
+}
+
+.editor-stat strong,
+.editor-stat span {
+  display: block;
+}
+
+.editor-stat strong {
+  color: var(--editor-brand);
+  font-size: 1.35rem;
+}
+
+.editor-stat span {
+  color: var(--editor-muted);
+  font-size: 0.78rem;
+}
+
+.editor-location select {
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.75rem;
+  color: var(--editor-ink);
+  font: inherit;
+  min-width: 10.6rem;
+  padding: 0.65rem 0.75rem;
+}
+
+.editor-panel {
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 1.25rem;
+  box-shadow: var(--editor-shadow);
+  padding: 1rem;
+}
+
+.editor-empty {
+  color: var(--editor-muted);
+  text-align: center;
+}
+
+.editor-layout {
+  align-items: start;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-width: 0;
+}
+
+.template-panel h3,
+.table-inspector h3 {
+  color: var(--editor-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 0.25rem;
+}
+
+.editor-hint {
+  color: var(--editor-muted);
+  font-size: 0.82rem;
+  margin: 0 0 0.75rem;
+}
+
+.template-tabs,
+.shape-switch {
+  background: var(--editor-soft);
+  border-radius: 0.75rem;
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+}
+
+.template-tabs {
+  margin-bottom: 0.65rem;
+}
+
+.template-tabs button,
+.shape-switch button {
+  background: transparent;
+  border: 0;
+  border-radius: 0.6rem;
+  color: var(--editor-muted);
+  cursor: pointer;
+  flex: 1;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  min-width: 0;
+  padding: 0.5rem 0.35rem;
+}
+
+.template-tabs button.is-active,
+.shape-switch button.is-active {
+  background: var(--editor-card);
+  box-shadow: 0 1px 3px #0000001a;
+  color: var(--editor-brand);
+}
+
+.template-tabs button:focus-visible,
+.shape-switch button:focus-visible,
+.editor-link:focus-visible,
+.template-option:focus-visible,
+.floor-cell:focus-visible,
+.floor-table:focus-visible,
+.capacity-stepper button:focus-visible {
+  outline: 2px solid var(--editor-brand-2);
+  outline-offset: 2px;
+}
+
+.template-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.template-option {
+  align-items: center;
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.875rem;
+  color: var(--editor-ink);
+  cursor: grab;
+  display: flex;
+  font: inherit;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.template-option:hover:not(:disabled) {
+  border-color: var(--editor-brand-2);
+}
+
+.template-option.is-selected {
+  background: var(--editor-soft);
+  border-color: var(--editor-brand);
+  box-shadow: inset 0 0 0 1px var(--editor-brand);
+}
+
+.template-option:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.template-preview {
+  align-items: center;
+  display: flex;
+  flex: 0 0 54px;
+  height: 46px;
+  justify-content: center;
+  position: relative;
+}
+
+.table-widget {
+  display: block;
+  position: relative;
+}
+
+.table-widget--round .table-face {
+  border-radius: 50%;
+}
+
+.table-widget--rectangle .table-face {
+  border-radius: 10px;
+}
+
+.table-face {
+  background: var(--editor-table);
+  border: 2px solid var(--editor-table-edge);
+  box-shadow: 0 2px 4px #0000001f;
+  inset: 0;
+  position: absolute;
+  z-index: 1;
+}
+
+.table-chair {
+  background: var(--editor-chair);
+  border-radius: 40%;
+  height: 15%;
+  min-height: 7px;
+  min-width: 7px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 15%;
+  z-index: 0;
+}
+
+.template-preview .table-widget--round {
+  height: 30px;
+  width: 30px;
+}
+
+.template-preview .table-widget--rectangle {
+  height: 22px;
+  width: 36px;
+}
+
+.template-preview .table-chair {
+  height: 7px;
+  min-height: 0;
+  min-width: 0;
+  width: 7px;
+}
+
+.template-copy {
+  display: block;
+  min-width: 0;
+}
+
+.template-copy strong,
+.template-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.template-copy strong {
+  font-size: 0.87rem;
+}
+
+.template-copy small {
+  color: var(--editor-muted);
+  font-size: 0.74rem;
+}
+
+.editor-main {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.board-head {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  min-height: 2.4rem;
+}
+
+.editor-status {
+  color: var(--editor-muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.editor-status strong {
+  color: var(--editor-ink);
+}
+
+.editor-link {
+  background: none;
+  border: 0;
+  color: var(--editor-brand);
+  cursor: pointer;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+}
+
+.room-frame {
+  background: var(--editor-wall);
+  border-radius: 1.375rem;
+  box-shadow: var(--editor-shadow);
+  padding: 0.625rem;
+}
+
+.room-windows {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-around;
+  margin: 0 0 0.5rem;
+  padding: 0 12%;
+}
+
+.room-windows i {
+  background: #ffffff8c;
+  border-radius: 3px;
+  height: 6px;
+  width: 16%;
+}
+
+.floor-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.floor-board {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(12.5% - 1px),
+      var(--editor-floor-line) calc(12.5% - 1px) 12.5%
+    ),
+    var(--editor-floor);
+  border-radius: 0.875rem;
+  display: grid;
+  gap: 6px;
+  grid-auto-rows: 5.25rem;
+  grid-template-columns: repeat(8, minmax(78px, 1fr));
+  min-width: 680px;
+  padding: 10px;
+}
+
+.floor-cell {
+  align-items: center;
+  aspect-ratio: 1 / 0.92;
+  background: transparent;
+  border: 1.5px dashed transparent;
+  border-radius: 0.75rem;
+  color: var(--editor-brand-2);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  justify-items: center;
+  min-width: 0;
+  padding: 0;
+  position: relative;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.floor-cell.is-ready:hover:not(:disabled),
+.floor-cell.is-ready:focus-visible {
+  background: #204c431f;
+  border-color: var(--editor-brand-2);
+}
+
+.floor-cell.is-ready:hover:not(:disabled)::after,
+.floor-cell.is-ready:focus-visible::after {
+  content: '+';
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.floor-cell.is-occupied {
+  cursor: default;
+}
+
+.floor-cell:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+
+.floor-table {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--editor-ink);
+  cursor: grab;
+  display: grid;
+  height: 100%;
+  justify-items: center;
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+  position: relative;
+  touch-action: manipulation;
+  width: 100%;
+  z-index: 2;
+}
+
+.floor-table:active {
+  cursor: grabbing;
+}
+
+.floor-table.is-dragging {
+  opacity: 0.5;
+}
+
+.floor-table.is-selected .table-face {
+  background: #e6f2ec;
+  border-color: var(--editor-brand);
+  box-shadow: 0 0 0 4px #2f6b5d47, 0 4px 10px #0000002e;
+}
+
+.floor-table.is-selected .table-chair {
+  background: var(--editor-brand);
+}
+
+.floor-table.is-selected .floor-table-label strong {
+  color: #16302a;
+}
+
+.floor-table .table-widget--round {
+  aspect-ratio: 1;
+  width: 64%;
+}
+
+.floor-table .table-widget--rectangle {
+  height: 52%;
+  width: 72%;
+}
+
+.floor-table-label {
+  display: grid;
+  inset: 0;
+  line-height: 1.15;
+  place-content: center;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  z-index: 2;
+}
+
+.floor-table-label strong {
+  font-size: 0.76rem;
+  max-width: 7ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floor-table-label small {
+  color: var(--editor-muted);
+  font-size: 0.66rem;
+}
+
+.room-door {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.room-door span {
+  background: #ffffff2e;
+  border-radius: 0 0 0.75rem 0.75rem;
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.25rem 1.375rem;
+}
+
+.table-inspector {
+  align-items: end;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1.2fr 0.9fr 1.2fr;
+}
+
+.table-inspector h3,
+.inspector-actions {
+  grid-column: 1 / -1;
+}
+
+.inspector-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.inspector-field > span {
+  color: var(--editor-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.inspector-field input {
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.75rem;
+  color: var(--editor-ink);
+  font: inherit;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  width: 100%;
+}
+
+.inspector-field input:focus-visible,
+.editor-location select:focus-visible {
+  outline: 2px solid var(--editor-brand-2);
+  outline-offset: 2px;
+}
+
+.inspector-field input:disabled {
+  opacity: 0.55;
+}
+
+.capacity-stepper {
+  align-items: center;
+  background: var(--editor-card);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.75rem;
+  display: flex;
+  min-height: 2.7rem;
+  overflow: hidden;
+}
+
+.capacity-stepper button {
+  align-self: stretch;
+  background: var(--editor-soft);
+  border: 0;
+  color: var(--editor-brand);
+  cursor: pointer;
+  font-size: 1.2rem;
+  font-weight: 700;
+  width: 2.5rem;
+}
+
+.capacity-stepper button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.capacity-stepper output {
+  flex: 1;
+  font-weight: 700;
+  text-align: center;
+}
+
+.shape-switch button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.inspector-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.editor-toast {
+  color: var(--editor-brand);
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-left: auto;
+}
+
+.inactive-panel {
+  color: var(--editor-ink);
+}
+
+.inactive-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.inactive-table {
+  align-items: center;
+  border-top: 1px solid var(--editor-line);
+  color: var(--editor-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+}
+
+.sr-only {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .restaurant-editor {
+    --editor-bg: #0f1a17;
+    --editor-card: #172622;
+    --editor-ink: #e6efea;
+    --editor-muted: #92a69d;
+    --editor-line: #27403a;
+    --editor-soft: #1f3a33;
+    --editor-wall: #3f7b6c;
+    --editor-brand: #3f8a76;
+    --editor-brand-2: #4c9d87;
+    --editor-floor: #26302b;
+    --editor-floor-line: #2f3b35;
+    --editor-table: #f1ede2;
+    --editor-table-edge: #a39475;
+    --editor-chair: #5f8a7b;
+  }
+
+  .floor-table.is-selected .table-face {
+    background: #d8e9df;
+  }
+
+  .floor-table.is-selected .floor-table-label strong {
+    color: #16302a;
+  }
+}
+
+@media (max-width: 860px) {
+  .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .template-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .template-panel > h3,
+  .template-panel > .editor-hint,
+  .template-tabs {
+    grid-column: 1 / -1;
+  }
+
+  .template-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .restaurant-editor {
+    padding: 1rem 0.65rem 1.5rem;
+  }
+
+  .editor-stats {
+    width: 100%;
+  }
+
+  .editor-location {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .editor-location select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .template-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-inspector h3,
+  .inspector-actions {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .template-option,
+  .floor-cell {
+    transition: none;
   }
 }
 </style>
