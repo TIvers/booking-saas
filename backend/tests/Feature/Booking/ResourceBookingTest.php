@@ -201,6 +201,7 @@ it('allows customers to choose an available restaurant table when the tenant ena
         ->getJson('/api/v1/tenant')
         ->assertOk()
         ->assertJsonPath('data.allow_customer_table_selection', true);
+    TenantFixtures::activate($tenant->refresh());
     $selectedTable = Resource::query()->create([
         'location_id' => $fixtures['resource']->location_id,
         'name' => 'Window table',
@@ -272,8 +273,11 @@ it('rejects customer table selection unless enabled and rejects tables below the
         ->assertUnprocessable()
         ->assertJsonValidationErrors('resource_id');
 
-    $tenant->settings['allow_customer_table_selection'] = true;
+    $settings = $tenant->settings;
+    $settings['allow_customer_table_selection'] = true;
+    $tenant->settings = $settings;
     $tenant->save();
+    TenantFixtures::activate($tenant->refresh());
     $tooSmallTable = Resource::query()->create([
         'location_id' => $fixtures['resource']->location_id,
         'name' => 'One-seat table',
