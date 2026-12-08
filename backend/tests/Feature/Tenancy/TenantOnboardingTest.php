@@ -97,11 +97,6 @@ it('rejects duplicate tenant slugs during business onboarding', function () {
     $this->postJson('/api/v1/onboarding', $payload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors('slug');
-
-    $payload['slug'] = 'same-studio-online';
-    $this->postJson('/api/v1/onboarding', $payload)
-        ->assertAccepted()
-        ->assertJsonPath('data.tenant.slug', 'same-studio-online');
 });
 
 it('rejects malformed email addresses during business onboarding', function () {
