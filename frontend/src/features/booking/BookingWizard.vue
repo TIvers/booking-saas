@@ -6,7 +6,7 @@ let hasShownSaveLocationPrompt = false
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
   BookableResource,
@@ -329,7 +329,7 @@ watch([slots, slotsLoading], ([availableSlots, isFetching]) => {
     goToStep('confirm')
   } else {
     goToStep('time')
-    bookingError.value = 'Выбранное время уже недоступно. Выберите другой свободный слот.'
+    bookingError.value = formatClientError('Выбранное время уже недоступно. Выберите другой свободный слот.', 'API-CONFLICT-409')
   }
 })
 
@@ -650,7 +650,7 @@ function persistSaveLocationPromptPreference(): string | null {
     window.localStorage.setItem(saveLocationPromptPreferenceKey, 'true')
     return null
   } catch {
-    return 'Не удалось сохранить настройку «Больше не показывать» в браузере.'
+    return formatClientError('Не удалось сохранить настройку «Больше не показывать» в браузере.', 'CLIENT-ERR-001')
   }
 }
 
@@ -681,7 +681,7 @@ function requestCurrentLocation(): void {
 
 function detectCurrentLocation(): void {
   if (!navigator.geolocation) {
-    locationError.value = 'Этот браузер не поддерживает определение местоположения.'
+    locationError.value = formatClientError('Этот браузер не поддерживает определение местоположения.', 'CLIENT-ERR-001')
     return
   }
 
@@ -694,9 +694,9 @@ function detectCurrentLocation(): void {
       })
     },
     (error) => {
-      locationError.value = error.code === error.PERMISSION_DENIED
+      locationError.value = formatClientError(error.code === error.PERMISSION_DENIED
         ? 'Доступ к местоположению запрещён в настройках браузера.'
-        : 'Не удалось определить местоположение. Попробуйте ещё раз или отметьте точку на карте.'
+        : 'Не удалось определить местоположение. Попробуйте ещё раз или отметьте точку на карте.', 'CLIENT-ERR-001')
     },
     { enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000 },
   )
@@ -752,7 +752,7 @@ function closeSaveLocationPrompt(): void {
 
 async function confirmBooking(): Promise<void> {
   if (bookingForbidden.value) {
-    bookingError.value = 'Владельцы и сотрудники организации не могут оформлять записи.'
+    bookingError.value = formatClientError('Владельцы и сотрудники организации не могут оформлять записи.', 'API-AUTH-002')
     return
   }
 
@@ -781,7 +781,7 @@ async function confirmBooking(): Promise<void> {
   }
 
   if (bookingRequiresDeposit.value && !demoPaymentsEnabled.value) {
-    bookingError.value = 'Демо-оплата недоступна для этой организации.'
+    bookingError.value = formatClientError('Демо-оплата недоступна для этой организации.', 'API-CONFLICT-409')
     return
   }
 
@@ -841,7 +841,7 @@ async function confirmBooking(): Promise<void> {
     } else if (problem.status === 409 && problem.code === 'slot_already_taken') {
       selectedSlot.value = null
       goToStep('time')
-      bookingError.value = 'Это время только что заняли. Выберите другой свободный слот.'
+      bookingError.value = formatClientError('Это время только что заняли. Выберите другой свободный слот.', 'API-CONFLICT-409')
       if (restaurantMode.value) await restaurantAvailabilityQuery.refetch()
       else if (resourceMode.value) await resourceAvailabilityQuery.refetch()
       else await slotsQuery.refetch()

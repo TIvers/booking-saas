@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import OrganizationDirectoryMap from '@/features/marketplace/OrganizationDirectoryMap.vue'
 import type {
@@ -87,7 +87,7 @@ function pasteReviewImages(event: ClipboardEvent): void {
     currentCount: reviewImages.value.length,
     maxCount: 2,
     onFiles: (files) => { reviewImages.value = [...reviewImages.value, ...files] },
-    onError: (message) => { reviewError.value = message },
+    onError: (message) => { reviewError.value = message ? formatClientError(message) : '' },
   })
 }
 

@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsurePlatformPaymentAdministrator;
 use App\Http\Middleware\EnsureTenantManager;
 use App\Http\Middleware\EnsureTenantMembership;
 use App\Http\Middleware\EnsureTenantStaff;
+use App\Http\Middleware\FormatApiErrorResponse;
 use App\Http\Middleware\PlatformDatabaseContext;
 use App\Http\Middleware\PlatformReviewIdentityContext;
 use App\Http\Middleware\PortalContext;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->prepend(FormatApiErrorResponse::class);
         // Tenant context must be set before Sanctum session reads and route model binding.
         $middleware->prependToGroup('api', [
             SetPostgresTenantContext::class,

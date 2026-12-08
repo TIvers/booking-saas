@@ -173,7 +173,7 @@ it('reports Telegram token verification failures as validation errors', function
         ->assertUnprocessable()
         ->assertJsonPath(
             'errors.token.0',
-            'Не удалось проверить токен в Telegram: Telegram Bot API method getMe returned HTTP 401.',
+            'Не удалось проверить токен в Telegram: Метод Telegram API «getMe» вернул HTTP 401. Код ошибки: API-VAL-001.',
         );
 });
 
@@ -201,7 +201,7 @@ it('reports Telegram setup failures without marking the bot as ready', function 
         ->assertStatus(502)
         ->assertJsonPath(
             'message',
-            'Токен проверен, но Telegram не завершил настройку бота: Telegram Bot API method setMyDescription returned HTTP 404.',
+            'Токен проверен, но Telegram не завершил настройку бота: Метод Telegram API «setMyDescription» вернул HTTP 404. Код ошибки: API-UPSTREAM-502.',
         );
 
     TenantFixtures::activate($tenant);

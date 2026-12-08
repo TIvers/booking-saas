@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformSupportTicket } from '@/api/types'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import {
@@ -93,7 +93,7 @@ async function setupRealtime(ticketId?: number): Promise<void> {
       name: `support.ticket.${ticketId}`,
       onTyping: (typing: SupportTypingPayload) => showRemoteTyping(typing),
       onError: () => {
-        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+        realtimeNotice.value = formatClientError('Не удалось подключиться к онлайн-переписке.', 'CLIENT-NET-001')
       },
     })
   }
@@ -102,7 +102,7 @@ async function setupRealtime(ticketId?: number): Promise<void> {
 
   try {
     realtime = await connectSupportRealtime(true, specs)
-    if (!realtime) realtimeNotice.value = 'Онлайн-обновления сейчас недоступны.'
+    if (!realtime) realtimeNotice.value = formatClientError('Онлайн-обновления сейчас недоступны.', 'CLIENT-NET-001')
     else realtimeNotice.value = ''
   } catch (requestError) {
     realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-обновления.').message
@@ -211,7 +211,7 @@ function pasteReplyAttachments(event: ClipboardEvent): void {
     currentCount: replyAttachments.value.length,
     maxCount: 5,
     onFiles: (files) => { replyAttachments.value = [...replyAttachments.value, ...files] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 

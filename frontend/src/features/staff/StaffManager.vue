@@ -6,7 +6,7 @@ import 'leaflet/dist/leaflet.css'
 import tzlookup from 'tz-lookup'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse, Service, StaffMember } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -231,7 +231,7 @@ function toggleService(id: number): void {
 
 async function saveStaff(): Promise<void> {
   if (!draft.location_id) {
-    error.value = 'Сначала добавьте филиал.'
+    error.value = formatClientError('Сначала добавьте филиал.')
     return
   }
 
@@ -558,7 +558,7 @@ async function copyCredential(value: string, label: string): Promise<void> {
     await navigator.clipboard.writeText(value)
     notice.value = `${label} скопирован.`
   } catch {
-    error.value = `Не удалось скопировать ${label.toLowerCase()}. Разрешите доступ к буферу обмена и повторите.`
+    error.value = formatClientError(`Не удалось скопировать ${label.toLowerCase()}. Разрешите доступ к буферу обмена и повторите.`, 'CLIENT-ERR-001')
   }
 }
 

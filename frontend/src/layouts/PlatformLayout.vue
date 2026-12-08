@@ -88,6 +88,7 @@ onBeforeUnmount(() => {
       <RouterLink :to="{ name: 'platform-organizations' }">Организации</RouterLink>
       <RouterLink :to="{ name: 'platform-payments' }">Платежи</RouterLink>
       <RouterLink :to="{ name: 'platform-news' }">Новости</RouterLink>
+      <RouterLink :to="{ name: 'platform-error-codes' }">Коды ошибок</RouterLink>
       <RouterLink :to="{ name: 'platform-support' }" class="platform-nav__support">
         Обращения
         <span

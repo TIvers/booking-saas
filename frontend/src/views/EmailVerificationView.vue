@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmailVerificationPrompt from '@/features/auth/EmailVerificationPrompt.vue'
-import { getApiProblem } from '@/api/client'
+import { formatClientError, getApiProblem } from '@/api/client'
 import { useAuthStore, type EmailVerificationChallenge } from '@/stores/auth'
 
 const route = useRoute()
@@ -22,7 +22,7 @@ async function completeVerification(): Promise<void> {
   const token = queryValue('token')
 
   if (!challengeId || !token) {
-    error.value = 'Ссылка подтверждения неполная или повреждена.'
+    error.value = formatClientError('Ссылка подтверждения неполная или повреждена.')
     return
   }
 
@@ -47,7 +47,7 @@ function setChallenge(): void {
   const channel = queryValue('channel')
 
   if (!challengeId || !email || (channel !== 'code' && channel !== 'link')) {
-    error.value = 'Данные подтверждения отсутствуют. Запросите письмо повторно.'
+    error.value = formatClientError('Данные подтверждения отсутствуют. Запросите письмо повторно.')
     return
   }
 

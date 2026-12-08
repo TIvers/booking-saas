@@ -15,7 +15,7 @@ class TelegramBotApi
     {
         $apiBase = rtrim((string) config('services.telegram.api_base'), '/');
         if ($apiBase === '') {
-            throw new RuntimeException('Telegram Bot API base URL is not configured.');
+            throw new RuntimeException('Не задан адрес Telegram Bot API.');
         }
 
         try {
@@ -24,19 +24,18 @@ class TelegramBotApi
                 ->timeout(10)
                 ->post("{$apiBase}/bot{$token}/{$method}", $payload);
         } catch (ConnectionException) {
-            throw new RuntimeException("Unable to reach the Telegram Bot API while calling {$method}.");
+            throw new RuntimeException("Не удалось связаться с Telegram при вызове метода «{$method}».");
         }
 
         if (! $response->successful()) {
             throw new RuntimeException(
-                "Telegram Bot API method {$method} returned HTTP {$response->status()}.",
+                "Метод Telegram API «{$method}» вернул HTTP {$response->status()}.",
             );
         }
 
         if (! $response->json('ok')) {
             throw new RuntimeException(
-                "Telegram API method {$method} rejected the request: "
-                    .(string) $response->json('description', 'Unknown error'),
+                "Telegram отклонил запрос при выполнении метода «{$method}».",
             );
         }
 

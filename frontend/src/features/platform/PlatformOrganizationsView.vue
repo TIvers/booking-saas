@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformOrganization } from '@/api/types'
 import { usePlatformAuthStore } from '@/stores/platformAuth'
 import { useRouter } from 'vue-router'
@@ -30,7 +30,7 @@ async function load(): Promise<void> {
 async function freeze(organization: PlatformOrganization): Promise<void> {
   const freezeReason = reason.value.trim()
   if (freezeReason.length < 10) {
-    error.value = 'Укажите причину заморозки (не менее 10 символов).'
+    error.value = formatClientError('Укажите причину заморозки (не менее 10 символов).')
     return
   }
   busyId.value = organization.id

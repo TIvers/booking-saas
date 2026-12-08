@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, DirectoryTagCategory, OrganizationIconSettings } from '@/api/types'
 import { useTenantStore } from '@/stores/tenant'
 
@@ -42,7 +42,7 @@ async function upload(image: File): Promise<void> {
   if (!image) return
 
   if (image.size > 5 * 1024 * 1024) {
-    error.value = 'Размер файла не должен превышать 5 МБ.'
+    error.value = formatClientError('Размер файла не должен превышать 5 МБ.')
     return
   }
 

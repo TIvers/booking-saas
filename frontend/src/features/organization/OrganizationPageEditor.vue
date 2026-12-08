@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type {
   ApiResponse,
   ManagedOrganizationPage,
@@ -590,7 +590,7 @@ function selectImageForBlock(imageId: string): void {
   } else if (imageIds.length < MAX_IMAGES) {
     selectedBlock.value.image_ids = [...imageIds, imageId]
   } else {
-    error.value = `В одной галерее можно выбрать не более ${MAX_IMAGES} изображений.`
+    error.value = formatClientError(`В одной галерее можно выбрать не более ${MAX_IMAGES} изображений.`)
     return
   }
   notice.value = 'Состав галереи изменён. Сохраните черновик, чтобы применить изменение.'
@@ -631,7 +631,7 @@ async function uploadPastedImages(files: File[]): Promise<void> {
 function pasteLibraryImages(event: ClipboardEvent): void {
   if (uploadingImage.value) {
     event.preventDefault()
-    error.value = 'Дождитесь завершения загрузки изображения.'
+    error.value = formatClientError('Дождитесь завершения загрузки изображения.')
     return
   }
 
@@ -639,7 +639,7 @@ function pasteLibraryImages(event: ClipboardEvent): void {
     currentCount: imageAssets.value.length,
     maxCount: MAX_IMAGES,
     onFiles: (files) => { void uploadPastedImages(files) },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -940,7 +940,7 @@ function chooseBlock(block: OrganizationPageBlock): void {
 
 function addBlock(type: OrganizationPageBlockType, index = page.value.blocks.length): void {
   if (page.value.blocks.length >= MAX_BLOCKS) {
-    error.value = `На страницу можно добавить не более ${MAX_BLOCKS} блоков.`
+    error.value = formatClientError(`На страницу можно добавить не более ${MAX_BLOCKS} блоков.`)
     return
   }
 
@@ -1443,11 +1443,11 @@ async function loadPage(): Promise<void> {
 
 async function saveDraft(): Promise<boolean> {
   if (!selectedDraftId.value) {
-    error.value = 'Не выбран черновик для сохранения.'
+    error.value = formatClientError('Не выбран черновик для сохранения.')
     return false
   }
   if (!draftName.value.trim()) {
-    error.value = 'Укажите название черновика.'
+    error.value = formatClientError('Укажите название черновика.')
     return false
   }
 

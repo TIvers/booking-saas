@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { formatClientError } from '@/api/client'
 import { appendClipboardImages, appendImageFiles } from '@/utils/clipboardImages'
 
 const props = withDefaults(defineProps<{
@@ -91,9 +92,10 @@ async function confirmSelection(): Promise<void> {
     try {
       files = [await createCircularCrop(files[0])]
     } catch (cropError) {
-      error.value = cropError instanceof Error
+      const message = cropError instanceof Error
         ? cropError.message
         : 'Не удалось обработать изображение. Попробуйте другой файл.'
+      error.value = formatClientError(message, 'CLIENT-ERR-001')
       return
     } finally {
       cropBusy.value = false
@@ -260,7 +262,7 @@ function acceptFiles(files: File[]): void {
         previewUrl: URL.createObjectURL(file),
       })))
     },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -279,7 +281,7 @@ function handlePaste(event: ClipboardEvent): void {
       file,
       previewUrl: URL.createObjectURL(file),
     }))),
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -315,7 +317,7 @@ function handleDrop(event: DragEvent): void {
 async function pasteFromClipboard(): Promise<void> {
   error.value = ''
   if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
-    error.value = 'Браузер не разрешил чтение буфера обмена. Скопируйте изображение и нажмите Ctrl+V в этой области.'
+    error.value = formatClientError('Браузер не разрешил чтение буфера обмена. Скопируйте изображение и нажмите Ctrl+V в этой области.', 'CLIENT-ERR-001')
     return
   }
 
@@ -336,13 +338,13 @@ async function pasteFromClipboard(): Promise<void> {
     }
 
     if (!images.length) {
-      error.value = 'В буфере обмена нет изображения.'
+      error.value = formatClientError('В буфере обмена нет изображения.')
       return
     }
 
     acceptFiles(images)
   } catch {
-    error.value = 'Не удалось прочитать буфер обмена. Скопируйте изображение и нажмите Ctrl+V в этой области.'
+    error.value = formatClientError('Не удалось прочитать буфер обмена. Скопируйте изображение и нажмите Ctrl+V в этой области.', 'CLIENT-ERR-001')
   }
 }
 </script>

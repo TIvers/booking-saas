@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import type { ApiResponse, PlatformUser } from '@/api/types'
 
@@ -99,7 +99,7 @@ async function copyCredential(value: string, label: string): Promise<void> {
     await navigator.clipboard.writeText(value)
     notice.value = `${label} скопирован.`
   } catch {
-    error.value = `Не удалось скопировать ${label.toLowerCase()}. Разрешите доступ к буферу обмена и повторите.`
+    error.value = formatClientError(`Не удалось скопировать ${label.toLowerCase()}. Разрешите доступ к буферу обмена и повторите.`, 'CLIENT-ERR-001')
   }
 }
 

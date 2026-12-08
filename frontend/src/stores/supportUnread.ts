@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { api } from '@/api/client'
+import { api, formatClientError } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 
 export const useSupportUnreadStore = defineStore('supportUnread', () => {
@@ -20,7 +20,10 @@ export const useSupportUnreadStore = defineStore('supportUnread', () => {
       }
     } catch (error) {
       if (requestGeneration === generation) {
-        unreadError.value = 'Не удалось загрузить количество непрочитанных сообщений.'
+        unreadError.value = formatClientError(
+          'Не удалось загрузить количество непрочитанных сообщений.',
+          'CLIENT-ERR-001',
+        )
       }
       throw error
     }
@@ -39,7 +42,7 @@ export const useSupportUnreadStore = defineStore('supportUnread', () => {
   }
 
   function setRealtimeError(message: string): void {
-    realtimeError.value = message
+    realtimeError.value = message ? formatClientError(message, 'CLIENT-NET-001') : ''
   }
 
   return {

@@ -3,7 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 import { useSupportUnreadStore } from '@/stores/supportUnread'
 import { appendClipboardImages } from '@/utils/clipboardImages'
@@ -63,7 +63,7 @@ function pasteAttachments(event: ClipboardEvent): void {
     currentCount: attachments.value.length,
     maxCount: 5,
     onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 

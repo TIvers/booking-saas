@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, PlatformPaymentAccount } from '@/api/types'
 
 const accounts = ref<PlatformPaymentAccount[]>([])
@@ -27,7 +27,7 @@ async function load(): Promise<void> {
 async function changeStatus(account: PlatformPaymentAccount, status: 'active' | 'rejected'): Promise<void> {
   const reason = reasons[account.id]?.trim() ?? ''
   if (status === 'rejected' && reason.length < 3) {
-    error.value = 'Укажите причину отклонения.'
+    error.value = formatClientError('Укажите причину отклонения.')
     return
   }
   busyId.value = account.id

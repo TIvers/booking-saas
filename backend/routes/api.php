@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentAccountController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PlatformAuthController;
+use App\Http\Controllers\Api\V1\PlatformErrorCodeController;
 use App\Http\Controllers\Api\V1\PlatformNewsController;
 use App\Http\Controllers\Api\V1\PlatformOperatorController;
 use App\Http\Controllers\Api\V1\PlatformPaymentController;
@@ -50,6 +51,7 @@ Route::prefix('v1')
                 ->middleware('throttle:60,1');
             Route::middleware('auth:platform')->group(function (): void {
                 Route::get('/auth/me', [PlatformAuthController::class, 'me']);
+                Route::get('/error-codes', [PlatformErrorCodeController::class, 'index']);
 
                 Route::middleware('platform.context')->group(function (): void {
                     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);

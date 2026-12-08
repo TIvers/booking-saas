@@ -24,3 +24,13 @@ it('sends Bot API calls through the configured base URL', function () {
             === 'https://tg-proxy.test/bot123456789:test-token/getMe'
     );
 });
+
+it('reports Telegram API rejections in Russian', function () {
+    config()->set('services.telegram.api_base', 'https://tg-proxy.test');
+    Http::fake([
+        'tg-proxy.test/*' => Http::response(['ok' => false, 'description' => 'Unauthorized'], 401),
+    ]);
+
+    expect(fn () => app(TelegramBotApi::class)->call('123456789:private-token', 'getMe'))
+        ->toThrow(RuntimeException::class, 'Метод Telegram API «getMe» вернул HTTP 401.');
+});

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, OrganizationChat } from '@/api/types'
 import { connectSupportRealtime, type SupportRealtimeConnection } from '@/composables/useSupportRealtime'
 import { useAuthStore } from '@/stores/auth'
@@ -181,7 +181,7 @@ function pasteAttachments(event: ClipboardEvent): void {
     currentCount: attachments.value.length,
     maxCount: 5,
     onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -249,7 +249,7 @@ function handlePageDrop(event: DragEvent): void {
     currentCount: attachments.value.length,
     maxCount: 5,
     onFiles: (newFiles) => { attachments.value = [...attachments.value, ...newFiles] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -269,10 +269,10 @@ async function connectToChat(): Promise<void> {
       name: `organization-chat.thread.${currentChat.id}`,
       onActivity: () => void load(),
       onError: () => {
-        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+        realtimeNotice.value = formatClientError('Не удалось подключиться к онлайн-переписке.', 'CLIENT-NET-001')
       },
     }])
-    if (!realtime) realtimeNotice.value = 'Онлайн-переписка сейчас недоступна.'
+    if (!realtime) realtimeNotice.value = formatClientError('Онлайн-переписка сейчас недоступна.', 'CLIENT-NET-001')
     else realtimeNotice.value = ''
   } catch (requestError) {
     realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-переписку.').message

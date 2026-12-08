@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookingSettings, Service } from '@/api/types'
 import {
   bookingLeadTimeParts,
@@ -126,11 +126,11 @@ async function save(): Promise<void> {
   const deposit = toCents(draft.deposit)
 
   if (price === null || deposit === null) {
-    error.value = 'Укажите корректные значения цены и предоплаты.'
+    error.value = formatClientError('Укажите корректные значения цены и предоплаты.')
     return
   }
   if (deposit > price) {
-    error.value = 'Предоплата не может быть выше стоимости услуги.'
+    error.value = formatClientError('Предоплата не может быть выше стоимости услуги.')
     return
   }
 
@@ -145,7 +145,7 @@ async function save(): Promise<void> {
     || !Number.isSafeInteger(bookingLeadTimeMinutes)
     || bookingLeadTimeMinutes > 2147483647
   )) {
-    error.value = 'Укажите корректный срок до записи для услуги.'
+    error.value = formatClientError('Укажите корректный срок до записи для услуги.')
     return
   }
 

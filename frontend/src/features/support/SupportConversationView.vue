@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, SupportTicket } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -79,7 +79,7 @@ function restartNewMessageTimer(): void {
 async function load(positionOnUnread = false): Promise<void> {
   const ticketId = Number(route.params.ticketId)
   if (!Number.isSafeInteger(ticketId) || ticketId < 1) {
-    error.value = 'Обращение не найдено.'
+    error.value = formatClientError('Обращение не найдено.', 'API-RES-404')
     return
   }
 
@@ -143,7 +143,7 @@ function pasteAttachments(event: ClipboardEvent): void {
     currentCount: attachments.value.length,
     maxCount: 5,
     onFiles: (files) => { attachments.value = [...attachments.value, ...files] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -194,10 +194,10 @@ async function loadAndSubscribe(): Promise<void> {
       },
       onTyping: (typing) => showRemoteTyping(typing),
       onError: () => {
-        realtimeNotice.value = 'Не удалось подключиться к онлайн-переписке.'
+        realtimeNotice.value = formatClientError('Не удалось подключиться к онлайн-переписке.', 'CLIENT-NET-001')
       },
     }])
-    if (!realtime) realtimeNotice.value = 'Онлайн-переписка сейчас недоступна.'
+    if (!realtime) realtimeNotice.value = formatClientError('Онлайн-переписка сейчас недоступна.', 'CLIENT-NET-001')
   } catch (requestError) {
     realtimeNotice.value = getApiProblem(requestError, 'Не удалось подключить онлайн-переписку.').message
   }

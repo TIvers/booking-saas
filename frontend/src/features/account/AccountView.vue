@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
-import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
+import { api, ensureCsrfCookie, formatClientError, getApiProblem } from '@/api/client'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import { formatRussianPhone, useRussianPhoneMask } from '@/composables/useRussianPhoneMask'
 import type { ApiResponse, GeoCoordinates } from '@/api/types'
@@ -105,7 +105,7 @@ async function saveProfile(): Promise<void> {
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось сохранить данные профиля.')
     profileError.value = problem.status === 401
-      ? 'Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.'
+      ? formatClientError('Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.', 'API-AUTH-001')
       : problem.message
   } finally {
     profileBusy.value = false
@@ -116,7 +116,7 @@ function locateProfilePosition(): void {
   profileError.value = ''
   profileMessage.value = ''
   if (!navigator.geolocation) {
-    profileError.value = 'Этот браузер не поддерживает определение местоположения.'
+    profileError.value = formatClientError('Этот браузер не поддерживает определение местоположения.', 'CLIENT-ERR-001')
     return
   }
 
@@ -127,9 +127,9 @@ function locateProfilePosition(): void {
       profileMessage.value = 'Местоположение определено. Нажмите «Сохранить данные», чтобы обновить профиль.'
     },
     (error) => {
-      profileError.value = error.code === error.PERMISSION_DENIED
+      profileError.value = formatClientError(error.code === error.PERMISSION_DENIED
         ? 'Доступ к местоположению запрещён в настройках браузера.'
-        : 'Не удалось определить местоположение. Попробуйте ещё раз.'
+        : 'Не удалось определить местоположение. Попробуйте ещё раз.', 'CLIENT-ERR-001')
     },
     { enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000 },
   )
@@ -150,7 +150,7 @@ async function removeProfileLocation(): Promise<void> {
   } catch (error) {
     const problem = getApiProblem(error, 'Не удалось удалить местоположение из профиля.')
     profileError.value = problem.status === 401
-      ? 'Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.'
+      ? formatClientError('Сервер не подтвердил сессию. Изменения не сохранены; обновите страницу и попробуйте ещё раз.', 'API-AUTH-001')
       : problem.message
   } finally {
     profileBusy.value = false

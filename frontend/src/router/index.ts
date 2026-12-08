@@ -34,6 +34,7 @@ import PlatformSupportView from '@/features/platform/PlatformSupportView.vue'
 import PlatformOperatorsView from '@/features/platform/PlatformOperatorsView.vue'
 import PlatformPaymentAccountsView from '@/features/platform/PlatformPaymentAccountsView.vue'
 import PlatformNewsView from '@/features/platform/PlatformNewsView.vue'
+import PlatformErrorCodesView from '@/features/platform/PlatformErrorCodesView.vue'
 import UserNotificationsView from '@/features/notifications/UserNotificationsView.vue'
 import SupportView from '@/features/support/SupportView.vue'
 import SupportConversationView from '@/features/support/SupportConversationView.vue'
@@ -95,6 +96,11 @@ export const router = createRouter({
           path: 'news',
           name: 'platform-news',
           component: PlatformNewsView,
+        },
+        {
+          path: 'error-codes',
+          name: 'platform-error-codes',
+          component: PlatformErrorCodesView,
         },
       ],
     },

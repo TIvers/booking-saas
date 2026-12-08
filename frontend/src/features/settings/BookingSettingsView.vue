@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookingSettings, BookingTemplate } from '@/api/types'
 import { bookingTemplateOptions } from '@/features/booking/bookingTemplates'
 import {
@@ -69,7 +69,7 @@ async function save(): Promise<void> {
     || !Number.isSafeInteger(bookingLeadTimeMinutes)
     || bookingLeadTimeMinutes > 2147483647
   ) {
-    error.value = 'Укажите корректный срок до записи.'
+    error.value = formatClientError('Укажите корректный срок до записи.')
     return
   }
   if (
@@ -78,7 +78,7 @@ async function save(): Promise<void> {
     || settings.restaurant_seating_duration_minutes > 360
     || settings.restaurant_seating_duration_minutes % 30 !== 0
   ) {
-    error.value = 'Длительность посадки должна быть от 30 до 360 минут с шагом 30 минут.'
+    error.value = formatClientError('Длительность посадки должна быть от 30 до 360 минут с шагом 30 минут.')
     return
   }
 

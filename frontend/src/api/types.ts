@@ -2,6 +2,14 @@ export interface ApiResponse<T> {
   data: T
 }
 
+export interface ApiErrorCode {
+  code: string
+  title: string
+  description: string
+  http_statuses: number[]
+  source_codes?: string[]
+}
+
 export type OrganizationPageBlockType =
   | 'heading'
   | 'text'

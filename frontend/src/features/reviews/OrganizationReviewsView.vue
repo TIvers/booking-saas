@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, ReviewListing } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
@@ -56,7 +56,7 @@ function pasteImages(event: ClipboardEvent): void {
     currentCount: images.value.length,
     maxCount: 2,
     onFiles: (files) => { images.value = [...images.value, ...files] },
-    onError: (message) => { error.value = message },
+    onError: (message) => { error.value = message ? formatClientError(message) : '' },
   })
 }
 
@@ -83,7 +83,7 @@ function cancelEditing(): void {
 
 async function submit(): Promise<void> {
   if (!rating.value) {
-    error.value = 'Выберите оценку от 1 до 5 звёзд.'
+    error.value = formatClientError('Выберите оценку от 1 до 5 звёзд.')
     return
   }
   if (images.value.length > 2) return

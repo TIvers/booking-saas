@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookableResource, OrganizationLocation } from '@/api/types'
 import { formatMoney } from '@/composables/useTimezone'
 import { useTenantStore } from '@/stores/tenant'
@@ -273,11 +273,11 @@ async function save(): Promise<void> {
   const locationId = Number(draft.locationId)
 
   if (!locationId || hourlyRate === null || deposit === null) {
-    error.value = 'Выберите филиал и укажите корректные тариф и предоплату.'
+    error.value = formatClientError('Выберите филиал и укажите корректные тариф и предоплату.')
     return
   }
   if (deposit > Math.ceil(hourlyRate / 2)) {
-    error.value = 'Предоплата не может превышать стоимость минимального слота в 30 минут.'
+    error.value = formatClientError('Предоплата не может превышать стоимость минимального слота в 30 минут.')
     return
   }
 
@@ -320,7 +320,7 @@ async function setActive(resource: BookableResource, active: boolean): Promise<v
         ? nextAvailablePosition(resource.location_id, resource.id)
         : { layout_column: null, layout_row: null }
       if (!position) {
-        error.value = 'На схеме больше нет свободных мест для столиков.'
+        error.value = formatClientError('На схеме больше нет свободных мест для столиков.', 'CLIENT-ERR-001')
         return
       }
 
@@ -432,7 +432,7 @@ async function installTemplate(templateId: string, column: number, row: number):
   const locationId = layoutLocationId.value
   if (!template || locationId === null || savingLayout.value) return
   if (isLayoutCellOccupied(column, row)) {
-    error.value = 'Это место уже занято. Выберите свободную клетку.'
+    error.value = formatClientError('Это место уже занято. Выберите свободную клетку.')
     return
   }
 
@@ -505,11 +505,11 @@ async function saveSelectedTable(): Promise<void> {
   const capacity = Number(tableDraft.capacity)
   if (!table || savingLayout.value) return
   if (!tableDraft.name.trim()) {
-    error.value = 'Укажите название столика.'
+    error.value = formatClientError('Укажите название столика.')
     return
   }
   if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100) {
-    error.value = 'Вместимость должна быть от 1 до 100 гостей.'
+    error.value = formatClientError('Вместимость должна быть от 1 до 100 гостей.')
     return
   }
 
@@ -542,7 +542,7 @@ async function uploadTablePhoto(file: File): Promise<void> {
   const table = selectedLayoutTable.value?.resource
   if (!table || !file || savingTablePhoto.value) return
   if (file.size > 5 * 1024 * 1024) {
-    error.value = 'Размер фотографии не должен превышать 5 МБ.'
+    error.value = formatClientError('Размер фотографии не должен превышать 5 МБ.')
     return
   }
 

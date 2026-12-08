@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { api, getApiProblem } from '@/api/client'
+import { api, formatClientError, getApiProblem } from '@/api/client'
 import type { ApiResponse, PublicNewsArticle } from '@/api/types'
 
 const route = useRoute()
@@ -21,7 +21,7 @@ function formatDate(value: string | null): string {
 async function load(): Promise<void> {
   const articleId = Number(route.params.articleId)
   if (!Number.isInteger(articleId) || articleId < 1) {
-    error.value = 'Новость не найдена.'
+    error.value = formatClientError('Новость не найдена.', 'API-RES-404')
     loading.value = false
     return
   }

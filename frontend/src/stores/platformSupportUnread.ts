@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { api } from '@/api/client'
+import { api, formatClientError } from '@/api/client'
 import type { ApiResponse } from '@/api/types'
 import type { SupportActivityPayload } from '@/composables/useSupportRealtime'
 
@@ -30,7 +30,7 @@ export const usePlatformSupportUnreadStore = defineStore('platformSupportUnread'
       }
     } catch (requestError) {
       if (requestGeneration === generation) {
-        error.value = 'Не удалось загрузить количество новых обращений.'
+        error.value = formatClientError('Не удалось загрузить количество новых обращений.', 'CLIENT-ERR-001')
       }
       throw requestError
     }
@@ -42,7 +42,7 @@ export const usePlatformSupportUnreadStore = defineStore('platformSupportUnread'
   }
 
   function setRealtimeError(message: string): void {
-    realtimeError.value = message
+    realtimeError.value = message ? formatClientError(message, 'CLIENT-NET-001') : ''
   }
 
   function reset(): void {
