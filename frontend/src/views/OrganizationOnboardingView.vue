@@ -47,7 +47,6 @@ const passwordConfirmation = ref('')
 const busy = ref(false)
 const message = ref('')
 const fieldErrors = ref<Record<string, string[]>>({})
-const slugTouched = ref(false)
 const slugAvailable = ref<boolean | null>(null)
 const slugChecking = ref(false)
 const slugSuggestions = ref<string[]>([])
@@ -55,7 +54,7 @@ const slugCheckError = ref('')
 let slugCheckTimer: ReturnType<typeof setTimeout> | null = null
 let slugCheckRequest = 0
 
-function scheduleSlugCheck(value: string, autoGenerate: boolean): void {
+function scheduleSlugCheck(value: string): void {
   const requestId = ++slugCheckRequest
   if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
   slugAvailable.value = null
@@ -65,7 +64,10 @@ function scheduleSlugCheck(value: string, autoGenerate: boolean): void {
   delete fieldErrors.value.slug
 
   const name = value.trim()
-  if (!name) return
+  if (!name) {
+    slug.value = ''
+    return
+  }
 
   slugCheckTimer = setTimeout(() => {
     slugChecking.value = true
@@ -76,7 +78,7 @@ function scheduleSlugCheck(value: string, autoGenerate: boolean): void {
         if (requestId !== slugCheckRequest) return
 
         const result = response.data.data
-        if (autoGenerate && !slugTouched.value) slug.value = result.slug
+        slug.value = result.slug
         slugAvailable.value = result.available
         slugSuggestions.value = result.suggestions
       })
@@ -91,35 +93,9 @@ function scheduleSlugCheck(value: string, autoGenerate: boolean): void {
   }, 350)
 }
 
-function onSlugInput(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const normalized = input.value
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '')
-    .replace(/-{2,}/g, '-')
-    .slice(0, 63)
-
-  slugTouched.value = true
-  slug.value = normalized
-  input.value = normalized
-  delete fieldErrors.value.slug
-
-  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)) {
-    scheduleSlugCheck(normalized, false)
-  } else {
-    slugCheckRequest += 1
-    if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
-    slugAvailable.value = null
-    slugSuggestions.value = []
-    slugChecking.value = false
-    slugCheckError.value = ''
-  }
-}
-
 function selectSlugSuggestion(value: string): void {
   slugCheckRequest += 1
   if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
-  slugTouched.value = true
   slug.value = value
   slugAvailable.value = true
   slugSuggestions.value = []
@@ -129,7 +105,7 @@ function selectSlugSuggestion(value: string): void {
 }
 
 watch(organizationName, (value) => {
-  if (!slugTouched.value) scheduleSlugCheck(value, true)
+  scheduleSlugCheck(value)
 })
 
 onBeforeUnmount(() => {
@@ -198,20 +174,20 @@ async function createOrganization(): Promise<void> {
             <small v-if="fieldErrors.organization_name">{{ fieldErrors.organization_name[0] }}</small>
           </label>
 
-          <label class="field">
-            <span>Короткий адрес страницы</span>
+          <div class="field">
+            <label for="organization-slug">Короткий адрес страницы</label>
             <div class="slug-input">
               <span>/t/</span>
               <input
+                id="organization-slug"
                 :value="slug"
-                @input="onSlugInput"
-                required
+                readonly
                 maxlength="63"
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                autocapitalize="off"
-                placeholder="my-studio"
+                aria-readonly="true"
+                placeholder="Создаётся из названия"
               />
             </div>
+            <small>Адрес формируется автоматически по названию организации.</small>
             <small v-if="fieldErrors.slug">{{ fieldErrors.slug[0] }}</small>
             <small v-if="slugChecking" role="status">Проверяем доступность адреса…</small>
             <small v-else-if="slugAvailable === true" class="slug-available">Адрес свободен</small>
@@ -228,8 +204,13 @@ async function createOrganization(): Promise<void> {
                 /t/{{ suggestion }}
               </button>
             </div>
-            <small v-if="slugCheckError" class="slug-check-error">{{ slugCheckError }}</small>
-          </label>
+            <small v-if="slugCheckError" class="slug-check-error">
+              {{ slugCheckError }}
+              <button type="button" class="slug-retry" @click="scheduleSlugCheck(organizationName)">
+                Повторить проверку
+              </button>
+            </small>
+          </div>
 
           <div class="field-row">
             <label class="field">
@@ -368,7 +349,12 @@ async function createOrganization(): Promise<void> {
           </label>
 
           <p v-if="message" class="form-message" role="alert">{{ message }}</p>
-          <BaseButton type="submit" :loading="busy" class="tenant-form__submit">
+          <BaseButton
+            type="submit"
+            :loading="busy"
+            :disabled="!slug || slugAvailable !== true || slugChecking"
+            class="tenant-form__submit"
+          >
             Создать организацию
           </BaseButton>
         </form>
@@ -494,11 +480,14 @@ async function createOrganization(): Promise<void> {
 }
 
 .field {
+  align-content: start;
   display: grid;
   gap: 0.4rem;
+  min-width: 0;
 }
 
-.field > span {
+.field > span,
+.field > label {
   color: #354a40;
   font-size: 0.84rem;
   font-weight: 650;
@@ -511,9 +500,11 @@ async function createOrganization(): Promise<void> {
   border-radius: 0.65rem;
   color: #1b2c24;
   font: inherit;
+  height: 2.75rem;
   min-height: 2.75rem;
   padding: 0.6rem 0.7rem;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .field input:focus,
@@ -532,17 +523,39 @@ async function createOrganization(): Promise<void> {
   background: #f7f9f6;
   border: 1px solid #d5dfd8;
   border-radius: 0.65rem;
+  box-sizing: border-box;
   color: #76847b;
   display: flex;
   gap: 0.15rem;
+  height: 2.75rem;
+  min-width: 0;
   padding-left: 0.7rem;
 }
 
 .slug-input input {
   background: transparent;
   border: 0;
+  cursor: default;
+  height: auto;
+  min-height: 0;
   min-width: 0;
   outline: 0;
+  padding: 0;
+}
+
+.slug-input > span {
+  flex: 0 0 auto;
+}
+
+.slug-retry {
+  background: none;
+  border: 0;
+  color: #31574e;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
 }
 
 .slug-input:focus-within {

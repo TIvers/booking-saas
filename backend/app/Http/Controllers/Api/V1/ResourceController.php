@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Services\Slots\ResourceSlotGenerator;
 use App\Services\Slots\Slot;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -161,10 +162,24 @@ class ResourceController
     {
         $data = $request->validate($this->rules());
         $this->ensureDepositWithinMinimumPrice($data);
+        $this->ensureLayoutPositionAvailable($data);
 
         $data['deposit_cents'] ??= 0;
         $data['is_active'] ??= true;
-        $resource = Resource::query()->create($data);
+        try {
+            $resource = Resource::query()->create($data);
+        } catch (QueryException $exception) {
+            if (
+                ($exception->errorInfo[0] ?? (string) $exception->getCode()) === '23505'
+                && str_contains($exception->errorInfo[2] ?? '', 'resources_layout_position_unique')
+            ) {
+                throw ValidationException::withMessages([
+                    'layout_column' => ['Это место на плане уже занято другим столиком.'],
+                ]);
+            }
+
+            throw $exception;
+        }
 
         return response()->json(['data' => $resource->load('location')], 201);
     }
@@ -173,6 +188,7 @@ class ResourceController
     {
         $data = $request->validate($this->rules(updating: true));
         $this->ensureDepositWithinMinimumPrice($data, $resource);
+        $this->ensureLayoutPositionAvailable($data, $resource);
 
         if (\array_key_exists('capacity', $data)) {
             $futureGuestBookings = $resource->bookings()
@@ -203,7 +219,20 @@ class ResourceController
             ]);
         }
 
-        $resource->update($data);
+        try {
+            $resource->update($data);
+        } catch (QueryException $exception) {
+            if (
+                ($exception->errorInfo[0] ?? (string) $exception->getCode()) === '23505'
+                && str_contains($exception->errorInfo[2] ?? '', 'resources_layout_position_unique')
+            ) {
+                throw ValidationException::withMessages([
+                    'layout_column' => ['Это место на плане уже занято другим столиком.'],
+                ]);
+            }
+
+            throw $exception;
+        }
 
         return response()->json(['data' => $resource->refresh()->load('location')]);
     }
@@ -247,8 +276,63 @@ class ResourceController
             'hourly_rate_cents' => [$required, 'integer', 'between:0,'.self::MAX_CENTS],
             'deposit_cents' => ['sometimes', 'integer', 'between:0,'.self::MAX_CENTS],
             'capacity' => $capacityRules,
+            'layout_column' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'between:0,7',
+            ],
+            'layout_row' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'between:0,100',
+            ],
+            'table_shape' => [
+                'sometimes',
+                'nullable',
+                Rule::in(['round', 'rectangle']),
+            ],
             'is_active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function ensureLayoutPositionAvailable(array $data, ?Resource $resource = null): void
+    {
+        $column = \array_key_exists('layout_column', $data)
+            ? $data['layout_column']
+            : $resource?->layout_column;
+        $row = \array_key_exists('layout_row', $data)
+            ? $data['layout_row']
+            : $resource?->layout_row;
+        $locationId = $data['location_id'] ?? $resource?->location_id;
+
+        if (($column === null) !== ($row === null)) {
+            throw ValidationException::withMessages([
+                'layout_column' => ['Координаты столика нужно задавать вместе.'],
+            ]);
+        }
+
+        if ($column === null || $locationId === null) {
+            return;
+        }
+
+        $query = Resource::query()
+            ->where('location_id', $locationId)
+            ->where('layout_column', $column)
+            ->where('layout_row', $row);
+        if ($resource !== null) {
+            $query->where('id', '<>', $resource->getKey());
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'layout_column' => ['Это место на плане уже занято другим столиком.'],
+            ]);
+        }
     }
 
     /**

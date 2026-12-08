@@ -20,6 +20,9 @@ class Resource extends Model
         'hourly_rate_cents',
         'deposit_cents',
         'capacity',
+        'layout_column',
+        'layout_row',
+        'table_shape',
         'is_active',
     ];
 
@@ -29,6 +32,8 @@ class Resource extends Model
             'hourly_rate_cents' => 'integer',
             'deposit_cents' => 'integer',
             'capacity' => 'integer',
+            'layout_column' => 'integer',
+            'layout_row' => 'integer',
             'is_active' => 'boolean',
         ];
     }

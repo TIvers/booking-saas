@@ -128,6 +128,9 @@ export interface BookableResource {
   hourly_rate_cents: number
   deposit_cents: number
   capacity: number | null
+  layout_column: number | null
+  layout_row: number | null
+  table_shape: 'round' | 'rectangle' | null
   is_active: boolean
   location: OrganizationLocation
 }
