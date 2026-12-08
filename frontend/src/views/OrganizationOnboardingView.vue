@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import PasswordVisibilityButton from '@/components/ui/PasswordVisibilityButton.vue'
 import { api, ensureCsrfCookie, getApiProblem } from '@/api/client'
-import type { BookingTemplate } from '@/api/types'
+import type { ApiResponse, BookingTemplate } from '@/api/types'
+import { useRussianPhoneMask } from '@/composables/useRussianPhoneMask'
 import { usePasswordVisibility } from '@/composables/usePasswordVisibility'
 import { preferredEmailVerificationChannel } from '@/features/auth/emailVerification'
 import { bookingTemplateOptions } from '@/features/booking/bookingTemplates'
@@ -23,6 +24,12 @@ interface OnboardingResponse {
   }
 }
 
+interface SlugSuggestionResponse {
+  slug: string
+  available: boolean
+  suggestions: string[]
+}
+
 const router = useRouter()
 const passwordVisibility = usePasswordVisibility()
 const organizationName = ref('')
@@ -32,6 +39,7 @@ const currency = ref('RUB')
 const bookingTemplate = ref<BookingTemplate>('service_first')
 const ownerName = ref('')
 const phone = ref('')
+const { onInput: onPhoneInput } = useRussianPhoneMask(phone)
 const username = ref('')
 const email = ref('')
 const password = ref('')
@@ -39,6 +47,95 @@ const passwordConfirmation = ref('')
 const busy = ref(false)
 const message = ref('')
 const fieldErrors = ref<Record<string, string[]>>({})
+const slugTouched = ref(false)
+const slugAvailable = ref<boolean | null>(null)
+const slugChecking = ref(false)
+const slugSuggestions = ref<string[]>([])
+const slugCheckError = ref('')
+let slugCheckTimer: ReturnType<typeof setTimeout> | null = null
+let slugCheckRequest = 0
+
+function scheduleSlugCheck(value: string, autoGenerate: boolean): void {
+  const requestId = ++slugCheckRequest
+  if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
+  slugAvailable.value = null
+  slugSuggestions.value = []
+  slugCheckError.value = ''
+  slugChecking.value = false
+  delete fieldErrors.value.slug
+
+  const name = value.trim()
+  if (!name) return
+
+  slugCheckTimer = setTimeout(() => {
+    slugChecking.value = true
+    void api.get<ApiResponse<SlugSuggestionResponse>>('/onboarding/slug-suggestions', {
+      params: { name },
+    })
+      .then((response) => {
+        if (requestId !== slugCheckRequest) return
+
+        const result = response.data.data
+        if (autoGenerate && !slugTouched.value) slug.value = result.slug
+        slugAvailable.value = result.available
+        slugSuggestions.value = result.suggestions
+      })
+      .catch((error: unknown) => {
+        if (requestId === slugCheckRequest) {
+          slugCheckError.value = getApiProblem(error, 'Не удалось проверить короткий адрес.').message
+        }
+      })
+      .finally(() => {
+        if (requestId === slugCheckRequest) slugChecking.value = false
+      })
+  }, 350)
+}
+
+function onSlugInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const normalized = input.value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 63)
+
+  slugTouched.value = true
+  slug.value = normalized
+  input.value = normalized
+  delete fieldErrors.value.slug
+
+  if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)) {
+    scheduleSlugCheck(normalized, false)
+  } else {
+    slugCheckRequest += 1
+    if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
+    slugAvailable.value = null
+    slugSuggestions.value = []
+    slugChecking.value = false
+    slugCheckError.value = ''
+  }
+}
+
+function selectSlugSuggestion(value: string): void {
+  slugCheckRequest += 1
+  if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
+  slugTouched.value = true
+  slug.value = value
+  slugAvailable.value = true
+  slugSuggestions.value = []
+  slugCheckError.value = ''
+  slugChecking.value = false
+  delete fieldErrors.value.slug
+}
+
+watch(organizationName, (value) => {
+  if (!slugTouched.value) scheduleSlugCheck(value, true)
+})
+
+onBeforeUnmount(() => {
+  if (slugCheckTimer !== null) clearTimeout(slugCheckTimer)
+  slugCheckRequest += 1
+})
 
 async function createOrganization(): Promise<void> {
   busy.value = true
@@ -106,7 +203,8 @@ async function createOrganization(): Promise<void> {
             <div class="slug-input">
               <span>/t/</span>
               <input
-                v-model.trim="slug"
+                :value="slug"
+                @input="onSlugInput"
                 required
                 maxlength="63"
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
@@ -115,6 +213,22 @@ async function createOrganization(): Promise<void> {
               />
             </div>
             <small v-if="fieldErrors.slug">{{ fieldErrors.slug[0] }}</small>
+            <small v-if="slugChecking" role="status">Проверяем доступность адреса…</small>
+            <small v-else-if="slugAvailable === true" class="slug-available">Адрес свободен</small>
+            <small v-else-if="slugAvailable === false" class="slug-check-error">
+              Адрес занят. Выберите один из вариантов:
+            </small>
+            <div v-if="slugSuggestions.length" class="slug-suggestions" aria-label="Свободные варианты адреса">
+              <button
+                v-for="suggestion in slugSuggestions"
+                :key="suggestion"
+                type="button"
+                @click="selectSlugSuggestion(suggestion)"
+              >
+                /t/{{ suggestion }}
+              </button>
+            </div>
+            <small v-if="slugCheckError" class="slug-check-error">{{ slugCheckError }}</small>
           </label>
 
           <div class="field-row">
@@ -172,7 +286,17 @@ async function createOrganization(): Promise<void> {
 
           <label class="field">
             <span>Телефон</span>
-            <input v-model.trim="phone" type="tel" required maxlength="32" autocomplete="tel" />
+            <input
+              :value="phone"
+              type="tel"
+              required
+              maxlength="18"
+              pattern="\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}"
+              autocomplete="tel"
+              inputmode="tel"
+              placeholder="+7 (900) 000-00-00"
+              @input="onPhoneInput"
+            />
             <small v-if="fieldErrors.phone">{{ fieldErrors.phone[0] }}</small>
           </label>
 
@@ -192,7 +316,15 @@ async function createOrganization(): Promise<void> {
 
           <label class="field">
             <span>Электронная почта</span>
-            <input v-model.trim="email" type="email" required maxlength="255" autocomplete="email" />
+            <input
+              v-model.trim="email"
+              type="email"
+              required
+              maxlength="255"
+              autocomplete="email"
+              autocapitalize="off"
+              spellcheck="false"
+            />
             <small v-if="fieldErrors.email">{{ fieldErrors.email[0] }}</small>
           </label>
 
@@ -204,6 +336,7 @@ async function createOrganization(): Promise<void> {
                 :type="passwordVisibility.inputType('owner-password')"
                 required
                 minlength="12"
+                maxlength="4096"
                 autocomplete="new-password"
                 style="padding-right: 3rem"
               />
@@ -223,6 +356,7 @@ async function createOrganization(): Promise<void> {
                 :type="passwordVisibility.inputType('owner-confirmation')"
                 required
                 minlength="12"
+                maxlength="4096"
                 autocomplete="new-password"
                 style="padding-right: 3rem"
               />
@@ -414,6 +548,37 @@ async function createOrganization(): Promise<void> {
 .slug-input:focus-within {
   border-color: #568073;
   outline: 3px solid #5680732b;
+}
+
+.slug-available {
+  color: #397050 !important;
+}
+
+.slug-check-error {
+  color: #9c3d36 !important;
+}
+
+.slug-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.slug-suggestions button {
+  background: #f2f7f3;
+  border: 1px solid #cbd9ce;
+  border-radius: 999px;
+  color: #31574e;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.35rem 0.65rem;
+}
+
+.slug-suggestions button:hover,
+.slug-suggestions button:focus-visible {
+  background: #e4efe7;
+  border-color: #568073;
 }
 
 .field-row {

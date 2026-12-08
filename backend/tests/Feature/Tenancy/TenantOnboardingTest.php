@@ -82,12 +82,44 @@ it('rejects duplicate tenant slugs during business onboarding', function () {
     $this->postJson('/api/v1/onboarding', $payload)
         ->assertAccepted();
 
+    $this->getJson('/api/v1/onboarding/slug-suggestions?name=Same%20Studio')
+        ->assertOk()
+        ->assertJsonPath('data.slug', 'same-studio')
+        ->assertJsonPath('data.available', false)
+        ->assertJsonCount(3, 'data.suggestions')
+        ->assertJsonPath('data.suggestions.0', 'same-studio-online')
+        ->assertJsonPath('data.suggestions.1', 'same-studio-booking')
+        ->assertJsonPath('data.suggestions.2', 'same-studio-studio');
+
     $payload['organization_name'] = 'Вторая студия';
     $payload['email'] = 'second-owner@example.test';
 
     $this->postJson('/api/v1/onboarding', $payload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors('slug');
+
+    $payload['slug'] = 'same-studio-online';
+    $this->postJson('/api/v1/onboarding', $payload)
+        ->assertAccepted()
+        ->assertJsonPath('data.tenant.slug', 'same-studio-online');
+});
+
+it('rejects malformed email addresses during business onboarding', function () {
+    $this->withHeader('Origin', 'http://localhost')
+        ->postJson('/api/v1/onboarding', [
+            'organization_name' => 'Email Test Studio',
+            'slug' => 'email-test-studio',
+            'timezone' => 'Europe/Moscow',
+            'currency' => 'RUB',
+            'owner_name' => 'Studio Owner',
+            'phone' => '+7 (900) 123-45-67',
+            'username' => 'email-test-owner',
+            'email' => 'not-an-email',
+            'password' => 'demo-owner-password',
+            'password_confirmation' => 'demo-owner-password',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('email');
 });
 
 it('returns not found for an unknown tenant slug', function () {

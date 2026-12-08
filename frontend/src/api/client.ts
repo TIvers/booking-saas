@@ -18,7 +18,7 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
-  if (config.url === '/onboarding') {
+  if (config.url === '/onboarding' || config.url === '/onboarding/slug-suggestions') {
     return config
   }
 

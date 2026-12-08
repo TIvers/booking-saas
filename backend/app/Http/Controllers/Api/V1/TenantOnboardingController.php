@@ -16,12 +16,57 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class TenantOnboardingController
 {
+    public function slugSuggestions(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+        $base = rtrim(substr(Str::slug($data['name']), 0, 63), '-') ?: 'organization';
+        $baseAvailable = ! DB::table('tenant_slug_directory')->where('slug', $base)->exists();
+        $suggestions = [];
+
+        if (! $baseAvailable) {
+            $suffixes = ['-online', '-booking', '-studio'];
+            for ($number = 2; $number <= 100; $number++) {
+                $suffixes[] = '-'.$number;
+            }
+
+            $candidates = [];
+            foreach ($suffixes as $suffix) {
+                $prefix = rtrim(substr($base, 0, 63 - strlen($suffix)), '-');
+                $candidates[] = $prefix.$suffix;
+            }
+            $taken = DB::table('tenant_slug_directory')
+                ->whereIn('slug', $candidates)
+                ->pluck('slug')
+                ->all();
+
+            foreach ($candidates as $candidate) {
+                if (! in_array($candidate, $taken, true)) {
+                    $suggestions[] = $candidate;
+                }
+                if (count($suggestions) === 3) {
+                    break;
+                }
+            }
+        }
+
+        return response()->json([
+            'data' => [
+                'slug' => $base,
+                'available' => $baseAvailable,
+                'suggestions' => $suggestions,
+            ],
+        ]);
+    }
+
     public function store(Request $request, EmailVerificationService $emailVerification): JsonResponse
     {
         $request->merge([
@@ -41,10 +86,10 @@ class TenantOnboardingController
             'currency' => ['required', 'string', 'in:RUB,USD,EUR'],
             'booking_template' => ['sometimes', Rule::enum(BookingTemplate::class)],
             'owner_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
+            'phone' => ['required', 'string', 'max:18', 'regex:/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/'],
             'username' => ['required', 'string', 'max:32', 'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/'],
-            'email' => ['required', 'email', 'max:255'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'email' => ['required', 'email:rfc', 'max:255'],
+            'password' => ['required', 'string', 'min:12', 'max:4096', 'confirmed'],
             'verification_channel' => ['sometimes', 'in:code,link'],
         ]);
 

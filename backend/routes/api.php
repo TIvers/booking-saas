@@ -165,6 +165,8 @@ Route::prefix('v1')
             ->middleware('throttle:60,1');
         Route::post('/onboarding', [TenantOnboardingController::class, 'store'])
             ->middleware('throttle:3,1');
+        Route::get('/onboarding/slug-suggestions', [TenantOnboardingController::class, 'slugSuggestions'])
+            ->middleware('throttle:60,1');
         Route::get('/tenant', [AuthController::class, 'tenant']);
         Route::get('/organization-page/images/{imageId}', [OrganizationPageController::class, 'showImage'])
             ->whereUuid('imageId');
