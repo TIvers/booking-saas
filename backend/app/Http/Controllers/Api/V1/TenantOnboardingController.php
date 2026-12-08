@@ -86,7 +86,7 @@ class TenantOnboardingController
             'currency' => ['required', 'string', 'in:RUB,USD,EUR'],
             'booking_template' => ['sometimes', Rule::enum(BookingTemplate::class)],
             'owner_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:18', 'regex:/^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/'],
+            'phone' => ['required', 'string', 'max:32', 'regex:/^\+?[0-9\s().-]{7,32}$/'],
             'username' => ['required', 'string', 'max:32', 'regex:/^[a-z0-9][a-z0-9_.-]{2,31}$/'],
             'email' => ['required', 'email:rfc', 'max:255'],
             'password' => ['required', 'string', 'min:12', 'max:4096', 'confirmed'],
