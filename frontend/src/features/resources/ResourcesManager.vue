@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ImageUploadDialog from '@/components/ui/ImageUploadDialog.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookableResource, OrganizationLocation } from '@/api/types'
 import { formatMoney } from '@/composables/useTimezone'
@@ -69,6 +70,7 @@ const editingId = ref<number | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const savingLayout = ref(false)
+const savingTablePhoto = ref(false)
 const error = ref('')
 const notice = ref('')
 const draft = reactive<ResourceDraft>(emptyDraft())
@@ -536,6 +538,60 @@ async function saveSelectedTable(): Promise<void> {
   }
 }
 
+async function uploadTablePhoto(file: File): Promise<void> {
+  const table = selectedLayoutTable.value?.resource
+  if (!table || !file || savingTablePhoto.value) return
+  if (file.size > 5 * 1024 * 1024) {
+    error.value = 'Размер фотографии не должен превышать 5 МБ.'
+    return
+  }
+
+  const formData = new FormData()
+  formData.append('image', file)
+  savingTablePhoto.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const response = await api.post<ApiResponse<{ photo_url: string }>>(
+      `/resources/${table.id}/photo`,
+      formData,
+    )
+    resources.value = resources.value.map((resource) =>
+      resource.id === table.id
+        ? { ...resource, photo_url: response.data.data.photo_url }
+        : resource,
+    )
+    notice.value = `Фото столика «${table.name}» обновлено.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось загрузить фото столика.').message
+  } finally {
+    savingTablePhoto.value = false
+  }
+}
+
+async function removeTablePhoto(): Promise<void> {
+  const table = selectedLayoutTable.value?.resource
+  if (!table?.photo_url || savingTablePhoto.value) return
+  if (!window.confirm(`Удалить фото столика «${table.name}»?`)) return
+
+  savingTablePhoto.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    await api.delete(`/resources/${table.id}/photo`)
+    resources.value = resources.value.map((resource) =>
+      resource.id === table.id ? { ...resource, photo_url: null } : resource,
+    )
+    notice.value = `Фото столика «${table.name}» удалено.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось удалить фото столика.').message
+  } finally {
+    savingTablePhoto.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -787,6 +843,42 @@ onMounted(load)
                   :disabled="!selectedLayoutTable || savingLayout"
                   @click="setTableShape('rectangle')"
                 >Прямоуг.</button>
+              </div>
+            </div>
+            <div class="inspector-field table-photo-field">
+              <span>Фото столика</span>
+              <img
+                v-if="selectedLayoutTable?.resource.photo_url"
+                class="table-photo-preview"
+                :src="selectedLayoutTable.resource.photo_url"
+                :alt="`Фото: ${selectedLayoutTable.resource.name}`"
+              />
+              <p class="editor-hint">
+                Фото поможет клиенту узнать столик в зале. JPG, PNG или WebP, до 5 МБ.
+              </p>
+              <div class="inspector-photo-actions">
+                <ImageUploadDialog
+                  :current-count="0"
+                  :max-count="1"
+                  :disabled="!selectedLayoutTable || savingTablePhoto"
+                  :button-label="savingTablePhoto
+                    ? 'Загружаем…'
+                    : selectedLayoutTable?.resource.photo_url
+                      ? 'Заменить фото'
+                      : 'Добавить фото'"
+                  aria-label="Добавить или заменить фото столика"
+                  trigger-class="editor-link"
+                  @files="uploadTablePhoto($event[0])"
+                />
+                <button
+                  v-if="selectedLayoutTable?.resource.photo_url"
+                  type="button"
+                  class="editor-link editor-link--danger"
+                  :disabled="savingTablePhoto"
+                  @click="removeTablePhoto"
+                >
+                  Удалить фото
+                </button>
               </div>
             </div>
             <div class="inspector-actions">
@@ -1949,6 +2041,37 @@ onMounted(load)
   opacity: 0.55;
 }
 
+.table-photo-field {
+  align-items: start;
+  grid-column: 1 / -1;
+}
+
+.table-photo-preview {
+  aspect-ratio: 16 / 9;
+  background: var(--editor-soft);
+  border: 1px solid var(--editor-line);
+  border-radius: 0.75rem;
+  max-height: 15rem;
+  object-fit: cover;
+  width: min(100%, 24rem);
+}
+
+.inspector-photo-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.editor-link--danger {
+  color: #a64b40;
+}
+
+.inspector-photo-actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .capacity-stepper {
   align-items: center;
   background: var(--editor-card);
@@ -2107,7 +2230,8 @@ onMounted(load)
   }
 
   .table-inspector h3,
-  .inspector-actions {
+  .inspector-actions,
+  .table-photo-field {
     grid-column: auto;
   }
 }

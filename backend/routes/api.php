@@ -103,6 +103,9 @@ Route::prefix('v1')
         Route::get('/directory/map', [DirectoryController::class, 'map']);
         Route::get('/directory/{slug}/icon', [DirectoryController::class, 'icon'])
             ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*');
+        Route::get('/directory/{slug}/table-photos/{resourceId}', [ResourceController::class, 'tablePhoto'])
+            ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+            ->whereNumber('resourceId');
         Route::get('/news', [PlatformNewsController::class, 'index']);
         Route::get('/news/{articleId}', [PlatformNewsController::class, 'show'])
             ->whereNumber('articleId');
@@ -312,6 +315,9 @@ Route::prefix('v1')
             Route::get('/manage/resources', [ResourceController::class, 'manageIndex']);
             Route::post('/resources', [ResourceController::class, 'store']);
             Route::patch('/resources/{resource}', [ResourceController::class, 'update']);
+            Route::post('/resources/{resource}/photo', [ResourceController::class, 'uploadTablePhoto'])
+                ->middleware('throttle:10,1');
+            Route::delete('/resources/{resource}/photo', [ResourceController::class, 'deleteTablePhoto']);
             Route::delete('/resources/{resource}', [ResourceController::class, 'destroy']);
 
             Route::post('/staff', [StaffController::class, 'store']);

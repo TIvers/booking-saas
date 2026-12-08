@@ -131,6 +131,7 @@ export interface BookableResource {
   layout_column: number | null
   layout_row: number | null
   table_shape: 'round' | 'rectangle' | null
+  photo_url?: string | null
   is_active: boolean
   location: OrganizationLocation
 }
@@ -155,6 +156,8 @@ export interface RestaurantTableOption {
   table_shape: 'round' | 'rectangle' | null
   layout_column: number | null
   layout_row: number | null
+  photo_url: string | null
+  is_suitable_for_party: boolean
   is_available: boolean
 }
 

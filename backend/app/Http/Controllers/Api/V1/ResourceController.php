@@ -7,15 +7,25 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\BookingTemplate;
 use App\Models\Booking;
 use App\Models\Resource;
+use App\Models\Resource as BookableResource;
 use App\Models\Tenant;
 use App\Services\Slots\ResourceSlotGenerator;
 use App\Services\Slots\Slot;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class ResourceController
 {
@@ -35,10 +45,159 @@ class ResourceController
         ]);
     }
 
-    public function manageIndex(): JsonResponse
+    public function manageIndex(Request $request): JsonResponse
     {
+        /** @var Tenant $tenant */
+        $tenant = $request->attributes->get('tenant');
+        /** @var Collection<int, BookableResource> $resources */
+        $resources = Resource::query()->with('location')->orderBy('name')->get();
+        foreach ($resources as $resource) {
+            $resource->setAttribute(
+                'photo_url',
+                $this->resourcePhotoUrl($tenant, $resource),
+            );
+        }
+
         return response()->json([
-            'data' => Resource::query()->with('location')->orderBy('name')->get(),
+            'data' => $resources,
+        ]);
+    }
+
+    public function uploadTablePhoto(Request $request, Resource $resource): JsonResponse
+    {
+        /** @var Tenant $tenant */
+        $tenant = $request->attributes->get('tenant');
+        abort_unless(
+            ($tenant->settings['booking_template'] ?? null) === BookingTemplate::Restaurant->value,
+            Response::HTTP_NOT_FOUND,
+        );
+        $data = $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $newPath = $data['image']->storeAs(
+            $this->tablePhotoDirectory($tenant, $resource),
+            (string) Str::uuid(),
+            'local',
+        );
+        if ($newPath === false) {
+            abort(500, 'Не удалось сохранить фотографию столика.');
+        }
+
+        try {
+            $oldPath = DB::transaction(function () use ($resource, $newPath): ?string {
+                $lockedResource = Resource::query()
+                    ->lockForUpdate()
+                    ->findOrFail($resource->getKey());
+                $oldPath = $lockedResource->photo_path;
+                $lockedResource->photo_path = $newPath;
+                $lockedResource->save();
+
+                return \is_string($oldPath) ? $oldPath : null;
+            });
+        } catch (Throwable $exception) {
+            if (
+                Storage::disk('local')->exists($newPath)
+                && ! Storage::disk('local')->delete($newPath)
+            ) {
+                Log::warning('Unable to remove a failed restaurant table photo upload.', [
+                    'resource_id' => $resource->getKey(),
+                    'tenant_id' => $tenant->getKey(),
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        if (
+            $oldPath !== null
+            && Storage::disk('local')->exists($oldPath)
+            && ! Storage::disk('local')->delete($oldPath)
+        ) {
+            Log::warning('Unable to remove a replaced restaurant table photo.', [
+                'resource_id' => $resource->getKey(),
+                'tenant_id' => $tenant->getKey(),
+            ]);
+        }
+
+        return response()->json([
+            'data' => [
+                'photo_url' => $this->resourcePhotoUrl($tenant, $resource->refresh()),
+            ],
+        ], Response::HTTP_CREATED);
+    }
+
+    public function deleteTablePhoto(Request $request, Resource $resource): JsonResponse
+    {
+        /** @var Tenant $tenant */
+        $tenant = $request->attributes->get('tenant');
+        abort_unless(
+            ($tenant->settings['booking_template'] ?? null) === BookingTemplate::Restaurant->value,
+            Response::HTTP_NOT_FOUND,
+        );
+        $oldPath = DB::transaction(function () use ($resource): ?string {
+            $lockedResource = Resource::query()
+                ->lockForUpdate()
+                ->findOrFail($resource->getKey());
+            $oldPath = $lockedResource->photo_path;
+            $lockedResource->photo_path = null;
+            $lockedResource->save();
+
+            return \is_string($oldPath) ? $oldPath : null;
+        });
+
+        if (
+            $oldPath !== null
+            && Storage::disk('local')->exists($oldPath)
+            && ! Storage::disk('local')->delete($oldPath)
+        ) {
+            abort(500, 'Не удалось удалить фотографию столика.');
+        }
+
+        return response()->json(['data' => ['photo_url' => null]]);
+    }
+
+    public function tablePhoto(string $slug, int $resourceId): StreamedResponse
+    {
+        $tenantId = DB::table('tenant_slug_directory')
+            ->where('slug', $slug)
+            ->value('tenant_id');
+        abort_if($tenantId === null, Response::HTTP_NOT_FOUND);
+
+        try {
+            $photo = DB::transaction(function () use ($tenantId, $resourceId): array {
+                DB::select(
+                    "select set_config('app.tenant_id', ?, true)",
+                    [(string) $tenantId],
+                );
+                $tenant = Tenant::query()
+                    ->whereNull('archived_at')
+                    ->where('is_frozen', false)
+                    ->find($tenantId);
+                abort_if(
+                    $tenant === null
+                    || ($tenant->settings['booking_template'] ?? null) !== BookingTemplate::Restaurant->value,
+                    Response::HTTP_NOT_FOUND,
+                );
+                app()->instance('currentTenant', $tenant);
+                $resource = Resource::query()
+                    ->where('is_active', true)
+                    ->find($resourceId);
+                abort_if($resource === null || ! \is_string($resource->photo_path), Response::HTTP_NOT_FOUND);
+
+                return [
+                    'path' => $resource->photo_path,
+                ];
+            });
+        } finally {
+            app()->forgetInstance('currentTenant');
+        }
+
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($photo['path']), Response::HTTP_NOT_FOUND);
+
+        return $disk->response($photo['path'], null, [
+            'Cache-Control' => 'public, max-age=3600',
         ]);
     }
 
@@ -141,15 +300,20 @@ class ResourceController
             ->with('location')
             ->where('location_id', $data['location_id'])
             ->where('is_active', true)
-            ->where('capacity', '>=', $data['guest_count'])
             ->whereHas('location', fn ($query) => $query->where('is_active', true))
             ->orderBy('capacity')
             ->orderBy('id')
             ->get();
 
+        $selectedResource = isset($data['resource_id'])
+            ? $resources->firstWhere('id', (int) $data['resource_id'])
+            : null;
         if (
             isset($data['resource_id'])
-            && ! $resources->contains('id', (int) $data['resource_id'])
+            && (
+                $selectedResource === null
+                || (int) $selectedResource->capacity < (int) $data['guest_count']
+            )
         ) {
             throw ValidationException::withMessages([
                 'resource_id' => ['Выбранный столик недоступен для этого филиала или количества гостей.'],
@@ -160,7 +324,10 @@ class ResourceController
         $tables = [];
         foreach ($resources as $resource) {
             $date = CarbonImmutable::parse($data['date'], $resource->location->timezone);
-            $resourceSlots = $generator->forDay($resource, $date, $durationMinutes);
+            $isSuitableForParty = (int) $resource->capacity >= (int) $data['guest_count'];
+            $resourceSlots = $isSuitableForParty
+                ? $generator->forDay($resource, $date, $durationMinutes)
+                : [];
             if ($allowTableSelection) {
                 $tables[] = [
                     'id' => (int) $resource->getKey(),
@@ -169,7 +336,9 @@ class ResourceController
                     'table_shape' => $resource->table_shape,
                     'layout_column' => $resource->layout_column,
                     'layout_row' => $resource->layout_row,
-                    'is_available' => $resourceSlots !== [],
+                    'photo_url' => $this->resourcePhotoUrl($tenant, $resource),
+                    'is_suitable_for_party' => $isSuitableForParty,
+                    'is_available' => $isSuitableForParty && $resourceSlots !== [],
                 ];
             }
 
@@ -216,7 +385,13 @@ class ResourceController
             throw $exception;
         }
 
-        return response()->json(['data' => $resource->load('location')], 201);
+        $resource->load('location');
+        $resource->setAttribute(
+            'photo_url',
+            $this->resourcePhotoUrl($request->attributes->get('tenant'), $resource),
+        );
+
+        return response()->json(['data' => $resource], 201);
     }
 
     public function update(Request $request, Resource $resource): JsonResponse
@@ -269,7 +444,13 @@ class ResourceController
             throw $exception;
         }
 
-        return response()->json(['data' => $resource->refresh()->load('location')]);
+        $resource->refresh()->load('location');
+        $resource->setAttribute(
+            'photo_url',
+            $this->resourcePhotoUrl($request->attributes->get('tenant'), $resource),
+        );
+
+        return response()->json(['data' => $resource]);
     }
 
     public function destroy(Resource $resource): JsonResponse
@@ -384,6 +565,23 @@ class ResourceController
                 'deposit_cents' => ['Предоплата не может превышать стоимость минимального слота в 30 минут.'],
             ]);
         }
+    }
+
+    private function resourcePhotoUrl(Tenant $tenant, Resource $resource): ?string
+    {
+        if (! \is_string($resource->photo_path)) {
+            return null;
+        }
+
+        $photoVersion = basename($resource->photo_path);
+
+        return "/api/v1/directory/{$tenant->slug}/table-photos/{$resource->getKey()}?v="
+            .rawurlencode($photoVersion);
+    }
+
+    private function tablePhotoDirectory(Tenant $tenant, Resource $resource): string
+    {
+        return "restaurant-table-photos/{$tenant->getKey()}/{$resource->getKey()}";
     }
 
     /**

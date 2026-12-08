@@ -224,6 +224,8 @@ it('allows customers to choose an available restaurant table when the tenant ena
         ->assertOk()
         ->assertJsonPath('data.allow_table_selection', true)
         ->assertJsonPath('data.tables.1.id', $selectedTable->getKey())
+        ->assertJsonPath('data.tables.1.is_suitable_for_party', true)
+        ->assertJsonPath('data.tables.1.photo_url', null)
         ->assertJsonPath('data.tables.1.is_available', true);
 
     $this->getJson($baseUrl.'&resource_id='.$selectedTable->getKey(), $fixtures['headers'])
@@ -286,6 +288,15 @@ it('rejects customer table selection unless enabled and rejects tables below the
         'capacity' => 1,
         'is_active' => true,
     ]);
+    $this->getJson('/api/v1/restaurant/availability?'.http_build_query([
+        'location_id' => $fixtures['resource']->location_id,
+        'guest_count' => 2,
+        'date' => $fixtures['starts_at']->format('Y-m-d'),
+    ]), $fixtures['headers'])
+        ->assertOk()
+        ->assertJsonPath('data.tables.0.id', $tooSmallTable->getKey())
+        ->assertJsonPath('data.tables.0.is_suitable_for_party', false)
+        ->assertJsonPath('data.tables.0.is_available', false);
 
     $this->actingAs($fixtures['customer'])
         ->withHeaders($fixtures['headers'])

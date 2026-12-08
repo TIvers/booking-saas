@@ -15,6 +15,7 @@ import type {
   DemoPayment,
   GeoCoordinates,
   OrganizationLocation,
+  RestaurantTableOption,
   Service,
   Slot,
   StaffMember,
@@ -31,6 +32,18 @@ import { useAuthStore } from '@/stores/auth'
 import { useTenantStore } from '@/stores/tenant'
 
 type BookingStep = 'resource' | 'service' | 'location' | 'party_size' | 'staff' | 'time' | 'confirm'
+type RestaurantTableShape = 'round' | 'rectangle'
+
+interface PositionedRestaurantTable {
+  table: RestaurantTableOption
+  column: number
+  row: number
+}
+
+interface TableChairPosition {
+  left: string
+  top: string
+}
 
 const stepLabels: Record<BookingStep, string> = {
   resource: 'Ресурс',
@@ -56,6 +69,7 @@ const step = ref(1)
 const serviceId = ref<number | null>(null)
 const resourceId = ref<number | null>(null)
 const selectedRestaurantTableId = ref<number | null>(null)
+const previewedRestaurantTableId = ref<number | null>(null)
 const durationMinutes = ref<number | null>(null)
 const guestCount = ref(2)
 const locationId = ref<number | null>(null)
@@ -191,6 +205,36 @@ const selectedRestaurantTable = computed(
     (table) => table.id === selectedRestaurantTableId.value,
   ) ?? null,
 )
+const previewedRestaurantTable = computed(
+  () => restaurantAvailabilityQuery.data.value?.tables.find(
+    (table) => table.id === (previewedRestaurantTableId.value ?? selectedRestaurantTableId.value),
+  ) ?? null,
+)
+const customerFloorTables = computed<PositionedRestaurantTable[]>(() => {
+  const tables = [...(restaurantAvailabilityQuery.data.value?.tables ?? [])]
+    .sort((left, right) => left.id - right.id)
+  const occupied = new Set<string>()
+  let nextCellIndex = 0
+
+  return tables.map((table) => {
+    let column = table.layout_column
+    let row = table.layout_row
+    if (column === null || row === null || occupied.has(`${column}:${row}`)) {
+      while (occupied.has(`${nextCellIndex % 8}:${Math.floor(nextCellIndex / 8)}`)) {
+        nextCellIndex += 1
+      }
+      column = nextCellIndex % 8
+      row = Math.floor(nextCellIndex / 8)
+      nextCellIndex += 1
+    }
+
+    occupied.add(`${column}:${row}`)
+    return { table, column, row }
+  })
+})
+const customerFloorRowCount = computed(() =>
+  Math.max(4, ...customerFloorTables.value.map((table) => table.row + 1)),
+)
 const slots = computed(() => resourceMode.value
   ? resourceAvailabilityQuery.data.value?.slots ?? []
   : restaurantMode.value
@@ -267,7 +311,10 @@ watch([
 })
 
 watch([locationId, guestCount], () => {
-  if (restaurantMode.value) selectedRestaurantTableId.value = null
+  if (restaurantMode.value) {
+    selectedRestaurantTableId.value = null
+    previewedRestaurantTableId.value = null
+  }
 })
 
 watch([slots, slotsLoading], ([availableSlots, isFetching]) => {
@@ -469,8 +516,50 @@ function chooseRestaurantTable(id: number | null): void {
   if (!customerTableSelectionEnabled.value) return
 
   selectedRestaurantTableId.value = id
+  previewedRestaurantTableId.value = id
   selectedSlot.value = null
   bookingError.value = ''
+}
+
+function previewRestaurantTable(table: RestaurantTableOption): void {
+  previewedRestaurantTableId.value = table.id
+  if (table.is_available) {
+    chooseRestaurantTable(table.id)
+    return
+  }
+
+  selectedRestaurantTableId.value = null
+  selectedSlot.value = null
+  bookingError.value = ''
+}
+
+function restaurantTableChairPositions(
+  shape: RestaurantTableShape | null,
+  capacity: number,
+): TableChairPosition[] {
+  const visibleSeats = Math.min(12, capacity)
+  if ((shape ?? 'round') === 'round') {
+    return Array.from({ length: visibleSeats }, (_, index) => {
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / visibleSeats
+      return {
+        left: `${50 + 62 * Math.cos(angle)}%`,
+        top: `${50 + 62 * Math.sin(angle)}%`,
+      }
+    })
+  }
+
+  const topCount = Math.ceil(visibleSeats / 2)
+  const bottomCount = visibleSeats - topCount
+  return [
+    ...Array.from({ length: topCount }, (_, index) => ({
+      left: `${((index + 1) / (topCount + 1)) * 100}%`,
+      top: '-9%',
+    })),
+    ...Array.from({ length: bottomCount }, (_, index) => ({
+      left: `${((index + 1) / (bottomCount + 1)) * 100}%`,
+      top: '109%',
+    })),
+  ]
 }
 
 function chooseDuration(event: Event): void {
@@ -1231,32 +1320,113 @@ onMounted(loadCatalog)
               <h3 id="restaurant-table-picker-heading">Столик</h3>
               <p>Выберите конкретный столик или оставьте автоматический подбор.</p>
             </div>
-            <div class="restaurant-table-picker__options">
-              <button
-                type="button"
-                class="restaurant-table-option"
-                :class="{ 'restaurant-table-option--selected': selectedRestaurantTableId === null }"
-                :aria-pressed="selectedRestaurantTableId === null"
-                @click="chooseRestaurantTable(null)"
+            <button
+              type="button"
+              class="restaurant-table-option restaurant-table-option--auto"
+              :class="{ 'restaurant-table-option--selected': selectedRestaurantTableId === null }"
+              :aria-pressed="selectedRestaurantTableId === null"
+              @click="chooseRestaurantTable(null)"
+            >
+              <strong>Автоподбор</strong>
+              <span>Подберём свободный столик по количеству гостей</span>
+            </button>
+            <div class="restaurant-floor-plan">
+              <div class="restaurant-floor-plan__heading">
+                <strong>План зала</strong>
+                <span>Нажмите на столик, чтобы выбрать или посмотреть его фото</span>
+              </div>
+              <p
+                v-if="restaurantAvailabilityQuery.isFetching.value && !customerFloorTables.length"
+                class="restaurant-floor-plan__loading"
+                role="status"
               >
-                <strong>Автоподбор</strong>
-                <span>Подберём свободный столик по количеству гостей</span>
-              </button>
-              <button
-                v-for="table in restaurantAvailabilityQuery.data.value?.tables ?? []"
-                :key="table.id"
-                type="button"
-                class="restaurant-table-option"
-                :class="{ 'restaurant-table-option--selected': selectedRestaurantTableId === table.id }"
-                :aria-pressed="selectedRestaurantTableId === table.id"
-                :disabled="!table.is_available"
-                @click="chooseRestaurantTable(table.id)"
-              >
-                <strong>{{ table.name }}</strong>
-                <span>{{ table.capacity }} мест · {{ table.table_shape === 'rectangle' ? 'прямоугольный' : 'круглый' }}</span>
-                <small v-if="!table.is_available">Нет свободного времени на эту дату</small>
-              </button>
+                Загружаем схему зала…
+              </p>
+              <div v-else-if="customerFloorTables.length" class="restaurant-floor-plan__scroll">
+                <div
+                  class="restaurant-floor-plan__board"
+                  :style="{ gridTemplateRows: `repeat(${customerFloorRowCount}, minmax(6.5rem, auto))` }"
+                  role="group"
+                  aria-label="Схема столиков ресторана"
+                >
+                  <button
+                    v-for="{ table, column, row } in customerFloorTables"
+                    :key="table.id"
+                    type="button"
+                    class="restaurant-floor-table"
+                    :class="{
+                      'restaurant-floor-table--round': table.table_shape !== 'rectangle',
+                      'restaurant-floor-table--rectangle': table.table_shape === 'rectangle',
+                      'restaurant-floor-table--selected': selectedRestaurantTableId === table.id,
+                      'restaurant-floor-table--previewed': previewedRestaurantTableId === table.id,
+                      'restaurant-floor-table--unavailable': !table.is_available,
+                    }"
+                    :style="{ gridColumn: column + 1, gridRow: row + 1 }"
+                    :aria-pressed="selectedRestaurantTableId === table.id"
+                    :aria-label="`${table.name}, ${table.capacity} мест${
+                      !table.is_suitable_for_party
+                        ? ', не подходит для выбранного количества гостей'
+                        : table.is_available ? ', свободен' : ', сейчас недоступен'
+                    }`"
+                    @click="previewRestaurantTable(table)"
+                  >
+                    <span class="restaurant-floor-table__shape" aria-hidden="true">
+                      <i
+                        v-for="(chair, index) in restaurantTableChairPositions(table.table_shape, table.capacity)"
+                        :key="index"
+                        class="restaurant-floor-table__chair"
+                        :style="{ left: chair.left, top: chair.top }"
+                      />
+                      <span class="restaurant-floor-table__face">{{ table.name }}</span>
+                    </span>
+                    <span class="restaurant-floor-table__label">
+                      <strong>{{ table.name }}</strong>
+                      <small>{{ table.capacity }} мест</small>
+                    </span>
+                    <small v-if="!table.is_suitable_for_party" class="restaurant-floor-table__status">
+                      Мало мест
+                    </small>
+                    <small v-else-if="!table.is_available" class="restaurant-floor-table__status">
+                      Нет свободного времени
+                    </small>
+                  </button>
+                </div>
+              </div>
+              <p v-else class="restaurant-floor-plan__loading">
+                Для этого филиала пока не добавлены столики.
+              </p>
+              <p class="restaurant-floor-plan__disclaimer">
+                Схема носит ориентировочный характер и не отображает реальное положение столиков в зале.
+              </p>
             </div>
+            <article
+              v-if="previewedRestaurantTable"
+              class="restaurant-table-preview"
+              :aria-label="`Информация о столике ${previewedRestaurantTable.name}`"
+            >
+              <img
+                v-if="previewedRestaurantTable.photo_url"
+                :src="previewedRestaurantTable.photo_url"
+                :alt="`Фото столика ${previewedRestaurantTable.name}`"
+                loading="lazy"
+              />
+              <div>
+                <strong>{{ previewedRestaurantTable.name }}</strong>
+                <span>
+                  {{ previewedRestaurantTable.capacity }} мест ·
+                  {{ previewedRestaurantTable.table_shape === 'rectangle' ? 'прямоугольный' : 'круглый' }}
+                </span>
+                <small v-if="!previewedRestaurantTable.is_suitable_for_party">
+                  Столик не подходит для выбранного количества гостей.
+                </small>
+                <small v-else-if="!previewedRestaurantTable.is_available">
+                  На выбранную дату нет свободного времени.
+                </small>
+                <small v-else-if="!previewedRestaurantTable.photo_url">
+                  Фотография для этого столика пока не добавлена.
+                </small>
+              </div>
+            </article>
           </section>
           <label v-if="resourceMode" class="duration-field">
             <span>Длительность</span>
@@ -1737,12 +1907,6 @@ onMounted(loadCatalog)
   margin: 0.25rem 0 0;
 }
 
-.restaurant-table-picker__options {
-  display: grid;
-  gap: 0.65rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-}
-
 .restaurant-table-option {
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
@@ -1778,6 +1942,215 @@ onMounted(loadCatalog)
 }
 
 .restaurant-table-option small {
+  color: #a64b40;
+}
+
+.restaurant-table-option--auto {
+  justify-self: start;
+  max-width: 24rem;
+  width: 100%;
+}
+
+.restaurant-floor-plan {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9rem;
+}
+
+.restaurant-floor-plan__heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+}
+
+.restaurant-floor-plan__heading strong {
+  color: var(--theme-text);
+}
+
+.restaurant-floor-plan__heading span,
+.restaurant-floor-plan__loading,
+.restaurant-floor-plan__disclaimer {
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.restaurant-floor-plan__scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.restaurant-floor-plan__board {
+  background-color: color-mix(in srgb, var(--theme-surface) 85%, var(--theme-muted));
+  background-image: radial-gradient(color-mix(in srgb, var(--theme-border) 70%, transparent) 1px, transparent 1px);
+  background-size: 1rem 1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  display: grid;
+  grid-auto-rows: minmax(6.5rem, auto);
+  grid-template-columns: repeat(8, minmax(5.5rem, 1fr));
+  min-width: 48rem;
+  padding: 0.75rem;
+}
+
+.restaurant-floor-table {
+  align-items: center;
+  align-self: stretch;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
+  cursor: pointer;
+  display: grid;
+  gap: 0.05rem;
+  justify-items: center;
+  min-width: 0;
+  padding: 0.25rem;
+  touch-action: manipulation;
+}
+
+.restaurant-floor-table:hover,
+.restaurant-floor-table--previewed {
+  background: color-mix(in srgb, var(--theme-primary) 8%, var(--theme-surface));
+  border-color: color-mix(in srgb, var(--theme-primary) 48%, var(--theme-border));
+}
+
+.restaurant-floor-table--selected {
+  background: color-mix(in srgb, var(--theme-primary) 14%, var(--theme-surface));
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
+}
+
+.restaurant-floor-table--unavailable {
+  opacity: 0.7;
+}
+
+.restaurant-floor-table:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
+}
+
+.restaurant-floor-table__shape {
+  align-items: center;
+  display: flex;
+  height: 3.8rem;
+  justify-content: center;
+  position: relative;
+  width: 4.5rem;
+}
+
+.restaurant-floor-table__chair {
+  background: var(--theme-muted);
+  border: 1px solid var(--theme-surface);
+  border-radius: 0.2rem;
+  height: 0.48rem;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 0.48rem;
+}
+
+.restaurant-floor-table__face {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-primary);
+  color: var(--theme-text);
+  display: flex;
+  font-size: 0.58rem;
+  font-weight: 700;
+  height: 2.2rem;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0.15rem;
+  position: relative;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 2.2rem;
+  z-index: 1;
+}
+
+.restaurant-floor-table--round .restaurant-floor-table__face {
+  border-radius: 50%;
+}
+
+.restaurant-floor-table--rectangle .restaurant-floor-table__face {
+  border-radius: 0.4rem;
+  height: 1.55rem;
+  width: 2.9rem;
+}
+
+.restaurant-floor-table__label {
+  display: grid;
+  justify-items: center;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.restaurant-floor-table__label strong,
+.restaurant-floor-table__label small,
+.restaurant-floor-table__status {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restaurant-floor-table__label strong {
+  font-size: 0.7rem;
+}
+
+.restaurant-floor-table__label small,
+.restaurant-floor-table__status {
+  color: var(--theme-muted);
+  font-size: 0.65rem;
+}
+
+.restaurant-floor-table__status {
+  color: #a64b40;
+}
+
+.restaurant-table-preview {
+  align-items: center;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0.65rem;
+}
+
+.restaurant-table-preview img {
+  aspect-ratio: 4 / 3;
+  background: color-mix(in srgb, var(--theme-surface) 85%, var(--theme-muted));
+  border-radius: calc(var(--theme-radius) * 0.7);
+  object-fit: cover;
+  width: 100%;
+}
+
+.restaurant-table-preview > div {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.restaurant-table-preview strong {
+  color: var(--theme-text);
+}
+
+.restaurant-table-preview span,
+.restaurant-table-preview small {
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.restaurant-table-preview small {
   color: #a64b40;
 }
 
@@ -2048,6 +2421,14 @@ onMounted(loadCatalog)
 
   .booking-summary dd {
     text-align: left;
+  }
+
+  .restaurant-table-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .restaurant-table-preview img {
+    max-height: 14rem;
   }
 
   .wizard-actions {
