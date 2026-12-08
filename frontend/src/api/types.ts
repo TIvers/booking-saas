@@ -143,7 +143,19 @@ export interface ResourceAvailability {
 
 export interface RestaurantAvailability {
   duration_min: number
+  allow_table_selection: boolean
+  tables: RestaurantTableOption[]
   slots: Slot[]
+}
+
+export interface RestaurantTableOption {
+  id: number
+  name: string
+  capacity: number
+  table_shape: 'round' | 'rectangle' | null
+  layout_column: number | null
+  layout_row: number | null
+  is_available: boolean
 }
 
 export interface StaffMember {
@@ -504,6 +516,7 @@ export interface DashboardData {
 
 export interface BookingSettings {
   allow_customer_rescheduling: boolean
+  allow_customer_table_selection: boolean
   max_customer_reschedules: number | null
   booking_lead_time_minutes: number
   booking_template: BookingTemplate

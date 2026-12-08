@@ -109,6 +109,7 @@ class ResourceController
         );
 
         $tenantId = (int) $tenant->getKey();
+        $allowTableSelection = (bool) ($tenant->settings['allow_customer_table_selection'] ?? false);
         $data = $request->validate([
             'location_id' => [
                 'required',
@@ -119,6 +120,9 @@ class ResourceController
             ],
             'guest_count' => ['required', 'integer', 'between:1,'.self::MAX_CAPACITY],
             'date' => ['required', 'date_format:Y-m-d'],
+            'resource_id' => $allowTableSelection
+                ? ['sometimes', 'integer', 'min:1']
+                : ['prohibited'],
         ]);
         $durationMinutes = $tenant->restaurantSeatingDurationMinutes();
 
@@ -126,6 +130,8 @@ class ResourceController
             return response()->json([
                 'data' => [
                     'duration_min' => $durationMinutes,
+                    'allow_table_selection' => $allowTableSelection,
+                    'tables' => [],
                     'slots' => [],
                 ],
             ]);
@@ -141,10 +147,37 @@ class ResourceController
             ->orderBy('id')
             ->get();
 
+        if (
+            isset($data['resource_id'])
+            && ! $resources->contains('id', (int) $data['resource_id'])
+        ) {
+            throw ValidationException::withMessages([
+                'resource_id' => ['Выбранный столик недоступен для этого филиала или количества гостей.'],
+            ]);
+        }
+
         $slotsByStart = [];
+        $tables = [];
         foreach ($resources as $resource) {
             $date = CarbonImmutable::parse($data['date'], $resource->location->timezone);
-            foreach ($generator->forDay($resource, $date, $durationMinutes) as $slot) {
+            $resourceSlots = $generator->forDay($resource, $date, $durationMinutes);
+            if ($allowTableSelection) {
+                $tables[] = [
+                    'id' => (int) $resource->getKey(),
+                    'name' => $resource->name,
+                    'capacity' => (int) $resource->capacity,
+                    'table_shape' => $resource->table_shape,
+                    'layout_column' => $resource->layout_column,
+                    'layout_row' => $resource->layout_row,
+                    'is_available' => $resourceSlots !== [],
+                ];
+            }
+
+            if (isset($data['resource_id']) && (int) $data['resource_id'] !== (int) $resource->getKey()) {
+                continue;
+            }
+
+            foreach ($resourceSlots as $slot) {
                 $slotsByStart[$slot->startsAt->utc()->getTimestamp()] = $slot->toArray();
             }
         }
@@ -153,6 +186,8 @@ class ResourceController
         return response()->json([
             'data' => [
                 'duration_min' => $durationMinutes,
+                'allow_table_selection' => $allowTableSelection,
+                'tables' => $tables,
                 'slots' => array_values($slotsByStart),
             ],
         ]);

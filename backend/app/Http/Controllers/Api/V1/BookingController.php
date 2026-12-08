@@ -116,6 +116,7 @@ class BookingController
         $tenantId = (int) $tenant->getKey();
         $bookingTemplate = $tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value;
         if ($bookingTemplate === BookingTemplate::Restaurant->value) {
+            $allowTableSelection = (bool) ($tenant->settings['allow_customer_table_selection'] ?? false);
             $data = $request->validate([
                 'location_id' => [
                     'required',
@@ -126,25 +127,36 @@ class BookingController
                 ],
                 'guest_count' => ['required', 'integer', 'between:1,100'],
                 'starts_at' => $this->startsAtRules(),
-                'resource_id' => ['prohibited'],
+                'resource_id' => $allowTableSelection
+                    ? ['sometimes', 'integer', 'min:1']
+                    : ['prohibited'],
                 'duration_min' => ['prohibited'],
                 'staff_id' => ['prohibited'],
                 'service_id' => ['prohibited'],
                 'any_staff' => ['prohibited'],
             ]);
 
-            $resources = Resource::query()
+            $resourceQuery = Resource::query()
                 ->where('location_id', $data['location_id'])
                 ->where('is_active', true)
                 ->where('capacity', '>=', $data['guest_count'])
-                ->whereHas('location', fn ($query) => $query->where('is_active', true))
+                ->whereHas('location', fn ($query) => $query->where('is_active', true));
+            if (isset($data['resource_id'])) {
+                $resourceQuery->whereKey($data['resource_id']);
+            }
+            $resources = $resourceQuery
                 ->orderBy('capacity')
                 ->orderBy('id')
                 ->get();
 
             if ($resources->isEmpty()) {
+                $field = isset($data['resource_id']) ? 'resource_id' : 'guest_count';
                 throw ValidationException::withMessages([
-                    'guest_count' => ['В выбранном заведении нет столиков на это количество гостей.'],
+                    $field => [
+                        isset($data['resource_id'])
+                            ? 'Выбранный столик недоступен для этого филиала или количества гостей.'
+                            : 'В выбранном заведении нет столиков на это количество гостей.',
+                    ],
                 ]);
             }
 

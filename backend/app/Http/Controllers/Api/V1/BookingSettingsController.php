@@ -36,6 +36,7 @@ class BookingSettingsController
 
         $data = $request->validate([
             'allow_customer_rescheduling' => ['required', 'boolean'],
+            'allow_customer_table_selection' => ['sometimes', 'boolean'],
             'max_customer_reschedules' => ['nullable', 'integer', Rule::in([1, 2, 3])],
             'booking_lead_time_minutes' => ['required', 'integer', 'between:0,2147483647'],
             'booking_template' => ['sometimes', Rule::enum(BookingTemplate::class)],
@@ -76,6 +77,8 @@ class BookingSettingsController
 
             $settings['restaurant_seating_duration_minutes'] = $data['restaurant_seating_duration_minutes']
                 ?? $lockedTenant->restaurantSeatingDurationMinutes();
+            $settings['allow_customer_table_selection'] = $data['allow_customer_table_selection']
+                ?? (bool) ($settings['allow_customer_table_selection'] ?? false);
             $lockedTenant->settings = $settings;
             $lockedTenant->allow_customer_rescheduling = $data['allow_customer_rescheduling'];
             $lockedTenant->max_customer_reschedules = $data['max_customer_reschedules'];
@@ -87,7 +90,7 @@ class BookingSettingsController
     }
 
     /**
-     * @return array{allow_customer_rescheduling: bool, max_customer_reschedules: ?int, booking_lead_time_minutes: int, booking_template: string, restaurant_seating_duration_minutes: int, active_upcoming_bookings_count: int}
+     * @return array{allow_customer_rescheduling: bool, allow_customer_table_selection: bool, max_customer_reschedules: ?int, booking_lead_time_minutes: int, booking_template: string, restaurant_seating_duration_minutes: int, active_upcoming_bookings_count: int}
      */
     private function settings(Tenant $tenant): array
     {
@@ -98,6 +101,7 @@ class BookingSettingsController
 
         return [
             'allow_customer_rescheduling' => (bool) $tenant->allow_customer_rescheduling,
+            'allow_customer_table_selection' => (bool) ($tenant->settings['allow_customer_table_selection'] ?? false),
             'max_customer_reschedules' => $tenant->max_customer_reschedules,
             'booking_lead_time_minutes' => (int) $tenant->booking_lead_time_minutes,
             'booking_template' => $bookingTemplate,

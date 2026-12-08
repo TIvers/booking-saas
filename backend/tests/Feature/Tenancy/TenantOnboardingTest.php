@@ -53,6 +53,7 @@ it('creates a tenant and owner account that can access the new tenant by slug', 
         ->assertJsonPath('data.icon_url', null)
         ->assertJsonPath('data.slogan', null)
         ->assertJsonPath('data.booking_template', 'specialist_first')
+        ->assertJsonPath('data.allow_customer_table_selection', false)
         ->assertJsonPath('data.currency', 'RUB');
 
     $this->withHeader('X-Tenant-Slug', 'new-studio')

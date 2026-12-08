@@ -55,6 +55,7 @@ const catalogError = ref('')
 const step = ref(1)
 const serviceId = ref<number | null>(null)
 const resourceId = ref<number | null>(null)
+const selectedRestaurantTableId = ref<number | null>(null)
 const durationMinutes = ref<number | null>(null)
 const guestCount = ref(2)
 const locationId = ref<number | null>(null)
@@ -89,6 +90,9 @@ const specialistFirstMode = computed(() => bookingTemplate.value === 'specialist
 const anyStaffMode = computed(() => bookingTemplate.value === 'any_available')
 const resourceMode = computed(() => bookingTemplate.value === 'resource_first')
 const restaurantMode = computed(() => bookingTemplate.value === 'restaurant')
+const customerTableSelectionEnabled = computed(
+  () => restaurantMode.value && tenantStore.tenant?.allow_customer_table_selection === true,
+)
 const flowSteps = computed<BookingStep[]>(() => {
   if (restaurantMode.value) return ['location', 'party_size', 'time', 'confirm']
   if (resourceMode.value) return ['resource', 'time', 'confirm']
@@ -179,7 +183,13 @@ const restaurantAvailabilityQuery = useRestaurantAvailability(
   locationId,
   selectedDate,
   guestCount,
+  selectedRestaurantTableId,
   restaurantMode,
+)
+const selectedRestaurantTable = computed(
+  () => restaurantAvailabilityQuery.data.value?.tables.find(
+    (table) => table.id === selectedRestaurantTableId.value,
+  ) ?? null,
 )
 const slots = computed(() => resourceMode.value
   ? resourceAvailabilityQuery.data.value?.slots ?? []
@@ -211,7 +221,9 @@ const bookingDepositCents = computed(() => restaurantMode.value
   ? selectedResource.value?.deposit_cents ?? 0
   : selectedService.value?.deposit_cents ?? 0)
 const bookingItemName = computed(() => restaurantMode.value
-  ? bookingResult.value?.resource?.name ?? 'Столик будет подобран автоматически'
+  ? bookingResult.value?.resource?.name
+    ?? selectedRestaurantTable.value?.name
+    ?? 'Столик будет подобран автоматически'
   : resourceMode.value
   ? selectedResource.value?.name ?? ''
   : selectedService.value?.name ?? '')
@@ -241,8 +253,21 @@ watch(
   { immediate: true },
 )
 
-watch([serviceId, locationId, staffId, resourceId, durationMinutes, guestCount, selectedDate], () => {
+watch([
+  serviceId,
+  locationId,
+  staffId,
+  resourceId,
+  selectedRestaurantTableId,
+  durationMinutes,
+  guestCount,
+  selectedDate,
+], () => {
   selectedSlot.value = null
+})
+
+watch([locationId, guestCount], () => {
+  if (restaurantMode.value) selectedRestaurantTableId.value = null
 })
 
 watch([slots, slotsLoading], ([availableSlots, isFetching]) => {
@@ -436,6 +461,14 @@ function chooseResource(id: number): void {
   resourceId.value = id
   locationId.value = resource.location.id
   durationMinutes.value = null
+  selectedSlot.value = null
+  bookingError.value = ''
+}
+
+function chooseRestaurantTable(id: number | null): void {
+  if (!customerTableSelectionEnabled.value) return
+
+  selectedRestaurantTableId.value = id
   selectedSlot.value = null
   bookingError.value = ''
 }
@@ -642,6 +675,11 @@ async function confirmBooking(): Promise<void> {
       || guestCount.value < 1
       || guestCount.value > 100
     ) return
+    if (
+      customerTableSelectionEnabled.value
+      && selectedRestaurantTableId.value !== null
+      && !selectedRestaurantTable.value
+    ) return
   } else if (resourceMode.value) {
     if (!selectedResource.value || !selectedLocation.value || !selectedSlot.value || !durationMinutes.value) return
   } else if (
@@ -674,6 +712,9 @@ async function confirmBooking(): Promise<void> {
       ? {
           location_id: selectedLocation.value!.id,
           guest_count: guestCount.value,
+          ...(customerTableSelectionEnabled.value && selectedRestaurantTableId.value !== null
+            ? { resource_id: selectedRestaurantTableId.value }
+            : {}),
           starts_at: selectedSlot.value!.starts_at,
         }
       : resourceMode.value
@@ -1181,6 +1222,42 @@ onMounted(loadCatalog)
           <p v-if="restaurantMode" class="section-heading__subtitle">
             Длительность посадки: {{ restaurantDurationMinutes }} минут.
           </p>
+          <section
+            v-if="customerTableSelectionEnabled"
+            class="restaurant-table-picker"
+            aria-labelledby="restaurant-table-picker-heading"
+          >
+            <div>
+              <h3 id="restaurant-table-picker-heading">Столик</h3>
+              <p>Выберите конкретный столик или оставьте автоматический подбор.</p>
+            </div>
+            <div class="restaurant-table-picker__options">
+              <button
+                type="button"
+                class="restaurant-table-option"
+                :class="{ 'restaurant-table-option--selected': selectedRestaurantTableId === null }"
+                :aria-pressed="selectedRestaurantTableId === null"
+                @click="chooseRestaurantTable(null)"
+              >
+                <strong>Автоподбор</strong>
+                <span>Подберём свободный столик по количеству гостей</span>
+              </button>
+              <button
+                v-for="table in restaurantAvailabilityQuery.data.value?.tables ?? []"
+                :key="table.id"
+                type="button"
+                class="restaurant-table-option"
+                :class="{ 'restaurant-table-option--selected': selectedRestaurantTableId === table.id }"
+                :aria-pressed="selectedRestaurantTableId === table.id"
+                :disabled="!table.is_available"
+                @click="chooseRestaurantTable(table.id)"
+              >
+                <strong>{{ table.name }}</strong>
+                <span>{{ table.capacity }} мест · {{ table.table_shape === 'rectangle' ? 'прямоугольный' : 'круглый' }}</span>
+                <small v-if="!table.is_available">Нет свободного времени на эту дату</small>
+              </button>
+            </div>
+          </section>
           <label v-if="resourceMode" class="duration-field">
             <span>Длительность</span>
             <select
@@ -1639,6 +1716,69 @@ onMounted(loadCatalog)
 
 .resource-option small {
   line-height: 1.4;
+}
+
+.restaurant-table-picker {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+}
+
+.restaurant-table-picker h3 {
+  color: var(--theme-text);
+  font-family: var(--theme-heading-font);
+  font-size: 1rem;
+  margin: 0;
+}
+
+.restaurant-table-picker p {
+  color: var(--theme-muted);
+  font-size: 0.88rem;
+  margin: 0.25rem 0 0;
+}
+
+.restaurant-table-picker__options {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.restaurant-table-option {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  color: var(--theme-text);
+  cursor: pointer;
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.85rem 1rem;
+  text-align: left;
+}
+
+.restaurant-table-option--selected {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
+}
+
+.restaurant-table-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.restaurant-table-option strong {
+  font-size: 0.95rem;
+}
+
+.restaurant-table-option span,
+.restaurant-table-option small {
+  color: var(--theme-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.restaurant-table-option small {
+  color: #a64b40;
 }
 
 .duration-field {

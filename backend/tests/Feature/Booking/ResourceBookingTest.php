@@ -186,6 +186,113 @@ it('matches restaurant parties to the smallest available table and records the g
     );
 });
 
+it('allows customers to choose an available restaurant table when the tenant enables it', function () {
+    Queue::fake();
+    $fixtures = resourceBookingFixtures(capacity: 4);
+    $tenant = $fixtures['tenant'];
+    $tenant->settings = [
+        'booking_template' => 'restaurant',
+        'restaurant_seating_duration_minutes' => 120,
+        'allow_customer_table_selection' => true,
+    ];
+    $tenant->save();
+    TenantFixtures::activate($tenant->refresh());
+    $this->withHeaders($fixtures['headers'])
+        ->getJson('/api/v1/tenant')
+        ->assertOk()
+        ->assertJsonPath('data.allow_customer_table_selection', true);
+    $selectedTable = Resource::query()->create([
+        'location_id' => $fixtures['resource']->location_id,
+        'name' => 'Window table',
+        'hourly_rate_cents' => 0,
+        'deposit_cents' => 0,
+        'capacity' => 6,
+        'table_shape' => 'round',
+        'layout_column' => 1,
+        'layout_row' => 0,
+        'is_active' => true,
+    ]);
+    $query = [
+        'location_id' => $fixtures['resource']->location_id,
+        'guest_count' => 2,
+        'date' => $fixtures['starts_at']->format('Y-m-d'),
+    ];
+    $baseUrl = '/api/v1/restaurant/availability?'.http_build_query($query);
+
+    $this->getJson($baseUrl, $fixtures['headers'])
+        ->assertOk()
+        ->assertJsonPath('data.allow_table_selection', true)
+        ->assertJsonPath('data.tables.1.id', $selectedTable->getKey())
+        ->assertJsonPath('data.tables.1.is_available', true);
+
+    $this->getJson($baseUrl.'&resource_id='.$selectedTable->getKey(), $fixtures['headers'])
+        ->assertOk()
+        ->assertJsonPath('data.tables.1.id', $selectedTable->getKey())
+        ->assertJsonPath('data.slots.0.starts_at', $fixtures['starts_at']->toIso8601String());
+
+    $payload = [
+        'location_id' => $query['location_id'],
+        'guest_count' => $query['guest_count'],
+        'resource_id' => $selectedTable->getKey(),
+        'starts_at' => $fixtures['starts_at']->toIso8601String(),
+    ];
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.resource_id', $selectedTable->getKey())
+        ->assertJsonPath('data.guest_count', 2);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', $payload)
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'slot_already_taken');
+});
+
+it('rejects customer table selection unless enabled and rejects tables below the party size', function () {
+    Queue::fake();
+    $fixtures = resourceBookingFixtures(capacity: 4);
+    $tenant = $fixtures['tenant'];
+    $tenant->settings = ['booking_template' => 'restaurant'];
+    $tenant->save();
+    TenantFixtures::activate($tenant->refresh());
+    $basePayload = [
+        'location_id' => $fixtures['resource']->location_id,
+        'guest_count' => 2,
+        'starts_at' => $fixtures['starts_at']->toIso8601String(),
+    ];
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', [
+            ...$basePayload,
+            'resource_id' => $fixtures['resource']->getKey(),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('resource_id');
+
+    $tenant->settings['allow_customer_table_selection'] = true;
+    $tenant->save();
+    $tooSmallTable = Resource::query()->create([
+        'location_id' => $fixtures['resource']->location_id,
+        'name' => 'One-seat table',
+        'hourly_rate_cents' => 0,
+        'deposit_cents' => 0,
+        'capacity' => 1,
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', [
+            ...$basePayload,
+            'resource_id' => $tooSmallTable->getKey(),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('resource_id');
+});
+
 it('rejects restaurant parties larger than every table in the selected location', function () {
     Queue::fake();
     $fixtures = resourceBookingFixtures(capacity: 4);
@@ -201,6 +308,8 @@ it('rejects restaurant parties larger than every table in the selected location'
         'date' => $fixtures['starts_at']->format('Y-m-d'),
     ]), $fixtures['headers'])
         ->assertOk()
+        ->assertJsonPath('data.allow_table_selection', false)
+        ->assertJsonPath('data.tables', [])
         ->assertJsonPath('data.slots', []);
 
     $this->actingAs($fixtures['customer'])

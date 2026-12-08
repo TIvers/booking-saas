@@ -61,6 +61,7 @@ class AuthController
                 'is_frozen' => (bool) $tenant->is_frozen,
                 'archived' => $tenant->archived_at !== null,
                 'allow_customer_rescheduling' => $tenant->allow_customer_rescheduling,
+                'allow_customer_table_selection' => (bool) ($tenant->settings['allow_customer_table_selection'] ?? false),
                 'max_customer_reschedules' => $tenant->max_customer_reschedules,
             ],
         ]);

@@ -21,6 +21,7 @@ it('allows only the tenant owner to update booking policies', function () {
         'booking_lead_time_minutes' => 1440,
         'booking_template' => 'service_first',
         'restaurant_seating_duration_minutes' => 90,
+        'allow_customer_table_selection' => false,
     ];
 
     $this->actingAs($fixtures['owner'])
@@ -30,7 +31,8 @@ it('allows only the tenant owner to update booking policies', function () {
         ->assertJsonPath('data.max_customer_reschedules', 2)
         ->assertJsonPath('data.booking_lead_time_minutes', 1440)
         ->assertJsonPath('data.booking_template', 'service_first')
-        ->assertJsonPath('data.restaurant_seating_duration_minutes', 90);
+        ->assertJsonPath('data.restaurant_seating_duration_minutes', 90)
+        ->assertJsonPath('data.allow_customer_table_selection', false);
 
     $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)
@@ -46,9 +48,11 @@ it('allows only the tenant owner to update booking policies', function () {
         ->putJson('/api/v1/manage/booking-settings', [
             ...$settings,
             'booking_template' => 'restaurant',
+            'allow_customer_table_selection' => true,
         ])
         ->assertOk()
-        ->assertJsonPath('data.booking_template', 'restaurant');
+        ->assertJsonPath('data.booking_template', 'restaurant')
+        ->assertJsonPath('data.allow_customer_table_selection', true);
 
     $this->actingAs($fixtures['owner'])
         ->withHeaders($headers)

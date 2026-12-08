@@ -15,6 +15,7 @@ import { useTenantStore } from '@/stores/tenant'
 const tenant = useTenantStore()
 const settings = reactive({
   allow_customer_rescheduling: true,
+  allow_customer_table_selection: false,
   max_customer_reschedules: 'unlimited',
   booking_lead_time_value: '3',
   booking_lead_time_unit: 'hours' as BookingLeadTimeUnit,
@@ -29,6 +30,7 @@ const notice = ref('')
 
 function applySettings(data: BookingSettings): void {
   settings.allow_customer_rescheduling = data.allow_customer_rescheduling
+  settings.allow_customer_table_selection = data.allow_customer_table_selection
   settings.max_customer_reschedules = data.max_customer_reschedules === null
     ? 'unlimited'
     : String(data.max_customer_reschedules)
@@ -39,7 +41,10 @@ function applySettings(data: BookingSettings): void {
   settings.booking_template = data.booking_template
   settings.restaurant_seating_duration_minutes = data.restaurant_seating_duration_minutes
   settings.active_upcoming_bookings_count = data.active_upcoming_bookings_count
-  if (tenant.tenant) tenant.tenant.booking_template = data.booking_template
+  if (tenant.tenant) {
+    tenant.tenant.booking_template = data.booking_template
+    tenant.tenant.allow_customer_table_selection = data.allow_customer_table_selection
+  }
 }
 
 async function load(): Promise<void> {
@@ -84,6 +89,7 @@ async function save(): Promise<void> {
   try {
     const response = await api.put<ApiResponse<BookingSettings>>('/manage/booking-settings', {
       allow_customer_rescheduling: settings.allow_customer_rescheduling,
+      allow_customer_table_selection: settings.allow_customer_table_selection,
       max_customer_reschedules: settings.max_customer_reschedules === 'unlimited'
         ? null
         : Number(settings.max_customer_reschedules),
@@ -151,6 +157,13 @@ onMounted(load)
             step="30"
           />
         </label>
+        <label v-if="settings.booking_template === 'restaurant'" class="checkbox-field">
+          <input v-model="settings.allow_customer_table_selection" type="checkbox" />
+          <span>Разрешить клиентам выбирать конкретный столик</span>
+        </label>
+        <p v-if="settings.booking_template === 'restaurant'" class="settings-help">
+          Если выключено, система автоматически подберёт свободный столик по количеству гостей.
+        </p>
       </fieldset>
 
       <fieldset class="settings-section">

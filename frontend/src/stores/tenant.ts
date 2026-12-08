@@ -16,6 +16,7 @@ export interface Tenant {
   is_frozen: boolean
   archived: boolean
   allow_customer_rescheduling: boolean
+  allow_customer_table_selection: boolean
   max_customer_reschedules: number | null
 }
 
