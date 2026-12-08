@@ -12,8 +12,14 @@ interface ResourceDraft {
   description: string
   hourlyRate: string | number
   deposit: string | number
-  capacity: string
-  tableShape: 'round' | 'rectangle'
+}
+
+interface TableTemplate {
+  id: string
+  name: string
+  description: string
+  shape: 'round' | 'rectangle'
+  capacity: number
 }
 
 interface PositionedTable {
@@ -29,13 +35,23 @@ interface LayoutCell {
 }
 
 const LAYOUT_COLUMNS = 8
+const TABLE_TEMPLATES: TableTemplate[] = [
+  { id: 'round-2', name: 'Круглый на 2', description: 'Для пары гостей', shape: 'round', capacity: 2 },
+  { id: 'round-4', name: 'Круглый на 4', description: 'Компактная посадка', shape: 'round', capacity: 4 },
+  { id: 'round-6', name: 'Круглый на 6', description: 'Для большой компании', shape: 'round', capacity: 6 },
+  { id: 'rectangle-2', name: 'Прямоугольный на 2', description: 'У стены или окна', shape: 'rectangle', capacity: 2 },
+  { id: 'rectangle-4', name: 'Прямоугольный на 4', description: 'Универсальный вариант', shape: 'rectangle', capacity: 4 },
+  { id: 'rectangle-6', name: 'Прямоугольный на 6', description: 'Для компании', shape: 'rectangle', capacity: 6 },
+]
 const tenant = useTenantStore()
 const isRestaurant = computed(() => tenant.tenant?.booking_template === 'restaurant')
 const resources = ref<BookableResource[]>([])
 const locations = ref<OrganizationLocation[]>([])
 const layoutLocationId = ref<number | null>(null)
 const selectedLayoutResourceId = ref<number | null>(null)
+const selectedTemplateId = ref<string | null>(null)
 const draggedResourceId = ref<number | null>(null)
+const draggedTemplateId = ref<string | null>(null)
 const editingId = ref<number | null>(null)
 const loading = ref(false)
 const saving = ref(false)
@@ -43,7 +59,15 @@ const savingLayout = ref(false)
 const error = ref('')
 const notice = ref('')
 const draft = reactive<ResourceDraft>(emptyDraft())
+const tableDraft = reactive({
+  name: '',
+  capacity: '',
+  tableShape: 'round' as 'round' | 'rectangle',
+})
 const layoutTables = computed(() => positionedTablesFor(layoutLocationId.value))
+const selectedLayoutTable = computed(() =>
+  layoutTables.value.find((table) => table.resource.id === selectedLayoutResourceId.value) ?? null,
+)
 const layoutRowCount = computed(() =>
   Math.max(4, ...layoutTables.value.map((table) => table.row + 1)),
 )
@@ -61,8 +85,6 @@ function emptyDraft(): ResourceDraft {
     description: '',
     hourlyRate: '',
     deposit: '0',
-    capacity: '',
-    tableShape: 'round',
   }
 }
 
@@ -100,27 +122,6 @@ function positionedTablesFor(locationId: number | null): PositionedTable[] {
   }
 
   return positioned
-}
-
-function nextAvailablePosition(
-  locationId: number,
-  excludingResourceId: number | null = null,
-): { layout_column: number; layout_row: number } | null {
-  const occupied = new Set(
-    positionedTablesFor(locationId)
-      .filter((table) => table.resource.id !== excludingResourceId)
-      .map((table) => `${table.column}:${table.row}`),
-  )
-
-  for (let row = 0; row <= 100; row += 1) {
-    for (let column = 0; column < LAYOUT_COLUMNS; column += 1) {
-      if (!occupied.has(`${column}:${row}`)) {
-        return { layout_column: column, layout_row: row }
-      }
-    }
-  }
-
-  return null
 }
 
 function isLayoutCellOccupied(column: number, row: number): boolean {
@@ -163,8 +164,6 @@ function edit(resource: BookableResource): void {
     description: resource.description ?? '',
     hourlyRate: (resource.hourly_rate_cents / 100).toFixed(2),
     deposit: (resource.deposit_cents / 100).toFixed(2),
-    capacity: resource.capacity === null ? '' : String(resource.capacity),
-    tableShape: resource.table_shape ?? 'round',
   })
   error.value = ''
   notice.value = ''
@@ -179,22 +178,12 @@ function toCents(value: string | number): number | null {
 }
 
 async function save(): Promise<void> {
-  const editingResource = resources.value.find((resource) => resource.id === editingId.value)
-  const hourlyRate = isRestaurant.value
-    ? editingResource?.hourly_rate_cents ?? 0
-    : toCents(draft.hourlyRate)
-  const deposit = isRestaurant.value
-    ? editingResource?.deposit_cents ?? 0
-    : toCents(draft.deposit)
-  const capacity = Number(draft.capacity)
+  const hourlyRate = toCents(draft.hourlyRate)
+  const deposit = toCents(draft.deposit)
   const locationId = Number(draft.locationId)
 
   if (!locationId || hourlyRate === null || deposit === null) {
     error.value = 'Выберите филиал и укажите корректные тариф и предоплату.'
-    return
-  }
-  if (isRestaurant.value && (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100)) {
-    error.value = 'Укажите вместимость столика от 1 до 100 гостей.'
     return
   }
   if (deposit > Math.ceil(hourlyRate / 2)) {
@@ -203,22 +192,6 @@ async function save(): Promise<void> {
   }
 
   const wasEditing = editingId.value !== null
-  const layoutResource = editingResource?.location_id === locationId ? editingResource : null
-  const layoutPosition = isRestaurant.value
-    ? layoutResource !== null
-      && layoutResource.layout_column !== null
-      && layoutResource.layout_row !== null
-      ? {
-          layout_column: layoutResource.layout_column,
-          layout_row: layoutResource.layout_row,
-        }
-      : nextAvailablePosition(locationId, editingResource?.id ?? null)
-    : null
-
-  if (isRestaurant.value && !layoutPosition) {
-    error.value = 'На схеме больше нет свободных мест для столиков.'
-    return
-  }
 
   saving.value = true
   error.value = ''
@@ -229,9 +202,6 @@ async function save(): Promise<void> {
     description: draft.description.trim() || null,
     hourly_rate_cents: hourlyRate,
     deposit_cents: deposit,
-    ...(isRestaurant.value
-      ? { capacity, table_shape: draft.tableShape, ...layoutPosition }
-      : {}),
   }
 
   try {
@@ -273,6 +243,7 @@ function startDragging(resourceId: number, event: DragEvent): void {
     return
   }
 
+  selectedTemplateId.value = null
   selectedLayoutResourceId.value = resourceId
   draggedResourceId.value = resourceId
   if (event.dataTransfer) {
@@ -282,13 +253,109 @@ function startDragging(resourceId: number, event: DragEvent): void {
 }
 
 function selectLayoutTable(resourceId: number): void {
-  if (!savingLayout.value) selectedLayoutResourceId.value = resourceId
+  if (savingLayout.value) return
+
+  const table = resources.value.find((resource) => resource.id === resourceId)
+  if (!table) return
+
+  selectedTemplateId.value = null
+  selectedLayoutResourceId.value = resourceId
+  tableDraft.name = table.name
+  tableDraft.capacity = table.capacity === null ? '' : String(table.capacity)
+  tableDraft.tableShape = table.table_shape ?? 'round'
+}
+
+function selectTemplate(templateId: string): void {
+  if (savingLayout.value) return
+
+  selectedLayoutResourceId.value = null
+  selectedTemplateId.value = selectedTemplateId.value === templateId ? null : templateId
+}
+
+function startDraggingTemplate(templateId: string, event: DragEvent): void {
+  if (savingLayout.value) {
+    event.preventDefault()
+    return
+  }
+
+  selectedLayoutResourceId.value = null
+  selectedTemplateId.value = templateId
+  draggedTemplateId.value = templateId
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.setData('text/plain', templateId)
+  }
+}
+
+function clearLayoutSelection(): void {
+  selectedLayoutResourceId.value = null
+  selectedTemplateId.value = null
+  draggedResourceId.value = null
+  draggedTemplateId.value = null
 }
 
 function dropOnCell(column: number, row: number): void {
+  if (loading.value || savingLayout.value) return
+
+  const templateId = draggedTemplateId.value ?? selectedTemplateId.value
+  if (templateId !== null) {
+    void installTemplate(templateId, column, row)
+    return
+  }
+
   const resourceId = draggedResourceId.value ?? selectedLayoutResourceId.value
   if (resourceId === null) return
   void moveLayoutTable(resourceId, column, row)
+}
+
+function nextTableName(locationId: number): string {
+  const names = new Set(
+    resources.value
+      .filter((resource) => resource.location_id === locationId)
+      .map((resource) => resource.name.trim().toLocaleLowerCase()),
+  )
+  let number = 1
+  while (names.has(`стол ${number}`)) number += 1
+  return `Стол ${number}`
+}
+
+async function installTemplate(templateId: string, column: number, row: number): Promise<void> {
+  const template = TABLE_TEMPLATES.find((item) => item.id === templateId)
+  const locationId = layoutLocationId.value
+  if (!template || locationId === null || savingLayout.value) return
+  if (isLayoutCellOccupied(column, row)) {
+    error.value = 'Это место уже занято. Выберите свободную клетку.'
+    return
+  }
+
+  savingLayout.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const response = await api.post<ApiResponse<BookableResource>>('/resources', {
+      location_id: locationId,
+      name: nextTableName(locationId),
+      hourly_rate_cents: 0,
+      deposit_cents: 0,
+      capacity: template.capacity,
+      table_shape: template.shape,
+      layout_column: column,
+      layout_row: row,
+    })
+    resources.value = [...resources.value, response.data.data]
+    selectedTemplateId.value = null
+    selectedLayoutResourceId.value = response.data.data.id
+    tableDraft.name = response.data.data.name
+    tableDraft.capacity = String(response.data.data.capacity ?? '')
+    tableDraft.tableShape = response.data.data.table_shape ?? template.shape
+    notice.value = `${template.name}: столик установлен на плане.`
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось установить столик на плане.').message
+  } finally {
+    savingLayout.value = false
+    draggedTemplateId.value = null
+  }
 }
 
 async function moveLayoutTable(resourceId: number, column: number, row: number): Promise<void> {
@@ -326,6 +393,44 @@ async function moveLayoutTable(resourceId: number, column: number, row: number):
   }
 }
 
+async function saveSelectedTable(): Promise<void> {
+  const table = selectedLayoutTable.value?.resource
+  const capacity = Number(tableDraft.capacity)
+  if (!table || savingLayout.value) return
+  if (!tableDraft.name.trim()) {
+    error.value = 'Укажите название столика.'
+    return
+  }
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100) {
+    error.value = 'Вместимость должна быть от 1 до 100 гостей.'
+    return
+  }
+
+  savingLayout.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const response = await api.patch<ApiResponse<BookableResource>>(
+      `/resources/${table.id}`,
+      {
+        name: tableDraft.name.trim(),
+        capacity,
+        table_shape: tableDraft.tableShape,
+      },
+    )
+    resources.value = resources.value.map((resource) =>
+      resource.id === table.id ? response.data.data : resource,
+    )
+    selectLayoutTable(table.id)
+    notice.value = 'Изменения столика сохранены.'
+  } catch (requestError) {
+    error.value = getApiProblem(requestError, 'Не удалось сохранить столик.').message
+  } finally {
+    savingLayout.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -334,7 +439,7 @@ onMounted(load)
     <header class="page-heading">
       <div>
         <h2>{{ isRestaurant ? 'Столики' : 'Ресурсы' }}</h2>
-        <p v-if="isRestaurant">Добавляйте столики и указывайте количество мест для автоматического подбора.</p>
+        <p v-if="isRestaurant">Соберите схему зала: выберите шаблон столика и установите его на план.</p>
         <p v-else>Добавляйте залы, кабинеты и другие объекты для бронирования.</p>
       </div>
     </header>
@@ -342,9 +447,9 @@ onMounted(load)
     <p v-if="error" class="message message--error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message message--success" role="status">{{ notice }}</p>
 
-    <section class="resource-form">
+    <section v-if="!isRestaurant" class="resource-form">
       <header class="section-heading">
-        <h3>{{ editingId ? (isRestaurant ? 'Изменить столик' : 'Изменить ресурс') : (isRestaurant ? 'Добавить столик' : 'Добавить ресурс') }}</h3>
+        <h3>{{ editingId ? 'Изменить ресурс' : 'Добавить ресурс' }}</h3>
         <button v-if="editingId" type="button" class="text-button" @click="resetForm">Отмена</button>
       </header>
       <p v-if="!locations.length" class="field-help">
@@ -364,17 +469,6 @@ onMounted(load)
           <span>Название</span>
           <input v-model.trim="draft.name" maxlength="255" required />
         </label>
-        <label v-if="isRestaurant" class="field">
-          <span>Количество мест</span>
-          <input v-model.trim="draft.capacity" type="number" min="1" max="100" step="1" required />
-        </label>
-        <label v-if="isRestaurant" class="field">
-          <span>Форма столика</span>
-          <select v-model="draft.tableShape">
-            <option value="round">Круглый</option>
-            <option value="rectangle">Прямоугольный</option>
-          </select>
-        </label>
         <label class="field field--wide">
           <span>Описание</span>
           <textarea v-model.trim="draft.description" rows="2" maxlength="10000"></textarea>
@@ -387,30 +481,30 @@ onMounted(load)
           <span>Предоплата, {{ tenant.tenant?.currency ?? 'USD' }}</span>
           <input v-model="draft.deposit" type="number" min="0" step="0.01" required />
         </label>
-        <p v-if="!isRestaurant" class="field-help field--wide">
+        <p class="field-help field--wide">
           Длительность выбирается шагом 30 минут. Расписание и перерывы берутся из графика филиала.
           Предоплата 0 означает бронирование без оплаты.
         </p>
-        <p v-else class="field-help field--wide">
-          Для бронирования столиков цена не взимается. Длительность посадки задаётся в настройках записи.
-        </p>
         <div class="form-actions field--wide">
           <BaseButton type="submit" :loading="saving">
-            {{ editingId ? 'Сохранить изменения' : (isRestaurant ? 'Добавить столик' : 'Добавить ресурс') }}
+            {{ editingId ? 'Сохранить изменения' : 'Добавить ресурс' }}
           </BaseButton>
         </div>
       </form>
     </section>
 
-    <section v-if="isRestaurant && layoutLocationId !== null" class="floor-plan">
+    <section v-if="isRestaurant" class="floor-plan">
       <header class="section-heading">
         <div>
-          <h3>Схема зала</h3>
-          <p>Перетащите столик на свободное место или выберите столик, затем свободную клетку.</p>
+          <h3>Графический редактор зала</h3>
+          <p>Выберите шаблон, затем нажмите на свободную клетку или перетащите его на план.</p>
+          <span v-if="layoutLocationId !== null" class="floor-plan__count">
+            Столиков на схеме: {{ layoutTables.length }}
+          </span>
         </div>
-        <label class="floor-plan__location">
+        <label v-if="locations.length" class="floor-plan__location">
           <span>Филиал</span>
-          <select v-model.number="layoutLocationId">
+          <select v-model.number="layoutLocationId" @change="clearLayoutSelection">
             <option v-for="location in locations" :key="location.id" :value="location.id">
               {{ location.name }}
             </option>
@@ -418,63 +512,139 @@ onMounted(load)
         </label>
       </header>
 
-      <p v-if="selectedLayoutResourceId !== null" class="floor-plan__selection" role="status">
-        Столик выбран. Нажмите на свободную клетку, чтобы переместить его.
-        <button type="button" class="text-button" @click="selectedLayoutResourceId = null">Отмена</button>
+      <p v-if="!locations.length" class="field-help">
+        Сначала добавьте и включите филиал, чтобы создать схему зала.
       </p>
 
-      <div v-if="layoutTables.length" class="floor-plan__scroll">
-        <div
-          class="floor-plan__board"
-          :style="{ gridTemplateRows: `repeat(${layoutRowCount}, 6.5rem)` }"
-          aria-label="Схема размещения столиков"
-        >
+      <div v-else class="floor-plan__workspace">
+        <aside class="floor-plan__templates" aria-label="Шаблоны столиков">
+          <h4>Шаблоны столиков</h4>
+          <p class="field-help">Нажмите шаблон, чтобы выбрать его, или перетащите на схему.</p>
+          <p v-if="loading" class="field-help" role="status">Загружаем схему зала…</p>
           <button
-            v-for="cell in layoutCells"
-            :key="`${cell.column}:${cell.row}`"
+            v-for="template in TABLE_TEMPLATES"
+            :key="template.id"
             type="button"
-            class="floor-plan__cell"
-            :style="{ gridColumn: cell.column + 1, gridRow: cell.row + 1 }"
-            :aria-label="`Свободное место, ряд ${cell.row + 1}, позиция ${cell.column + 1}`"
-            :disabled="savingLayout || isLayoutCellOccupied(cell.column, cell.row)"
-            @click="dropOnCell(cell.column, cell.row)"
-            @dragover.prevent
-            @drop.prevent="dropOnCell(cell.column, cell.row)"
-          />
-          <button
-            v-for="table in layoutTables"
-            :key="table.resource.id"
-            type="button"
-            class="floor-plan__table"
-            :class="[
-              `floor-plan__table--${table.shape}`,
-              {
-                'floor-plan__table--selected': selectedLayoutResourceId === table.resource.id,
-                'floor-plan__table--dragging': draggedResourceId === table.resource.id,
-              },
-            ]"
-            :style="{ gridColumn: table.column + 1, gridRow: table.row + 1 }"
-            :draggable="!savingLayout"
-            :disabled="savingLayout"
-            :aria-pressed="selectedLayoutResourceId === table.resource.id"
-            :aria-label="`${table.resource.name}, ${table.resource.capacity ?? 'вместимость не задана'} мест`"
-            @click="selectLayoutTable(table.resource.id)"
-            @dragstart="startDragging(table.resource.id, $event)"
-            @dragend="draggedResourceId = null"
+            class="floor-plan__template"
+            :class="{ 'floor-plan__template--selected': selectedTemplateId === template.id }"
+            :aria-pressed="selectedTemplateId === template.id"
+            :draggable="!loading && !savingLayout"
+            :disabled="loading || savingLayout"
+            @click="selectTemplate(template.id)"
+            @dragstart="startDraggingTemplate(template.id, $event)"
+            @dragend="draggedTemplateId = null"
           >
-            <strong>{{ table.resource.name }}</strong>
-            <span>{{ table.resource.capacity ?? '—' }} мест</span>
+            <span
+              class="floor-plan__template-shape"
+              :class="`floor-plan__template-shape--${template.shape}`"
+              aria-hidden="true"
+            />
+            <span class="floor-plan__template-copy">
+              <strong>{{ template.name }}</strong>
+              <small>{{ template.description }}</small>
+            </span>
           </button>
+        </aside>
+
+        <div class="floor-plan__main">
+          <p v-if="selectedTemplateId" class="floor-plan__selection" role="status">
+            Выберите свободное место на схеме для установки шаблона.
+            <button type="button" class="text-button" @click="clearLayoutSelection">Отмена</button>
+          </p>
+          <p v-else-if="selectedLayoutTable" class="floor-plan__selection" role="status">
+            Выбран {{ selectedLayoutTable.resource.name }}. Перетащите столик, чтобы изменить его положение.
+            <button type="button" class="text-button" @click="clearLayoutSelection">Снять выбор</button>
+          </p>
+
+          <div class="floor-plan__scroll">
+            <div
+              class="floor-plan__board"
+              :class="{ 'floor-plan__board--placing': selectedTemplateId !== null || draggedTemplateId !== null }"
+              :style="{ gridTemplateRows: `repeat(${layoutRowCount}, 6.5rem)` }"
+              aria-label="Схема размещения столиков"
+            >
+              <button
+                v-for="cell in layoutCells"
+                :key="`${cell.column}:${cell.row}`"
+                type="button"
+                class="floor-plan__cell"
+                :style="{ gridColumn: cell.column + 1, gridRow: cell.row + 1 }"
+                :aria-label="`Свободное место, ряд ${cell.row + 1}, позиция ${cell.column + 1}`"
+                :disabled="loading || savingLayout || isLayoutCellOccupied(cell.column, cell.row)"
+                @click="dropOnCell(cell.column, cell.row)"
+                @dragover.prevent
+                @drop.prevent="dropOnCell(cell.column, cell.row)"
+              />
+              <button
+                v-for="table in layoutTables"
+                :key="table.resource.id"
+                type="button"
+                class="floor-plan__table"
+                :class="[
+                  `floor-plan__table--${table.shape}`,
+                  {
+                    'floor-plan__table--selected': selectedLayoutResourceId === table.resource.id,
+                    'floor-plan__table--dragging': draggedResourceId === table.resource.id,
+                    'floor-plan__table--inactive': !table.resource.is_active,
+                  },
+                ]"
+                :style="{ gridColumn: table.column + 1, gridRow: table.row + 1 }"
+                :draggable="!loading && !savingLayout"
+                :disabled="loading || savingLayout"
+                :aria-pressed="selectedLayoutResourceId === table.resource.id"
+                :aria-label="`${table.resource.name}, ${table.resource.capacity ?? 'вместимость не задана'} мест${table.resource.is_active ? '' : ', отключён'}`"
+                @click="selectLayoutTable(table.resource.id)"
+                @dragstart="startDragging(table.resource.id, $event)"
+                @dragend="draggedResourceId = null"
+              >
+                <strong>{{ table.resource.name }}</strong>
+                <span>{{ table.resource.capacity ?? '—' }} мест</span>
+              </button>
+            </div>
+          </div>
+
+          <form
+            v-if="selectedLayoutTable"
+            class="floor-plan__inspector"
+            @submit.prevent="saveSelectedTable"
+          >
+            <h4>Настройки столика</h4>
+            <label class="field">
+              <span>Название</span>
+              <input v-model.trim="tableDraft.name" maxlength="255" required />
+            </label>
+            <label class="field">
+              <span>Вместимость</span>
+              <input v-model.number="tableDraft.capacity" type="number" min="1" max="100" step="1" required />
+            </label>
+            <label class="field">
+              <span>Форма</span>
+              <select v-model="tableDraft.tableShape">
+                <option value="round">Круглый</option>
+                <option value="rectangle">Прямоугольный</option>
+              </select>
+            </label>
+            <div class="floor-plan__inspector-actions">
+              <BaseButton type="submit" :loading="savingLayout">Сохранить</BaseButton>
+              <BaseButton
+                type="button"
+                :disabled="savingLayout"
+                :variant="selectedLayoutTable.resource.is_active ? 'ghost' : 'secondary'"
+                @click="setActive(selectedLayoutTable.resource, !selectedLayoutTable.resource.is_active)"
+              >
+                {{ selectedLayoutTable.resource.is_active ? 'Отключить столик' : 'Включить столик' }}
+              </BaseButton>
+            </div>
+          </form>
         </div>
       </div>
-      <p v-else class="field-help">Добавьте столики через форму выше — они появятся на схеме.</p>
     </section>
 
-    <div v-if="loading && !resources.length" class="state-card" role="status">Загружаем ресурсы…</div>
-    <div v-else-if="!resources.length" class="state-card">
-      {{ isRestaurant ? 'Столиков пока нет. Добавьте первый столик выше.' : 'Ресурсов пока нет. Добавьте первый ресурс выше.' }}
+    <div v-if="!isRestaurant && loading && !resources.length" class="state-card" role="status">Загружаем ресурсы…</div>
+    <div v-else-if="!isRestaurant && !resources.length" class="state-card">
+      Ресурсов пока нет. Добавьте первый ресурс выше.
     </div>
-    <div v-else class="resource-list">
+    <div v-else-if="!isRestaurant && resources.length" class="resource-list">
       <article
         v-for="resource in resources"
         :key="resource.id"
@@ -578,6 +748,108 @@ onMounted(load)
   padding: 0.55rem 0.7rem;
 }
 
+.floor-plan__count {
+  color: #758078;
+  display: inline-block;
+  font-size: 0.78rem;
+  margin-top: 0.45rem;
+}
+
+.floor-plan__workspace {
+  align-items: start;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(13rem, 0.75fr) minmax(0, 2fr);
+  min-width: 0;
+}
+
+.floor-plan__templates {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.floor-plan__templates h4,
+.floor-plan__inspector h4 {
+  color: #23392d;
+  margin: 0;
+}
+
+.floor-plan__template {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dfe7df;
+  border-radius: 0.75rem;
+  color: #23392d;
+  cursor: grab;
+  display: flex;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.65rem;
+  text-align: left;
+}
+
+.floor-plan__template:hover:not(:disabled),
+.floor-plan__template:focus-visible {
+  border-color: #7d9d88;
+  outline: 2px solid #56807333;
+}
+
+.floor-plan__template--selected {
+  background: #e8f3e9;
+  border-color: #315f49;
+  box-shadow: 0 0 0 2px #4e8a5a25;
+}
+
+.floor-plan__template:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.floor-plan__template-shape {
+  background: #e8f3e9;
+  border: 2px solid #7d9d88;
+  flex: 0 0 auto;
+  height: 2.4rem;
+  width: 2.4rem;
+}
+
+.floor-plan__template-shape--round {
+  border-radius: 50%;
+}
+
+.floor-plan__template-shape--rectangle {
+  border-radius: 0.45rem;
+  height: 1.8rem;
+  width: 2.7rem;
+}
+
+.floor-plan__template-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.floor-plan__template-copy strong,
+.floor-plan__template-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.floor-plan__template-copy strong {
+  font-size: 0.82rem;
+}
+
+.floor-plan__template-copy small {
+  color: #758078;
+  font-size: 0.72rem;
+}
+
+.floor-plan__main {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
 .floor-plan__selection {
   align-items: center;
   color: #356a49;
@@ -586,6 +858,11 @@ onMounted(load)
   font-size: 0.85rem;
   gap: 0.5rem;
   margin: 0;
+}
+
+.floor-plan__board--placing .floor-plan__cell:not(:disabled) {
+  background: #eef6ee;
+  border-color: #7d9d88;
 }
 
 .floor-plan__scroll {
@@ -671,6 +948,12 @@ onMounted(load)
   opacity: 0.5;
 }
 
+.floor-plan__table--inactive {
+  background: #f0f1ef;
+  border-style: dashed;
+  opacity: 0.6;
+}
+
 .floor-plan__table strong,
 .floor-plan__table span {
   overflow: hidden;
@@ -685,6 +968,27 @@ onMounted(load)
 .floor-plan__table span {
   color: #68776e;
   font-size: 0.7rem;
+}
+
+.floor-plan__inspector {
+  border: 1px solid #e1e9e1;
+  border-radius: 0.8rem;
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 1rem;
+}
+
+.floor-plan__inspector h4,
+.floor-plan__inspector-actions {
+  grid-column: 1 / -1;
+}
+
+.floor-plan__inspector-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
 .section-heading,
@@ -777,6 +1081,37 @@ onMounted(load)
 
 .resource-card__description {
   max-width: 45rem;
+}
+
+@media (max-width: 900px) {
+  .floor-plan__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .floor-plan__templates {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+
+  .floor-plan__templates h4,
+  .floor-plan__templates > .field-help {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .floor-plan__inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .floor-plan__inspector h4,
+  .floor-plan__inspector-actions {
+    grid-column: auto;
+  }
 }
 
 .resource-card__prices {
