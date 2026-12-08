@@ -194,6 +194,7 @@ onUnmounted(() => {
           >
             <strong>{{ formatSlotTime(booking.starts_at, getBookingTimezone(booking, tenant.tenant?.timezone ?? 'UTC')) }}</strong>
             <span>{{ getBookingTitle(booking) }}</span>
+            <small v-if="booking.guest_count">{{ booking.guest_count }} гостей</small>
             <small>{{ booking.customer.name }}</small>
             <small>{{ getBookingPlace(booking) }}</small>
             <span

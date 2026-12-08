@@ -290,6 +290,7 @@ onMounted(() => {
         </div>
         <div class="booking-card__details">
           <strong>{{ getBookingTitle(booking) }}</strong>
+          <span v-if="booking.guest_count">{{ booking.guest_count }} гостей</span>
           <span>{{ getBookingPlace(booking) }}</span>
         </div>
         <div

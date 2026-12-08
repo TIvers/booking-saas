@@ -25,6 +25,7 @@ class Booking extends Model
         'ends_at',
         'price_cents',
         'deposit_cents',
+        'guest_count',
         'status',
         'expires_at',
         'cancelled_at',
@@ -38,6 +39,7 @@ class Booking extends Model
             'ends_at' => 'immutable_datetime',
             'price_cents' => 'integer',
             'deposit_cents' => 'integer',
+            'guest_count' => 'integer',
             'expires_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
         ];

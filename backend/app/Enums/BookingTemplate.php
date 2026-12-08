@@ -10,4 +10,5 @@ enum BookingTemplate: string
     case SpecialistFirst = 'specialist_first';
     case AnyAvailable = 'any_available';
     case ResourceFirst = 'resource_first';
+    case Restaurant = 'restaurant';
 }

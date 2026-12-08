@@ -32,14 +32,18 @@ class CreateResourceBookingAction
         Resource $resource,
         CarbonImmutable $startsAt,
         int $durationMinutes,
+        ?int $guestCount = null,
     ): Booking {
         try {
-            return DB::transaction(function () use ($customer, $resource, $startsAt, $durationMinutes): Booking {
+            return DB::transaction(function () use ($customer, $resource, $startsAt, $durationMinutes, $guestCount): Booking {
                 $now = CarbonImmutable::now('UTC');
                 $tenant = Tenant::query()->lockForUpdate()->findOrFail(app('currentTenant')->getKey());
 
                 if ($tenant->is_frozen || $tenant->archived_at !== null) {
                     abort(409, 'This organization is not accepting new bookings.');
+                }
+                if ($guestCount !== null) {
+                    $durationMinutes = $tenant->restaurantSeatingDurationMinutes();
                 }
 
                 $resource = Resource::query()
@@ -48,6 +52,9 @@ class CreateResourceBookingAction
                     ->findOrFail($resource->getKey());
                 if (! $resource->is_active || ! $resource->location->is_active) {
                     abort(409, 'This resource is not accepting new bookings.');
+                }
+                if ($guestCount !== null && ($resource->capacity === null || $resource->capacity < $guestCount)) {
+                    abort(409, 'This table cannot accommodate the selected number of guests.');
                 }
 
                 $this->cancelExpiredReservations($resource, $now);
@@ -64,8 +71,10 @@ class CreateResourceBookingAction
                     throw new SlotAlreadyTakenException;
                 }
 
-                $priceCents = $this->priceCents((int) $resource->hourly_rate_cents, $durationMinutes);
-                $depositCents = (int) $resource->deposit_cents;
+                $priceCents = $guestCount === null
+                    ? $this->priceCents((int) $resource->hourly_rate_cents, $durationMinutes)
+                    : 0;
+                $depositCents = $guestCount === null ? (int) $resource->deposit_cents : 0;
                 $requiresDeposit = $depositCents > 0;
                 $expiresAt = $requiresDeposit
                     ? $now->addMinutes((int) config('booking.reservation_ttl_minutes'))
@@ -78,6 +87,7 @@ class CreateResourceBookingAction
                     'ends_at' => $slot->endsAt,
                     'price_cents' => $priceCents,
                     'deposit_cents' => $depositCents,
+                    'guest_count' => $guestCount,
                     'status' => $requiresDeposit ? BookingStatus::Pending : BookingStatus::Confirmed,
                     'expires_at' => $expiresAt,
                 ]);

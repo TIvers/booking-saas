@@ -315,6 +315,7 @@ onBeforeUnmount(() => {
           <span>
             {{ booking.customer.name }}<template v-if="booking.customer.email"> · {{ booking.customer.email }}</template>
           </span>
+          <span v-if="booking.guest_count">{{ booking.guest_count }} гостей</span>
           <span>{{ getBookingPlace(booking) }}</span>
         </div>
         <div

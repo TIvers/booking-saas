@@ -106,7 +106,7 @@ export interface OrganizationPageDraftResponse extends ManagedOrganizationPage {
 
 export type TenantRole = 'owner' | 'manager' | 'staff' | 'customer'
 
-export type BookingTemplate = 'service_first' | 'specialist_first' | 'any_available' | 'resource_first'
+export type BookingTemplate = 'service_first' | 'specialist_first' | 'any_available' | 'resource_first' | 'restaurant'
 
 export interface Service {
   id: number
@@ -127,6 +127,7 @@ export interface BookableResource {
   description: string | null
   hourly_rate_cents: number
   deposit_cents: number
+  capacity: number | null
   is_active: boolean
   location: OrganizationLocation
 }
@@ -134,6 +135,11 @@ export interface BookableResource {
 export interface ResourceAvailability {
   resource: BookableResource
   duration_options: number[]
+  slots: Slot[]
+}
+
+export interface RestaurantAvailability {
+  duration_min: number
   slots: Slot[]
 }
 
@@ -161,8 +167,10 @@ export interface Booking {
   staff_id: number | null
   service_id?: number | null
   resource_id?: number | null
+  resource?: Pick<BookableResource, 'id' | 'name' | 'location'> | null
   price_cents?: number | null
   deposit_cents?: number | null
+  guest_count?: number | null
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show' | 'frozen'
   starts_at: string
   ends_at: string
@@ -252,6 +260,7 @@ export interface CustomerPortalBooking {
   organization_name: string
   organization_slug: string
   service_name: string | null
+  guest_count: number | null
   staff_name: string | null
   location_name: string | null
   timezone: string
@@ -495,6 +504,7 @@ export interface BookingSettings {
   max_customer_reschedules: number | null
   booking_lead_time_minutes: number
   booking_template: BookingTemplate
+  restaurant_seating_duration_minutes: number
   active_upcoming_bookings_count: number
 }
 

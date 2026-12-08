@@ -19,6 +19,7 @@ const settings = reactive({
   booking_lead_time_value: '3',
   booking_lead_time_unit: 'hours' as BookingLeadTimeUnit,
   booking_template: 'service_first' as BookingTemplate,
+  restaurant_seating_duration_minutes: 120,
   active_upcoming_bookings_count: 0,
 })
 const loading = ref(false)
@@ -36,6 +37,7 @@ function applySettings(data: BookingSettings): void {
   settings.booking_lead_time_value = String(leadTime.value)
   settings.booking_lead_time_unit = leadTime.unit
   settings.booking_template = data.booking_template
+  settings.restaurant_seating_duration_minutes = data.restaurant_seating_duration_minutes
   settings.active_upcoming_bookings_count = data.active_upcoming_bookings_count
   if (tenant.tenant) tenant.tenant.booking_template = data.booking_template
 }
@@ -65,6 +67,15 @@ async function save(): Promise<void> {
     error.value = 'Укажите корректный срок до записи.'
     return
   }
+  if (
+    !Number.isSafeInteger(settings.restaurant_seating_duration_minutes)
+    || settings.restaurant_seating_duration_minutes < 30
+    || settings.restaurant_seating_duration_minutes > 360
+    || settings.restaurant_seating_duration_minutes % 30 !== 0
+  ) {
+    error.value = 'Длительность посадки должна быть от 30 до 360 минут с шагом 30 минут.'
+    return
+  }
 
   saving.value = true
   error.value = ''
@@ -78,6 +89,7 @@ async function save(): Promise<void> {
         : Number(settings.max_customer_reschedules),
       booking_lead_time_minutes: bookingLeadTimeMinutes,
       booking_template: settings.booking_template,
+      restaurant_seating_duration_minutes: settings.restaurant_seating_duration_minutes,
     })
     applySettings(response.data.data)
     notice.value = 'Настройки записи сохранены.'
@@ -129,6 +141,16 @@ onMounted(load)
           Сменить шаблон можно после завершения всех будущих активных записей
           ({{ settings.active_upcoming_bookings_count }}).
         </p>
+        <label v-if="settings.booking_template === 'restaurant'" class="field">
+          <span>Длительность посадки, минут</span>
+          <input
+            v-model.number="settings.restaurant_seating_duration_minutes"
+            type="number"
+            min="30"
+            max="360"
+            step="30"
+          />
+        </label>
       </fieldset>
 
       <fieldset class="settings-section">

@@ -115,6 +115,64 @@ class BookingController
 
         $tenantId = (int) $tenant->getKey();
         $bookingTemplate = $tenant->settings['booking_template'] ?? BookingTemplate::ServiceFirst->value;
+        if ($bookingTemplate === BookingTemplate::Restaurant->value) {
+            $data = $request->validate([
+                'location_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('locations', 'id')
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true),
+                ],
+                'guest_count' => ['required', 'integer', 'between:1,100'],
+                'starts_at' => $this->startsAtRules(),
+                'resource_id' => ['prohibited'],
+                'duration_min' => ['prohibited'],
+                'staff_id' => ['prohibited'],
+                'service_id' => ['prohibited'],
+                'any_staff' => ['prohibited'],
+            ]);
+
+            $resources = Resource::query()
+                ->where('location_id', $data['location_id'])
+                ->where('is_active', true)
+                ->where('capacity', '>=', $data['guest_count'])
+                ->whereHas('location', fn ($query) => $query->where('is_active', true))
+                ->orderBy('capacity')
+                ->orderBy('id')
+                ->get();
+
+            if ($resources->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'guest_count' => ['В выбранном заведении нет столиков на это количество гостей.'],
+                ]);
+            }
+
+            $booking = null;
+            foreach ($resources as $resource) {
+                try {
+                    $booking = $resourceAction->execute(
+                        $request->user(),
+                        $resource,
+                        CarbonImmutable::parse($data['starts_at'])->utc(),
+                        $tenant->restaurantSeatingDurationMinutes(),
+                        (int) $data['guest_count'],
+                    );
+                    break;
+                } catch (SlotAlreadyTakenException) {
+                    continue;
+                }
+            }
+
+            if ($booking === null) {
+                throw new SlotAlreadyTakenException;
+            }
+
+            return response()->json([
+                'data' => $this->withRelations($booking, $this->membership($request)->role),
+            ], 201);
+        }
+
         if ($bookingTemplate === BookingTemplate::ResourceFirst->value) {
             $data = $request->validate([
                 'resource_id' => [
@@ -130,6 +188,7 @@ class BookingController
                 'service_id' => ['prohibited'],
                 'location_id' => ['prohibited'],
                 'any_staff' => ['prohibited'],
+                'guest_count' => ['prohibited'],
             ]);
             if ($data['duration_min'] % 30 !== 0) {
                 throw ValidationException::withMessages([
@@ -182,6 +241,7 @@ class BookingController
                     ->where('is_active', true),
             ],
             'starts_at' => $this->startsAtRules(),
+            'guest_count' => ['prohibited'],
         ]);
 
         $service = Service::query()->findOrFail($data['service_id']);

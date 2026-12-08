@@ -19,6 +19,7 @@ class Resource extends Model
         'description',
         'hourly_rate_cents',
         'deposit_cents',
+        'capacity',
         'is_active',
     ];
 
@@ -27,6 +28,7 @@ class Resource extends Model
         return [
             'hourly_rate_cents' => 'integer',
             'deposit_cents' => 'integer',
+            'capacity' => 'integer',
             'is_active' => 'boolean',
         ];
     }

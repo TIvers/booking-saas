@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\BookingStatus;
 use App\Models\Resource;
+use App\Models\Tenant;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,12 +17,13 @@ uses(RefreshDatabase::class);
 /**
  * @return array{
  *     headers: array<string, string>,
+ *     tenant: Tenant,
  *     customer: User,
  *     resource: resource,
  *     starts_at: CarbonImmutable
  * }
  */
-function resourceBookingFixtures(int $depositCents = 0): array
+function resourceBookingFixtures(int $depositCents = 0, ?int $capacity = null): array
 {
     $fixtures = BookingFixtures::bookable();
     $tenant = $fixtures['tenant'];
@@ -35,11 +37,13 @@ function resourceBookingFixtures(int $depositCents = 0): array
         'description' => 'Soundproof room',
         'hourly_rate_cents' => 12000,
         'deposit_cents' => $depositCents,
+        'capacity' => $capacity,
         'is_active' => true,
     ]);
 
     return [
         'headers' => ['X-Tenant' => (string) $tenant->getKey()],
+        'tenant' => $tenant,
         'customer' => $fixtures['customer'],
         'resource' => $resource,
         'starts_at' => $fixtures['starts_at'],
@@ -112,4 +116,100 @@ it('reserves the resource exclusively and uses the configured deposit', function
         ->assertJsonPath('data.amount_cents', 3000);
 
     expect($first->json('data.resource_id'))->toBe($fixtures['resource']->getKey());
+});
+
+it('matches restaurant parties to the smallest available table and records the guest count', function () {
+    Queue::fake();
+    $fixtures = resourceBookingFixtures(capacity: 4);
+    $tenant = $fixtures['tenant'];
+    $tenant->settings = [
+        'booking_template' => 'restaurant',
+        'restaurant_seating_duration_minutes' => 120,
+    ];
+    $tenant->save();
+    TenantFixtures::activate($tenant->refresh());
+    $locationId = $fixtures['resource']->location_id;
+    $smallerTable = Resource::query()->create([
+        'location_id' => $locationId,
+        'name' => 'Table for three',
+        'hourly_rate_cents' => 12000,
+        'deposit_cents' => 5000,
+        'capacity' => 3,
+        'is_active' => true,
+    ]);
+
+    $availability = $this->getJson('/api/v1/restaurant/availability?'.http_build_query([
+        'location_id' => $locationId,
+        'guest_count' => 2,
+        'date' => $fixtures['starts_at']->format('Y-m-d'),
+    ]), $fixtures['headers'])
+        ->assertOk()
+        ->assertJsonPath('data.duration_min', 120)
+        ->assertJsonStructure(['data' => ['slots' => [['starts_at', 'ends_at']]]]);
+    $this->assertNotEmpty($availability->json('data.slots'));
+    $startsAt = $availability->json('data.slots.0.starts_at');
+    $payload = [
+        'location_id' => $locationId,
+        'guest_count' => 2,
+        'starts_at' => $startsAt,
+    ];
+
+    $firstBooking = $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.resource_id', $smallerTable->getKey())
+        ->assertJsonPath('data.guest_count', 2)
+        ->assertJsonPath('data.price_cents', 0)
+        ->assertJsonPath('data.deposit_cents', 0);
+
+    $secondBooking = $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.resource_id', $fixtures['resource']->getKey())
+        ->assertJsonPath('data.guest_count', 2);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', $payload)
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'slot_already_taken');
+
+    expect(
+        CarbonImmutable::parse($firstBooking->json('data.ends_at'))
+            ->diffInMinutes(CarbonImmutable::parse($firstBooking->json('data.starts_at')))
+    )->toBe(120.0);
+    $this->assertNotSame(
+        $firstBooking->json('data.resource_id'),
+        $secondBooking->json('data.resource_id'),
+    );
+});
+
+it('rejects restaurant parties larger than every table in the selected location', function () {
+    Queue::fake();
+    $fixtures = resourceBookingFixtures(capacity: 4);
+    $tenant = $fixtures['tenant'];
+    $tenant->settings = ['booking_template' => 'restaurant'];
+    $tenant->save();
+    TenantFixtures::activate($tenant->refresh());
+    $locationId = $fixtures['resource']->location_id;
+
+    $this->getJson('/api/v1/restaurant/availability?'.http_build_query([
+        'location_id' => $locationId,
+        'guest_count' => 5,
+        'date' => $fixtures['starts_at']->format('Y-m-d'),
+    ]), $fixtures['headers'])
+        ->assertOk()
+        ->assertJsonPath('data.slots', []);
+
+    $this->actingAs($fixtures['customer'])
+        ->withHeaders($fixtures['headers'])
+        ->postJson('/api/v1/bookings', [
+            'location_id' => $locationId,
+            'guest_count' => 5,
+            'starts_at' => $fixtures['starts_at']->toIso8601String(),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('guest_count');
 });

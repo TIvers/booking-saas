@@ -223,6 +223,7 @@ Route::prefix('v1')
         Route::get('/slots', [SlotController::class, 'index']);
         Route::get('/resources', [ResourceController::class, 'index']);
         Route::get('/resources/{resource}/availability', [ResourceController::class, 'availability']);
+        Route::get('/restaurant/availability', [ResourceController::class, 'restaurantAvailability']);
 
         Route::middleware(['auth:sanctum', 'tenant.member'])->group(function (): void {
             Route::get('/notifications', [UserNotificationController::class, 'index']);

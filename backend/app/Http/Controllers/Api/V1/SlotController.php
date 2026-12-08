@@ -31,6 +31,11 @@ class SlotController
                 'resource_id' => ['Для бронирования ресурса используйте его endpoint доступности.'],
             ]);
         }
+        if ($bookingTemplate === BookingTemplate::Restaurant->value) {
+            throw ValidationException::withMessages([
+                'guest_count' => ['Для бронирования столика используйте endpoint доступности ресторана.'],
+            ]);
+        }
 
         $anyStaffTemplate = $bookingTemplate
             === BookingTemplate::AnyAvailable->value;

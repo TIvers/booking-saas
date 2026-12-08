@@ -63,6 +63,16 @@ class Tenant extends Model
         return $this->hasMany(Resource::class);
     }
 
+    public function restaurantSeatingDurationMinutes(): int
+    {
+        $duration = $this->settings['restaurant_seating_duration_minutes'] ?? 120;
+        if (! is_int($duration) || $duration < 30 || $duration > 360 || $duration % 30 !== 0) {
+            return 120;
+        }
+
+        return $duration;
+    }
+
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);

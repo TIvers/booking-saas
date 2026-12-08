@@ -65,7 +65,10 @@ onMounted(load)
         <div class="booking-card__heading">
           <div>
             <h2>{{ booking.organization_name }}</h2>
-            <p>{{ booking.service_name }}<span v-if="booking.staff_name"> · {{ booking.staff_name }}</span></p>
+            <p>
+              {{ booking.service_name }}<span v-if="booking.staff_name"> · {{ booking.staff_name }}</span>
+              <span v-if="booking.guest_count"> · {{ booking.guest_count }} гостей</span>
+            </p>
           </div>
           <span class="booking-card__status">{{ statusLabel(booking.status) }}</span>
         </div>

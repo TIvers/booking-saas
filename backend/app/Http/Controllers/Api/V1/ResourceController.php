@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\BookingTemplate;
 use App\Models\Booking;
 use App\Models\Resource;
+use App\Models\Tenant;
 use App\Services\Slots\ResourceSlotGenerator;
 use App\Services\Slots\Slot;
 use Carbon\CarbonImmutable;
@@ -17,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 class ResourceController
 {
     private const MAX_CENTS = 375000000000000;
+
+    private const MAX_CAPACITY = 100;
 
     public function index(): JsonResponse
     {
@@ -93,6 +97,66 @@ class ResourceController
         ]);
     }
 
+    public function restaurantAvailability(
+        Request $request,
+        ResourceSlotGenerator $generator,
+    ): JsonResponse {
+        $tenant = $request->attributes->get('tenant');
+        abort_unless(
+            ($tenant->settings['booking_template'] ?? null) === BookingTemplate::Restaurant->value,
+            404,
+        );
+
+        $tenantId = (int) $tenant->getKey();
+        $data = $request->validate([
+            'location_id' => [
+                'required',
+                'integer',
+                Rule::exists('locations', 'id')
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true),
+            ],
+            'guest_count' => ['required', 'integer', 'between:1,'.self::MAX_CAPACITY],
+            'date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $durationMinutes = $tenant->restaurantSeatingDurationMinutes();
+
+        if ($tenant->is_frozen || $tenant->archived_at !== null) {
+            return response()->json([
+                'data' => [
+                    'duration_min' => $durationMinutes,
+                    'slots' => [],
+                ],
+            ]);
+        }
+
+        $resources = Resource::query()
+            ->with('location')
+            ->where('location_id', $data['location_id'])
+            ->where('is_active', true)
+            ->where('capacity', '>=', $data['guest_count'])
+            ->whereHas('location', fn ($query) => $query->where('is_active', true))
+            ->orderBy('capacity')
+            ->orderBy('id')
+            ->get();
+
+        $slotsByStart = [];
+        foreach ($resources as $resource) {
+            $date = CarbonImmutable::parse($data['date'], $resource->location->timezone);
+            foreach ($generator->forDay($resource, $date, $durationMinutes) as $slot) {
+                $slotsByStart[$slot->startsAt->utc()->getTimestamp()] = $slot->toArray();
+            }
+        }
+        ksort($slotsByStart, SORT_NUMERIC);
+
+        return response()->json([
+            'data' => [
+                'duration_min' => $durationMinutes,
+                'slots' => array_values($slotsByStart),
+            ],
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->rules());
@@ -109,6 +173,22 @@ class ResourceController
     {
         $data = $request->validate($this->rules(updating: true));
         $this->ensureDepositWithinMinimumPrice($data, $resource);
+
+        if (\array_key_exists('capacity', $data)) {
+            $futureGuestBookings = $resource->bookings()
+                ->active()
+                ->where('ends_at', '>', now())
+                ->whereNotNull('guest_count');
+            if ($data['capacity'] !== null) {
+                $futureGuestBookings->where('guest_count', '>', (int) $data['capacity']);
+            }
+
+            if ($futureGuestBookings->exists()) {
+                throw ValidationException::withMessages([
+                    'capacity' => ['Нельзя уменьшить вместимость ниже числа гостей в активных бронированиях.'],
+                ]);
+            }
+        }
 
         if (
             isset($data['location_id'])
@@ -141,7 +221,18 @@ class ResourceController
     private function rules(bool $updating = false): array
     {
         $required = $updating ? 'sometimes' : 'required';
-        $tenantId = (int) app('currentTenant')->getKey();
+        /** @var Tenant $tenant */
+        $tenant = app('currentTenant');
+        $tenantId = (int) $tenant->getKey();
+        $isRestaurant = ($tenant->settings['booking_template'] ?? null) === BookingTemplate::Restaurant->value;
+        $capacityRules = [
+            $updating ? 'sometimes' : ($isRestaurant ? 'required' : 'sometimes'),
+        ];
+        if (! $isRestaurant) {
+            $capacityRules[] = 'nullable';
+        }
+        $capacityRules[] = 'integer';
+        $capacityRules[] = 'between:1,'.self::MAX_CAPACITY;
 
         return [
             'location_id' => [
@@ -155,6 +246,7 @@ class ResourceController
             'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'hourly_rate_cents' => [$required, 'integer', 'between:0,'.self::MAX_CENTS],
             'deposit_cents' => ['sometimes', 'integer', 'between:0,'.self::MAX_CENTS],
+            'capacity' => $capacityRules,
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

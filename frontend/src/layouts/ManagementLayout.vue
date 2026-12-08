@@ -53,7 +53,10 @@ const managementGroups = computed<ManagementGroup[]>(() => {
       label: 'Каталог',
       links: [
         { name: 'manage-services', label: 'Услуги' },
-        { name: 'manage-resources', label: 'Ресурсы' },
+        {
+          name: 'manage-resources',
+          label: tenantStore.tenant?.booking_template === 'restaurant' ? 'Столики' : 'Ресурсы',
+        },
       ],
     },
     {

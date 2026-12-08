@@ -434,6 +434,7 @@ class CustomerPortalController
                         'organization_name' => $tenant->name,
                         'organization_slug' => $entry->slug,
                         'service_name' => $booking->resource?->name ?? $booking->service?->name,
+                        'guest_count' => $booking->guest_count,
                         'staff_name' => $booking->staff?->display_name,
                         'location_name' => $booking->resource?->location?->name
                             ?? $booking->staff?->location?->name,

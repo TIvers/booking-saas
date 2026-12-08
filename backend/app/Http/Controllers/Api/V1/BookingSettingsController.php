@@ -39,6 +39,16 @@ class BookingSettingsController
             'max_customer_reschedules' => ['nullable', 'integer', Rule::in([1, 2, 3])],
             'booking_lead_time_minutes' => ['required', 'integer', 'between:0,2147483647'],
             'booking_template' => ['sometimes', Rule::enum(BookingTemplate::class)],
+            'restaurant_seating_duration_minutes' => [
+                'sometimes',
+                'integer',
+                'between:30,360',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_numeric($value) && (int) $value % 30 !== 0) {
+                        $fail('Длительность посадки должна быть кратна 30 минутам.');
+                    }
+                },
+            ],
         ]);
 
         DB::transaction(function () use ($tenant, $data): void {
@@ -64,6 +74,8 @@ class BookingSettingsController
                 $settings['booking_template'] = $nextTemplate;
             }
 
+            $settings['restaurant_seating_duration_minutes'] = $data['restaurant_seating_duration_minutes']
+                ?? $lockedTenant->restaurantSeatingDurationMinutes();
             $lockedTenant->settings = $settings;
             $lockedTenant->allow_customer_rescheduling = $data['allow_customer_rescheduling'];
             $lockedTenant->max_customer_reschedules = $data['max_customer_reschedules'];
@@ -75,7 +87,7 @@ class BookingSettingsController
     }
 
     /**
-     * @return array{allow_customer_rescheduling: bool, max_customer_reschedules: ?int, booking_lead_time_minutes: int, booking_template: string, active_upcoming_bookings_count: int}
+     * @return array{allow_customer_rescheduling: bool, max_customer_reschedules: ?int, booking_lead_time_minutes: int, booking_template: string, restaurant_seating_duration_minutes: int, active_upcoming_bookings_count: int}
      */
     private function settings(Tenant $tenant): array
     {
@@ -89,6 +101,7 @@ class BookingSettingsController
             'max_customer_reschedules' => $tenant->max_customer_reschedules,
             'booking_lead_time_minutes' => (int) $tenant->booking_lead_time_minutes,
             'booking_template' => $bookingTemplate,
+            'restaurant_seating_duration_minutes' => $tenant->restaurantSeatingDurationMinutes(),
             'active_upcoming_bookings_count' => $tenant->bookings()
                 ->active()
                 ->where('ends_at', '>', now())

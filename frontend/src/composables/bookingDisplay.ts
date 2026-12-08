@@ -13,7 +13,9 @@ export function getBookingTitle(booking: BookingRecord): string {
 }
 
 export function getBookingPlace(booking: BookingRecord): string {
-  if (booking.resource) return `Ресурс · ${booking.resource.location.name}`
+  if (booking.resource) {
+    return `${booking.guest_count ? 'Столик' : 'Ресурс'} · ${booking.resource.location.name}`
+  }
   if (booking.staff) return `${booking.staff.display_name} · ${booking.staff.location.name}`
 
   return 'Бронирование'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { api, getApiProblem } from '@/api/client'
 import type { ApiResponse, BookableResource, OrganizationLocation } from '@/api/types'
@@ -12,9 +12,11 @@ interface ResourceDraft {
   description: string
   hourlyRate: string | number
   deposit: string | number
+  capacity: string
 }
 
 const tenant = useTenantStore()
+const isRestaurant = computed(() => tenant.tenant?.booking_template === 'restaurant')
 const resources = ref<BookableResource[]>([])
 const locations = ref<OrganizationLocation[]>([])
 const editingId = ref<number | null>(null)
@@ -31,6 +33,7 @@ function emptyDraft(): ResourceDraft {
     description: '',
     hourlyRate: '',
     deposit: '0',
+    capacity: '',
   }
 }
 
@@ -67,6 +70,7 @@ function edit(resource: BookableResource): void {
     description: resource.description ?? '',
     hourlyRate: (resource.hourly_rate_cents / 100).toFixed(2),
     deposit: (resource.deposit_cents / 100).toFixed(2),
+    capacity: resource.capacity === null ? '' : String(resource.capacity),
   })
   error.value = ''
   notice.value = ''
@@ -81,11 +85,21 @@ function toCents(value: string | number): number | null {
 }
 
 async function save(): Promise<void> {
-  const hourlyRate = toCents(draft.hourlyRate)
-  const deposit = toCents(draft.deposit)
+  const editingResource = resources.value.find((resource) => resource.id === editingId.value)
+  const hourlyRate = isRestaurant.value
+    ? editingResource?.hourly_rate_cents ?? 0
+    : toCents(draft.hourlyRate)
+  const deposit = isRestaurant.value
+    ? editingResource?.deposit_cents ?? 0
+    : toCents(draft.deposit)
+  const capacity = Number(draft.capacity)
 
   if (!draft.locationId || hourlyRate === null || deposit === null) {
     error.value = 'Выберите филиал и укажите корректные тариф и предоплату.'
+    return
+  }
+  if (isRestaurant.value && (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100)) {
+    error.value = 'Укажите вместимость столика от 1 до 100 гостей.'
     return
   }
   if (deposit > Math.ceil(hourlyRate / 2)) {
@@ -103,6 +117,7 @@ async function save(): Promise<void> {
     description: draft.description.trim() || null,
     hourly_rate_cents: hourlyRate,
     deposit_cents: deposit,
+    ...(isRestaurant.value ? { capacity } : {}),
   }
 
   try {
@@ -145,8 +160,9 @@ onMounted(load)
   <section class="resources-page">
     <header class="page-heading">
       <div>
-        <h2>Ресурсы</h2>
-        <p>Добавляйте залы, кабинеты и другие объекты для бронирования.</p>
+        <h2>{{ isRestaurant ? 'Столики' : 'Ресурсы' }}</h2>
+        <p v-if="isRestaurant">Добавляйте столики и указывайте количество мест для автоматического подбора.</p>
+        <p v-else>Добавляйте залы, кабинеты и другие объекты для бронирования.</p>
       </div>
     </header>
 
@@ -155,7 +171,7 @@ onMounted(load)
 
     <section class="resource-form">
       <header class="section-heading">
-        <h3>{{ editingId ? 'Изменить ресурс' : 'Добавить ресурс' }}</h3>
+        <h3>{{ editingId ? (isRestaurant ? 'Изменить столик' : 'Изменить ресурс') : (isRestaurant ? 'Добавить столик' : 'Добавить ресурс') }}</h3>
         <button v-if="editingId" type="button" class="text-button" @click="resetForm">Отмена</button>
       </header>
       <p v-if="!locations.length" class="field-help">
@@ -175,25 +191,32 @@ onMounted(load)
           <span>Название</span>
           <input v-model.trim="draft.name" maxlength="255" required />
         </label>
+        <label v-if="isRestaurant" class="field">
+          <span>Количество мест</span>
+          <input v-model.trim="draft.capacity" type="number" min="1" max="100" step="1" required />
+        </label>
         <label class="field field--wide">
           <span>Описание</span>
           <textarea v-model.trim="draft.description" rows="2" maxlength="10000"></textarea>
         </label>
-        <label class="field">
+        <label v-if="!isRestaurant" class="field">
           <span>Тариф за час, {{ tenant.tenant?.currency ?? 'USD' }}</span>
           <input v-model="draft.hourlyRate" type="number" min="0" step="0.01" required />
         </label>
-        <label class="field">
+        <label v-if="!isRestaurant" class="field">
           <span>Предоплата, {{ tenant.tenant?.currency ?? 'USD' }}</span>
           <input v-model="draft.deposit" type="number" min="0" step="0.01" required />
         </label>
-        <p class="field-help field--wide">
+        <p v-if="!isRestaurant" class="field-help field--wide">
           Длительность выбирается шагом 30 минут. Расписание и перерывы берутся из графика филиала.
           Предоплата 0 означает бронирование без оплаты.
         </p>
+        <p v-else class="field-help field--wide">
+          Для бронирования столиков цена не взимается. Длительность посадки задаётся в настройках записи.
+        </p>
         <div class="form-actions field--wide">
           <BaseButton type="submit" :loading="saving">
-            {{ editingId ? 'Сохранить изменения' : 'Добавить ресурс' }}
+            {{ editingId ? 'Сохранить изменения' : (isRestaurant ? 'Добавить столик' : 'Добавить ресурс') }}
           </BaseButton>
         </div>
       </form>
@@ -201,7 +224,7 @@ onMounted(load)
 
     <div v-if="loading && !resources.length" class="state-card" role="status">Загружаем ресурсы…</div>
     <div v-else-if="!resources.length" class="state-card">
-      Ресурсов пока нет. Добавьте первый ресурс выше.
+      {{ isRestaurant ? 'Столиков пока нет. Добавьте первый столик выше.' : 'Ресурсов пока нет. Добавьте первый ресурс выше.' }}
     </div>
     <div v-else class="resource-list">
       <article
@@ -216,7 +239,10 @@ onMounted(load)
             <p>{{ resource.location.name }}</p>
             <p v-if="resource.description" class="resource-card__description">{{ resource.description }}</p>
           </div>
-          <div class="resource-card__prices">
+          <div v-if="isRestaurant" class="resource-card__prices">
+            <strong>{{ resource.capacity ?? 'Вместимость не задана' }}<template v-if="resource.capacity"> мест</template></strong>
+          </div>
+          <div v-else class="resource-card__prices">
             <strong>{{ formatMoney(resource.hourly_rate_cents, tenant.tenant?.currency ?? 'USD') }} / час</strong>
             <span>Предоплата: {{ formatMoney(resource.deposit_cents, tenant.tenant?.currency ?? 'USD') }}</span>
           </div>
