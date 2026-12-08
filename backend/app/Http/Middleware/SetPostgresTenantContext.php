@@ -54,7 +54,10 @@ class SetPostgresTenantContext
 
             $response = $next($request);
 
-            if ($response->getStatusCode() < 400) {
+            if (
+                $response->getStatusCode() < 400
+                || $request->attributes->get('tenant_context_commit_on_error') === true
+            ) {
                 $connection->commit();
             } else {
                 $connection->rollBack();

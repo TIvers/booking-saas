@@ -116,6 +116,9 @@ class TelegramController
             ]);
             $bot->update(['webhook_ready' => true]);
         } catch (\RuntimeException $exception) {
+            // Keep the disabled bot record so setup can be retried.
+            $request->attributes->set('tenant_context_commit_on_error', true);
+
             return response()->json([
                 'message' => 'Токен проверен, но Telegram не завершил настройку бота: '
                     .$exception->getMessage(),
