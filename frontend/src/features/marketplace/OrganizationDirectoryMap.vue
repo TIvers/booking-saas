@@ -188,7 +188,6 @@ onBeforeUnmount(() => {
       <div>
         <p class="eyebrow">НА КАРТЕ</p>
         <h2 id="organization-directory-map-title">Организации и филиалы</h2>
-        <p>У филиалов одной организации одинаковый цвет; в кружке показана её иконка.</p>
         <p v-if="profileLocation" class="organization-directory-map__user-location">
           Синяя точка показывает местоположение из вашего профиля.
         </p>
