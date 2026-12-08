@@ -143,6 +143,7 @@ async function createOrganization(): Promise<void> {
 
           <fieldset class="booking-template-options">
             <legend>Сценарий онлайн-записи</legend>
+            <small class="booking-template-note">Позже этот сценарий можно будет изменить в настройках организации.</small>
             <label
               v-for="template in bookingTemplateOptions"
               :key="template.value"
@@ -351,6 +352,7 @@ async function createOrganization(): Promise<void> {
 }
 
 .booking-template-option small,
+.booking-template-note,
 .field-error {
   color: #68776e;
   font-size: 0.78rem;
