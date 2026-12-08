@@ -1342,55 +1342,58 @@ onMounted(loadCatalog)
               >
                 Загружаем схему зала…
               </p>
-              <div v-else-if="customerFloorTables.length" class="restaurant-floor-plan__scroll">
-                <div
-                  class="restaurant-floor-plan__board"
-                  :style="{ gridTemplateRows: `repeat(${customerFloorRowCount}, minmax(6.5rem, auto))` }"
-                  role="group"
-                  aria-label="Схема столиков ресторана"
-                >
-                  <button
-                    v-for="{ table, column, row } in customerFloorTables"
-                    :key="table.id"
-                    type="button"
-                    class="restaurant-floor-table"
-                    :class="{
-                      'restaurant-floor-table--round': table.table_shape !== 'rectangle',
-                      'restaurant-floor-table--rectangle': table.table_shape === 'rectangle',
-                      'restaurant-floor-table--selected': selectedRestaurantTableId === table.id,
-                      'restaurant-floor-table--previewed': previewedRestaurantTableId === table.id,
-                      'restaurant-floor-table--unavailable': !table.is_available,
-                    }"
-                    :style="{ gridColumn: column + 1, gridRow: row + 1 }"
-                    :aria-pressed="selectedRestaurantTableId === table.id"
-                    :aria-label="`${table.name}, ${table.capacity} мест${
-                      !table.is_suitable_for_party
-                        ? ', не подходит для выбранного количества гостей'
-                        : table.is_available ? ', свободен' : ', сейчас недоступен'
-                    }`"
-                    @click="previewRestaurantTable(table)"
+              <div v-else-if="customerFloorTables.length" class="restaurant-room-frame">
+                <div class="restaurant-room-windows" aria-hidden="true"><i /><i /><i /></div>
+                <div class="restaurant-floor-plan__scroll">
+                  <div
+                    class="restaurant-floor-plan__board"
+                    :style="{ gridTemplateRows: `repeat(${customerFloorRowCount}, minmax(5.25rem, auto))` }"
+                    role="group"
+                    aria-label="Схема столиков ресторана"
                   >
-                    <span class="restaurant-floor-table__shape" aria-hidden="true">
-                      <i
-                        v-for="(chair, index) in restaurantTableChairPositions(table.table_shape, table.capacity)"
-                        :key="index"
-                        class="restaurant-floor-table__chair"
-                        :style="{ left: chair.left, top: chair.top }"
-                      />
-                      <span class="restaurant-floor-table__face">{{ table.name }}</span>
-                    </span>
-                    <span class="restaurant-floor-table__label">
-                      <strong>{{ table.name }}</strong>
-                      <small>{{ table.capacity }} мест</small>
-                    </span>
-                    <small v-if="!table.is_suitable_for_party" class="restaurant-floor-table__status">
-                      Мало мест
-                    </small>
-                    <small v-else-if="!table.is_available" class="restaurant-floor-table__status">
-                      Нет свободного времени
-                    </small>
-                  </button>
+                    <button
+                      v-for="{ table, column, row } in customerFloorTables"
+                      :key="table.id"
+                      type="button"
+                      class="restaurant-floor-table"
+                      :class="{
+                        'restaurant-floor-table--round': table.table_shape !== 'rectangle',
+                        'restaurant-floor-table--rectangle': table.table_shape === 'rectangle',
+                        'restaurant-floor-table--selected': selectedRestaurantTableId === table.id,
+                        'restaurant-floor-table--previewed': previewedRestaurantTableId === table.id,
+                        'restaurant-floor-table--unavailable': !table.is_available,
+                      }"
+                      :style="{ gridColumn: column + 1, gridRow: row + 1 }"
+                      :aria-pressed="selectedRestaurantTableId === table.id"
+                      :aria-label="`${table.name}, ${table.capacity} мест${
+                        !table.is_suitable_for_party
+                          ? ', не подходит для выбранного количества гостей'
+                          : table.is_available ? ', свободен' : ', сейчас недоступен'
+                      }`"
+                      :title="`${table.name} · ${table.capacity} мест${
+                        !table.is_suitable_for_party
+                          ? ' · не подходит для количества гостей'
+                          : table.is_available ? ' · свободен' : ' · нет свободного времени'
+                      }`"
+                      @click="previewRestaurantTable(table)"
+                    >
+                      <span class="restaurant-floor-table__shape" aria-hidden="true">
+                        <i
+                          v-for="(chair, index) in restaurantTableChairPositions(table.table_shape, table.capacity)"
+                          :key="index"
+                          class="restaurant-floor-table__chair"
+                          :style="{ left: chair.left, top: chair.top }"
+                        />
+                        <span class="restaurant-floor-table__face" />
+                      </span>
+                      <span class="restaurant-floor-table__label">
+                        <strong>{{ table.name }}</strong>
+                        <small>{{ table.capacity }} мест</small>
+                      </span>
+                    </button>
+                  </div>
                 </div>
+                <div class="restaurant-room-door" aria-hidden="true"><span>Вход</span></div>
               </div>
               <p v-else class="restaurant-floor-plan__loading">
                 Для этого филиала пока не добавлены столики.
@@ -1952,13 +1955,17 @@ onMounted(loadCatalog)
 }
 
 .restaurant-floor-plan {
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius);
+  --room-ink: #16302a;
+  --room-muted: #6b7d76;
+  --room-wall: #204c43;
+  --room-floor: #e9e4d8;
+  --room-floor-line: #ddd6c5;
+  --room-table: #fffdf8;
+  --room-table-edge: #b9a98a;
+  --room-chair: #8aa89b;
   display: grid;
   gap: 0.75rem;
   min-width: 0;
-  padding: 0.9rem;
 }
 
 .restaurant-floor-plan__heading {
@@ -1969,108 +1976,127 @@ onMounted(loadCatalog)
 }
 
 .restaurant-floor-plan__heading strong {
-  color: var(--theme-text);
+  color: var(--room-ink);
 }
 
 .restaurant-floor-plan__heading span,
 .restaurant-floor-plan__loading,
 .restaurant-floor-plan__disclaimer {
-  color: var(--theme-muted);
+  color: var(--room-muted);
   font-size: 0.82rem;
   line-height: 1.5;
   margin: 0;
 }
 
+.restaurant-room-frame {
+  background: var(--room-wall);
+  border-radius: 1.375rem;
+  box-shadow: 0 1px 2px #16302a0f, 0 8px 24px #16302a0f;
+  padding: 0.625rem;
+}
+
+.restaurant-room-windows {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-around;
+  margin: 0 0 0.5rem;
+  padding: 0 12%;
+}
+
+.restaurant-room-windows i {
+  background: #ffffff8c;
+  border-radius: 3px;
+  height: 6px;
+  width: 16%;
+}
+
 .restaurant-floor-plan__scroll {
   max-width: 100%;
-  overflow: auto;
+  overflow-x: auto;
 }
 
 .restaurant-floor-plan__board {
-  background-color: color-mix(in srgb, var(--theme-surface) 85%, var(--theme-muted));
-  background-image: radial-gradient(color-mix(in srgb, var(--theme-border) 70%, transparent) 1px, transparent 1px);
-  background-size: 1rem 1rem;
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(12.5% - 1px),
+      var(--room-floor-line) calc(12.5% - 1px) 12.5%
+    ),
+    var(--room-floor);
+  border-radius: 0.875rem;
   display: grid;
-  grid-auto-rows: minmax(6.5rem, auto);
-  grid-template-columns: repeat(8, minmax(5.5rem, 1fr));
-  min-width: 48rem;
-  padding: 0.75rem;
+  gap: 6px;
+  grid-auto-rows: 5.25rem;
+  grid-template-columns: repeat(8, minmax(78px, 1fr));
+  min-width: 680px;
+  padding: 10px;
 }
 
 .restaurant-floor-table {
   align-items: center;
-  align-self: stretch;
   background: transparent;
-  border: 2px solid transparent;
-  border-radius: var(--theme-radius);
-  color: var(--theme-text);
+  border: 0;
+  color: var(--room-ink);
   cursor: pointer;
   display: grid;
-  gap: 0.05rem;
+  height: 100%;
   justify-items: center;
   min-width: 0;
-  padding: 0.25rem;
+  overflow: visible;
+  padding: 0;
+  position: relative;
   touch-action: manipulation;
-}
-
-.restaurant-floor-table:hover,
-.restaurant-floor-table--previewed {
-  background: color-mix(in srgb, var(--theme-primary) 8%, var(--theme-surface));
-  border-color: color-mix(in srgb, var(--theme-primary) 48%, var(--theme-border));
-}
-
-.restaurant-floor-table--selected {
-  background: color-mix(in srgb, var(--theme-primary) 14%, var(--theme-surface));
-  border-color: var(--theme-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
+  width: 100%;
+  z-index: 2;
 }
 
 .restaurant-floor-table--unavailable {
-  opacity: 0.7;
+  opacity: 0.62;
+}
+
+.restaurant-floor-table:hover .restaurant-floor-table__face,
+.restaurant-floor-table--previewed .restaurant-floor-table__face {
+  border-color: #2f6b5d;
 }
 
 .restaurant-floor-table:focus-visible {
-  outline: 2px solid var(--theme-primary);
+  outline: 2px solid #2f6b5d;
   outline-offset: 2px;
 }
 
 .restaurant-floor-table__shape {
-  align-items: center;
-  display: flex;
-  height: 3.8rem;
-  justify-content: center;
+  display: block;
   position: relative;
-  width: 4.5rem;
+}
+
+.restaurant-floor-table--round .restaurant-floor-table__shape {
+  aspect-ratio: 1;
+  width: 64%;
+}
+
+.restaurant-floor-table--rectangle .restaurant-floor-table__shape {
+  height: 52%;
+  width: 72%;
 }
 
 .restaurant-floor-table__chair {
-  background: var(--theme-muted);
-  border: 1px solid var(--theme-surface);
-  border-radius: 0.2rem;
-  height: 0.48rem;
+  background: var(--room-chair);
+  border-radius: 40%;
+  height: 15%;
+  min-height: 7px;
+  min-width: 7px;
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 0.48rem;
+  width: 15%;
+  z-index: 0;
 }
 
 .restaurant-floor-table__face {
-  align-items: center;
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-primary);
-  color: var(--theme-text);
-  display: flex;
-  font-size: 0.58rem;
-  font-weight: 700;
-  height: 2.2rem;
-  justify-content: center;
-  overflow: hidden;
-  padding: 0.15rem;
-  position: relative;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  width: 2.2rem;
+  background: var(--room-table);
+  border: 2px solid var(--room-table-edge);
+  box-shadow: 0 2px 4px #0000001f;
+  inset: 0;
+  position: absolute;
   z-index: 1;
 }
 
@@ -2079,46 +2105,67 @@ onMounted(loadCatalog)
 }
 
 .restaurant-floor-table--rectangle .restaurant-floor-table__face {
-  border-radius: 0.4rem;
-  height: 1.55rem;
-  width: 2.9rem;
+  border-radius: 10px;
 }
 
 .restaurant-floor-table__label {
   display: grid;
-  justify-items: center;
-  line-height: 1.25;
-  max-width: 100%;
+  inset: 0;
+  line-height: 1.15;
+  place-content: center;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  z-index: 2;
 }
 
-.restaurant-floor-table__label strong,
-.restaurant-floor-table__label small,
-.restaurant-floor-table__status {
-  max-width: 100%;
+.restaurant-floor-table__label strong {
+  font-size: 0.76rem;
+  max-width: 7ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.restaurant-floor-table__label strong {
-  font-size: 0.7rem;
+.restaurant-floor-table__label small {
+  color: var(--room-muted);
+  font-size: 0.66rem;
 }
 
-.restaurant-floor-table__label small,
-.restaurant-floor-table__status {
-  color: var(--theme-muted);
-  font-size: 0.65rem;
+.restaurant-floor-table--selected .restaurant-floor-table__face {
+  background: #e6f2ec;
+  border-color: var(--room-wall);
+  box-shadow: 0 0 0 4px #2f6b5d47, 0 4px 10px #0000002e;
 }
 
-.restaurant-floor-table__status {
-  color: #a64b40;
+.restaurant-floor-table--selected .restaurant-floor-table__chair {
+  background: #204c43;
+}
+
+.restaurant-floor-table--selected .restaurant-floor-table__label strong {
+  color: var(--room-ink);
+}
+
+.restaurant-room-door {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.restaurant-room-door span {
+  background: #ffffff2e;
+  border-radius: 0 0 0.75rem 0.75rem;
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.25rem 1.375rem;
 }
 
 .restaurant-table-preview {
   align-items: center;
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--theme-radius);
+  background: #fff;
+  border: 1px solid #dbe3dd;
+  border-radius: 0.875rem;
   display: grid;
   gap: 0.85rem;
   grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
@@ -2128,8 +2175,8 @@ onMounted(loadCatalog)
 
 .restaurant-table-preview img {
   aspect-ratio: 4 / 3;
-  background: color-mix(in srgb, var(--theme-surface) 85%, var(--theme-muted));
-  border-radius: calc(var(--theme-radius) * 0.7);
+  background: #e9e4d8;
+  border-radius: 0.5rem;
   object-fit: cover;
   width: 100%;
 }
@@ -2140,7 +2187,7 @@ onMounted(loadCatalog)
 }
 
 .restaurant-table-preview strong {
-  color: var(--theme-text);
+  color: #16302a;
 }
 
 .restaurant-table-preview span,
